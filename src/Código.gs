@@ -27,7 +27,10 @@ const HEADERS_TRANSFERENCIAS = [
   'Fecha del Movimiento', 'Origen', 'Entre Cuentas Propias', 'Contraparte', 'Cargado por', 'Conciliación',
   'Destinatario', 'CUIT Destino', 'Cuenta Destino', 'Banco Destino', 'Comprobante',
   // Datos de la planilla de flujo de fondos (Instrumento: Transferencia, Efectivo o FCI).
-  'Instrumento', 'Persona', 'Ordenante', 'Clase', 'Factura Asociada', 'Estado', 'ID Planilla'
+  'Instrumento', 'Persona', 'Ordenante', 'Clase', 'Factura Asociada', 'Estado', 'ID Planilla',
+  // Entre cuentas propias: la otra cuenta del listado de Cuentas ("Banco · Tipo · N°"). En un egreso
+  // es la cuenta destino; en un ingreso, la de origen. Vacía = sin dato (los movimientos viejos).
+  'Otra Cuenta Propia'
 ];
 const COL_COMPROBANTE_TRANS = HEADERS_TRANSFERENCIAS.indexOf('Comprobante');
 const COL_INTERNO = HEADERS_TRANSFERENCIAS.indexOf('N° Interno');
@@ -44,6 +47,7 @@ const COL_ORIGEN = HEADERS_TRANSFERENCIAS.indexOf('Origen');
 const COL_PROPIA = HEADERS_TRANSFERENCIAS.indexOf('Entre Cuentas Propias');
 const COL_CARGADO_TRANS = HEADERS_TRANSFERENCIAS.indexOf('Cargado por');
 const COL_CONC_TRANS = HEADERS_TRANSFERENCIAS.indexOf('Conciliación');
+const COL_OTRA_PROPIA = HEADERS_TRANSFERENCIAS.indexOf('Otra Cuenta Propia');
 
 const SHEET_CHEQUES = 'Cheques';
 const HEADERS_CHEQUES = [
@@ -1082,6 +1086,7 @@ function guardarTransferencias_(d, u) {
       fila[COL_MONTO] = montoConSigno(fila[COL_MONTO], fila[COL_CONDICION]);
       if (!fila[COL_ORIGEN]) fila[COL_ORIGEN] = 'Comprobante';
       fila[COL_PROPIA] = fila[COL_PROPIA] === 'Sí' ? 'Sí' : 'No';
+      fila[COL_OTRA_PROPIA] = fila[COL_PROPIA] === 'Sí' ? otraCuentaPropia_(fila[COL_OTRA_PROPIA], fila) : '';
       fila[COL_CARGADO_TRANS] = nombreDe_(u);
       nuevas.push(fila);
       numeros.push(String(ultimoInterno));
@@ -1263,6 +1268,36 @@ function cambiarCuenta_(d, u) {
   });
 }
 
+// ======================= Otra cuenta propia =======================
+// En un movimiento entre cuentas propias se guarda la otra cuenta (destino en un egreso, origen
+// en un ingreso) como texto legible, igual que se ve en la app: "Banco · Tipo · N° (moneda)".
+function etiquetaCuentaPropia_(c) {
+  const moneda = c['Moneda'] && c['Moneda'] !== 'ARS' ? ' (' + c['Moneda'] + ')' : '';
+  return c['Banco'] + ' · ' + c['Tipo de Cuenta'] + ' · ' + c['N° de Cuenta'] + moneda;
+}
+
+let CUENTAS_PROPIAS_MEMO_ = null;
+
+/**
+ * La cuenta del listado que corresponde a valor (su ID o su etiqueta), o null. Si se pasa fila,
+ * no acepta la misma cuenta del movimiento (una transferencia propia va a otra cuenta).
+ */
+function cuentaPropiaDe_(valor, fila) {
+  const v = String(valor || '').trim();
+  if (!v) return null;
+  if (!CUENTAS_PROPIAS_MEMO_) CUENTAS_PROPIAS_MEMO_ = leerFilas_(SHEET_CUENTAS, HEADERS_CUENTAS);
+  const c = CUENTAS_PROPIAS_MEMO_.find(x => x['ID'] === v) || CUENTAS_PROPIAS_MEMO_.find(x => etiquetaCuentaPropia_(x) === v);
+  if (!c) return null;
+  if (fila && claveTexto(c['Banco']) === claveTexto(fila[COL_BANCO_TRANS]) && c['N° de Cuenta'] === fila[COL_NUMERO_CUENTA]) return null;
+  return c;
+}
+
+/** La etiqueta que se guarda en "Otra Cuenta Propia", o '' si el valor no es una cuenta válida. */
+function otraCuentaPropia_(valor, fila) {
+  const c = cuentaPropiaDe_(valor, fila);
+  return c ? etiquetaCuentaPropia_(c) : '';
+}
+
 /** Marca o desmarca un movimiento como "entre cuentas propias". d: {interno, propia} */
 function marcarPropia_(d, u) {
   return conLock_(() => {
@@ -1271,8 +1306,12 @@ function marcarPropia_(d, u) {
     const antes = m.sheet.getRange(m.fila, COL_PROPIA + 1).getDisplayValue() || 'No';
     const valor = d.propia ? 'Sí' : 'No';
     m.sheet.getRange(m.fila, COL_PROPIA + 1).setValue(valor);
+    // Al quitarla de propias, la otra cuenta deja de tener sentido.
+    const otra = valor === 'No' ? m.sheet.getRange(m.fila, COL_OTRA_PROPIA + 1).getDisplayValue() : '';
+    if (otra) m.sheet.getRange(m.fila, COL_OTRA_PROPIA + 1).setValue('');
     registrar_(u, 'Cambio de cuentas propias', 'Movimiento N° ' + interno, interno,
-      { 'Entre Cuentas Propias': antes }, { 'Entre Cuentas Propias': valor });
+      Object.assign({ 'Entre Cuentas Propias': antes }, otra ? { 'Otra Cuenta Propia': otra } : {}),
+      Object.assign({ 'Entre Cuentas Propias': valor }, otra ? { 'Otra Cuenta Propia': '' } : {}));
     return { ok: true, propia: valor };
   });
 }
@@ -1282,7 +1321,7 @@ function marcarPropia_(d, u) {
 // Banco y cuenta se cambian con cambiarCuenta_, la condición con cambiarCondicion_ y el estado de
 // un cheque con actualizarEstadoCheque_. Si está conciliado no se tocan importe, fechas ni número.
 const EDITABLES_MOV = ['Fecha del Movimiento', 'Monto', 'N° de Referencia', 'Concepto', 'Destinatario', 'CUIT Destino', 'Cuenta Destino',
-  'Banco Destino', 'Persona', 'Clase', 'Factura Asociada'];
+  'Banco Destino', 'Persona', 'Clase', 'Factura Asociada', 'Otra Cuenta Propia'];
 const EDITABLES_CHEQUE = ['N° de Cheque', 'Titular', 'CUIT', 'Fecha de Emisión', 'Fecha de Pago', 'Importe', 'Concepto', 'Banco Emisor',
   'Banco Aceptante', 'Persona', 'Destino', 'Chequera'];
 const FIJOS_SI_CONCILIADO = ['Fecha del Movimiento', 'Monto', 'N° de Referencia', 'N° de Cheque', 'Fecha de Emisión', 'Fecha de Pago', 'Importe'];
@@ -1331,6 +1370,24 @@ function editarRegistro_(d, u) {
       if (h === 'Monto') v = montoConSigno(v, viejo[COL_CONDICION]);
       nueva[H.indexOf(h)] = v;
     });
+    // Otra cuenta propia: llega el ID de la cuenta elegida (o vacío para quitarla). Elegirla
+    // marca el movimiento como entre cuentas propias y la deja también como contraparte.
+    if (!esCheque && 'Otra Cuenta Propia' in cambios) {
+      const v = cambios['Otra Cuenta Propia'];
+      if (v) {
+        const c = cuentaPropiaDe_(v, nueva);
+        if (!c) return { ok: false, error: cuentaPropiaDe_(v) ? 'La otra cuenta tiene que ser distinta de la cuenta del movimiento.' : 'Elegí la otra cuenta del listado de cuentas propias.' };
+        const etiqueta = etiquetaCuentaPropia_(c);
+        nueva[COL_OTRA_PROPIA] = etiqueta;
+        if (etiqueta !== viejo[COL_OTRA_PROPIA]) {
+          nueva[COL_PROPIA] = 'Sí';
+          nueva[H.indexOf('Contraparte')] = etiqueta;
+        }
+      } else {
+        nueva[COL_OTRA_PROPIA] = '';
+        if (viejo[H.indexOf('Contraparte')] === viejo[COL_OTRA_PROPIA]) nueva[H.indexOf('Contraparte')] = '';
+      }
+    }
     const cambiados = H.filter((h, i) => nueva[i] !== viejo[i]);
     if (!cambiados.length) return { ok: true, sinCambios: true, fila: filaComoObjeto_(H, viejo) };
     if (String(viejo[iConc] || '').trim()) {

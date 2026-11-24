@@ -724,6 +724,7 @@ function asisMovimientos_(a) {
       concepto: f['Concepto'], destinatario: f['Destinatario'] || f['Contraparte'], persona: f['Persona'], instrumento: f['Instrumento'],
       referencia: f['N° de Referencia'], factura: f['Factura Asociada'], estado: f['Estado'],
       conciliado: f['Conciliación'] ? 'sí' : 'no', entre_cuentas_propias: f['Entre Cuentas Propias'] === 'Sí' ? 'sí' : '',
+      otra_cuenta_propia: f['Entre Cuentas Propias'] === 'Sí' ? f['Otra Cuenta Propia'] : '',
       origen: f['Origen'], cargado_por: f['Cargado por']
     });
   }), asisLimite_(a, 30));

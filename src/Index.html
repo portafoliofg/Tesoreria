@@ -318,6 +318,7 @@
   tr.fila-off td { color: var(--faint); }
   tr.fila-off td.num { opacity: .55; }
   .sub-dato { font-size: 12px; color: var(--faint); margin-top: 2px; }
+  .sel-otra-cuenta { display: block; width: 100%; margin-top: 4px; font-size: 12px; padding: 3px 6px; }
   .acciones-celda { white-space: nowrap; }
   .acciones-celda button + button { margin-left: 4px; }
   .result-card td:first-child { color: var(--muted); }
@@ -3274,10 +3275,15 @@
         <div class="row" style="margin-top:10px">
           <label>N° de referencia<input data-campo="N° de Referencia" type="text"></label>
           <label>Entre cuentas propias
-            <select data-campo="Entre Cuentas Propias">
+            <select data-campo="Entre Cuentas Propias" id="manualPropia">
               <option>No</option>
               <option>Sí</option>
             </select>
+          </label>
+        </div>
+        <div class="row" id="manualOtraCuentaFila" hidden>
+          <label><span id="manualOtraCuentaTitulo">Cuenta destino</span>
+            <select data-campo="Otra Cuenta Propia" id="manualOtraCuenta"></select>
           </label>
         </div>
         <div class="row">
@@ -5837,6 +5843,61 @@ function opcionesCuentas(banco) {
   return lista.map(c => ({ value: c["ID"], label: (banco ? "" : c["Banco"] + " · ") + etiquetaCuenta(c) }));
 }
 
+// ---------------- Otra cuenta propia ----------------
+// En un movimiento entre cuentas propias, la otra cuenta del listado: la de destino en un egreso
+// y la de origen en un ingreso. Se elige de la lista (nunca texto libre): al guardar se manda el
+// ID y el servidor guarda "Banco · Tipo · N°" en la columna Otra Cuenta Propia.
+function etiquetaCuentaPropia(c) {
+  return c["Banco"] + " · " + etiquetaCuenta(c);
+}
+
+function cuentaPropiaPorEtiqueta(t) {
+  return t ? catalogo.cuentas.find(c => etiquetaCuentaPropia(c) === t) || null : null;
+}
+
+function opcionesOtraCuentaPropia(excluirId) {
+  return catalogo.cuentas.filter(c => c["ID"] !== excluirId)
+    .sort((a, b) => etiquetaCuentaPropia(a).localeCompare(etiquetaCuentaPropia(b)))
+    .map(c => ({ value: c["ID"], label: etiquetaCuentaPropia(c) }));
+}
+
+function tituloOtraCuenta(condicion) {
+  return condicion === "Ingreso" ? "Cuenta origen" : "Cuenta destino";
+}
+
+/** Select con las cuentas propias (menos la del movimiento); alCambiar(id, cuenta). */
+function selectOtraCuentaPropia(idElegido, excluirId, alCambiar) {
+  const sel = el("select");
+  llenarSelect(sel, opcionesOtraCuentaPropia(excluirId), "Sin dato");
+  sel.value = idElegido && Array.from(sel.options).some(o => o.value === idElegido) ? idElegido : "";
+  sel.addEventListener("change", () => alCambiar(sel.value, cuentaPorId(sel.value)));
+  return sel;
+}
+
+/** Origen y destino de un movimiento guardado entre cuentas propias (texto; "" si falta). */
+function origenDestinoPropia(f) {
+  const c = cuentaDeFila(f);
+  const propia = (f["Banco"] || "") + (c ? " · " + etiquetaCuenta(c) : f["N° de Cuenta"] ? " · " + (f["Tipo de Cuenta"] ? f["Tipo de Cuenta"] + " · " : "") + f["N° de Cuenta"] : "");
+  const otra = f["Otra Cuenta Propia"] || "";
+  return f["Condición"] === "Ingreso" ? { origen: otra, destino: propia } : { origen: propia, destino: otra };
+}
+
+/** Texto corto para la lista: "→ BBVA · …" en un egreso, "← …" en un ingreso. */
+function textoPropia(f) {
+  const otra = f["Otra Cuenta Propia"];
+  if (otra) return (f["Condición"] === "Ingreso" ? "Desde " : "Hacia ") + otra;
+  return f["Contraparte"] || "Cuenta propia";
+}
+
+/** Fila para guardarTransferencias: las columnas de la hoja más la otra cuenta propia (su ID). */
+function filaMovimiento(r) {
+  const fila = filaDesde(r, HEADERS_TRANSFERENCIAS);
+  while (fila.length < HEADERS_MOVIMIENTOS_HOJA.length) fila.push("");
+  const d = r.datos || {};
+  fila[HEADERS_MOVIMIENTOS_HOJA.indexOf("Otra Cuenta Propia")] = d["Entre Cuentas Propias"] === "Sí" ? (d["Otra Cuenta Propia"] || "") : "";
+  return fila;
+}
+
 function poblarSelects() {
   llenarSelect($("banco"), opcionesBancos());
   llenarSelect($("manualBanco"), opcionesBancos());
@@ -6030,10 +6091,12 @@ function asignarCuenta(r, cuentaElegida) {
   if (destinoPropio || r.destinoEsEmpresa) {
     r.datos["Entre Cuentas Propias"] = "Sí";
     r.datos["Contraparte"] = cDestino ? cDestino["Banco"] + " · " + etiquetaCuenta(cDestino) : "Cuenta propia (" + config.empresa + ")";
+    r.datos["Otra Cuenta Propia"] = destinoPropio ? cDestino["ID"] : "";
     r.motivos.push("El destino es una cuenta propia → movimiento entre cuentas propias");
   } else {
     r.datos["Entre Cuentas Propias"] = "No";
     r.datos["Contraparte"] = "";
+    r.datos["Otra Cuenta Propia"] = "";
   }
 
   // Moneda: la que dice el importe; si no dice, la de la cuenta de origen.
@@ -6606,6 +6669,7 @@ function formMovimiento(r) {
       botonesCond[c].classList.toggle("activo", activo);
       botonesCond[c].setAttribute("aria-checked", activo ? "true" : "false");
     });
+    otraTitulo.textContent = tituloOtraCuenta(d["Condición"]);
   };
   const elegirCondicion = c => {
     d["Condición"] = c;
@@ -6648,12 +6712,26 @@ function formMovimiento(r) {
   inPropia.type = "checkbox";
   inPropia.checked = d["Entre Cuentas Propias"] === "Sí";
   inPropia.disabled = bloqueado;
+  // La otra cuenta propia (destino en un egreso, origen en un ingreso), elegida del listado.
+  const otraTitulo = el("span", null, tituloOtraCuenta(d["Condición"]));
+  const otraSel = selectOtraCuentaPropia(d["Otra Cuenta Propia"], r.cuentaId, (id, c) => {
+    d["Otra Cuenta Propia"] = id;
+    d["Contraparte"] = c ? etiquetaCuentaPropia(c) : "Cuenta propia (" + config.empresa + ")";
+    propiaTxt.textContent = "Movimiento entre cuentas propias · " + d["Contraparte"];
+  });
+  otraSel.disabled = bloqueado;
+  const otraLab = el("label", "full");
+  otraLab.append(otraTitulo, otraSel);
+  otraLab.hidden = d["Entre Cuentas Propias"] !== "Sí";
+  const propiaTxt = el("span", null, "Movimiento entre cuentas propias" + (d["Contraparte"] ? " · " + d["Contraparte"] : ""));
   inPropia.addEventListener("change", () => {
     d["Entre Cuentas Propias"] = inPropia.checked ? "Sí" : "No";
-    if (!inPropia.checked) d["Contraparte"] = "";
+    if (!inPropia.checked) { d["Contraparte"] = ""; d["Otra Cuenta Propia"] = ""; otraSel.value = ""; }
     else if (!d["Contraparte"]) d["Contraparte"] = "Cuenta propia (" + config.empresa + ")";
+    otraLab.hidden = !inPropia.checked;
+    propiaTxt.textContent = "Movimiento entre cuentas propias" + (d["Contraparte"] ? " · " + d["Contraparte"] : "");
   });
-  propiaBox.append(inPropia, el("span", null, "Movimiento entre cuentas propias" + (d["Contraparte"] ? " · " + d["Contraparte"] : "")));
+  propiaBox.append(inPropia, propiaTxt);
 
   // Orden por importancia: fecha, moneda y monto; destino; referencia y concepto.
   inMonto.classList.add("monto-grande");
@@ -6672,7 +6750,8 @@ function formMovimiento(r) {
     campoForm("N° de referencia", inRef, "span2"),
     campoForm("N° interno", inInterno),
     campoForm("Concepto", inConcepto, "full"),
-    propiaBox
+    propiaBox,
+    otraLab
   );
   pintar();
   wrap.append(grid);
@@ -6973,7 +7052,7 @@ $("btnGuardar").addEventListener("click", async () => {
 
     if (pendientesTransferencias.length) {
       pendientesTransferencias.forEach(r => { r.datos["Monto"] = aplicarSigno(r.datos["Monto"], r.datos["Condición"]); });
-      const res = await runJson("guardarTransferencias", { filas: pendientesTransferencias.map(r => filaDesde(r, HEADERS_TRANSFERENCIAS)) });
+      const res = await runJson("guardarTransferencias", { filas: pendientesTransferencias.map(filaMovimiento) });
       pendientesTransferencias.forEach((r, i) => {
         r.sent = true;
         r.numeroInterno = (res.numeros || [])[i] || "";
@@ -7146,7 +7225,7 @@ function actualizarCamposManual() {
 // Un movimiento de caja como los de la hoja EFT: persona (de quién es la caja), origen, destino
 // y concepto. Se guarda en Movimientos con Instrumento "Efectivo", sin banco ni cuenta.
 // Las columnas van por posición, en el orden de la hoja del servidor (ver Código.gs).
-const HEADERS_MOVIMIENTOS_HOJA = HEADERS_TRANSFERENCIAS.concat(["Comprobante", "Instrumento", "Persona", "Ordenante", "Clase", "Factura Asociada", "Estado", "ID Planilla"]);
+const HEADERS_MOVIMIENTOS_HOJA = HEADERS_TRANSFERENCIAS.concat(["Comprobante", "Instrumento", "Persona", "Ordenante", "Clase", "Factura Asociada", "Estado", "ID Planilla", "Otra Cuenta Propia"]);
 
 function pintarMontoEfectivo() {
   const neg = $("manualEftCondicion").value === "Egreso";
@@ -7394,6 +7473,7 @@ function limpiarCamposManual() {
   $("manualCuandoCheque").hidden = true;
   pintarMontoManual();
   limpiarEfectivoManual();
+  pintarOtraCuentaManual();
 }
 
 function abrirModalManual(tipoDefault) {
@@ -7401,6 +7481,7 @@ function abrirModalManual(tipoDefault) {
   actualizarCamposManual();
   limpiarCamposManual();
   poblarCuentasDependientes();
+  pintarOtraCuentaManual();
   setStatus($("manualStatus"), "", "hint");
   abrirModal("modalManual");
 }
@@ -7416,10 +7497,21 @@ document.querySelectorAll(".btn-entrada-manual").forEach(btn => {
 });
 $("manualTipo").addEventListener("change", actualizarCamposManual);
 
+// Entre cuentas propias: aparece la otra cuenta (destino si es egreso, origen si es ingreso),
+// elegible del listado sin la cuenta del movimiento.
+function pintarOtraCuentaManual() {
+  const propia = $("manualPropia").value === "Sí";
+  $("manualOtraCuentaFila").hidden = !propia;
+  $("manualOtraCuentaTitulo").textContent = tituloOtraCuenta($("manualCondicion").value);
+  llenarSelect($("manualOtraCuenta"), opcionesOtraCuentaPropia($("manualCuenta").value), "Sin dato");
+}
+["manualPropia", "manualCuenta", "manualBanco"].forEach(id => $(id).addEventListener("change", pintarOtraCuentaManual));
+
 // Signo y condición siempre juntos: Egreso = negativo.
 $("manualCondicion").addEventListener("change", () => {
   $("manualMonto").value = aplicarSigno($("manualMonto").value, $("manualCondicion").value);
   pintarMontoManual();
+  pintarOtraCuentaManual();
 });
 $("manualMonto").addEventListener("input", () => {
   if ($("manualMonto").value.trim().charAt(0) === "-") $("manualCondicion").value = "Egreso";
@@ -7447,6 +7539,13 @@ $("modalManualGuardar").addEventListener("click", async () => {
   if (esCheque && !lookup["N° de Cheque"]) { setStatus(st, "Completá el N° de Cheque.", "hint msg-error"); return; }
   if (!esCheque && !lookup["Monto"]) { setStatus(st, "Completá el monto.", "hint msg-error"); return; }
   if (!esCheque) lookup["Monto"] = aplicarSigno(lookup["Monto"], lookup["Condición"]);
+  // Entre cuentas propias: la otra cuenta sale del listado y queda también como contraparte.
+  if (!esCheque) {
+    if (lookup["Entre Cuentas Propias"] !== "Sí") lookup["Otra Cuenta Propia"] = "";
+    const otra = cuentaPorId(lookup["Otra Cuenta Propia"]);
+    if (otra && otra["ID"] === $("manualCuenta").value) { setStatus(st, "La " + tituloOtraCuenta(lookup["Condición"]).toLowerCase() + " tiene que ser otra cuenta, no la misma del movimiento.", "hint msg-error"); return; }
+    if (otra) lookup["Contraparte"] = etiquetaCuentaPropia(otra);
+  }
   // Cheque cargado ya pagado, depositado, endosado…: la fecha y la hora en que pasó.
   if (esCheque && !estadoAbiertoCheque(lookup["Estado"])) {
     if (!$("manualFechaDebito").value) { setStatus(st, "Elegí la " + etiquetaFechaEstado(lookup["Estado"]).toLowerCase() + ".", "hint msg-error"); return; }
@@ -7466,7 +7565,7 @@ $("modalManualGuardar").addEventListener("click", async () => {
     manualCheque: esCheque ? { "Concepto": lookup["Concepto"] || "", "Banco Aceptante": lookup["Banco Aceptante"] || "" } : null,
     datos: esCheque ? null : lookup
   };
-  const fila = filaDesde(rFalso, headers);
+  const fila = esCheque ? filaDesde(rFalso, headers) : filaMovimiento(rFalso);
 
   const btn = $("modalManualGuardar");
   btn.disabled = true;
@@ -7889,7 +7988,7 @@ function aplicarFiltrosTransferencias() {
   poblarFiltroValores("filtro-transferencias-persona", transferenciasDatos, "Persona", "Todas");
   const filtro = leerFiltros("transferencias");
   const filtradas = transferenciasDatos.filter(f =>
-    cumpleFiltro(f, filtro, ["N° Interno", "N° de Referencia", "Concepto", "N° de Cuenta", "Contraparte", "Destinatario", "CUIT Destino", "Cuenta Destino", "Banco Destino", "Ordenante", "Persona", "Clase", "Factura Asociada", "ID Planilla"], "__fecha")
+    cumpleFiltro(f, filtro, ["N° Interno", "N° de Referencia", "Concepto", "N° de Cuenta", "Contraparte", "Otra Cuenta Propia", "Destinatario", "CUIT Destino", "Cuenta Destino", "Banco Destino", "Ordenante", "Persona", "Clase", "Factura Asociada", "ID Planilla"], "__fecha")
   );
   movimientosFiltrados = filtradas;
   renderTransferencias(filtradas);
@@ -7974,6 +8073,7 @@ function botonPropia(f) {
     try {
       const res = await runJson("marcarPropia", { interno: f["N° Interno"], propia: !propia });
       f["Entre Cuentas Propias"] = res.propia;
+      if (res.propia !== "Sí") f["Otra Cuenta Propia"] = "";
       toast("Movimiento N° " + f["N° Interno"] + (res.propia === "Sí" ? " marcado como" : " quitado de") + " entre cuentas propias.", "ok");
       aplicarFiltrosTransferencias();
     } catch (err) {
@@ -8782,6 +8882,7 @@ function parseResumen(lineas, cuentaPropiaId) {
     const porNombre = empresa.length >= 3 && dn.indexOf(empresa) >= 0;
     m.propia = porNombre || !!otra;
     m.contraparte = otra ? otra["Banco"] + " · " + etiquetaCuenta(otra) : (porNombre ? "Cuenta propia (" + config.empresa + ")" : "");
+    m.otraId = otra ? otra["ID"] : "";
     m.concepto = m.descripcion;
   });
 
@@ -9056,6 +9157,7 @@ function parseResumenTabla(filas, cuentaPropiaId) {
     const porNombre = empresa.length >= 3 && normalizar(m.descripcion).indexOf(empresa) >= 0;
     m.propia = porNombre || !!otra;
     m.contraparte = otra ? otra["Banco"] + " · " + etiquetaCuenta(otra) : (porNombre ? "Cuenta propia (" + config.empresa + ")" : "");
+    m.otraId = otra ? otra["ID"] : "";
     m.concepto = m.descripcion;
   });
   const suma = redondear2(movs.reduce((a, m) => a + m.signo * m.monto, 0));
@@ -9118,9 +9220,10 @@ function filasDeResumen(r) {
       "N° de Referencia": m.referencia, "Moneda": r.moneda === "USD" ? "USD" : "Pesos",
       "Monto": aplicarSigno(formatMonto(m.monto), condicion), "Condición": condicion,
       "Concepto": m.concepto, "Fecha del Movimiento": m.fecha, "Origen": "Resumen",
-      "Entre Cuentas Propias": m.propia ? "Sí" : "No", "Contraparte": m.propia ? m.contraparte : ""
+      "Entre Cuentas Propias": m.propia ? "Sí" : "No", "Contraparte": m.propia ? m.contraparte : "",
+      "Otra Cuenta Propia": m.propia ? (m.otraId || "") : ""
     };
-    return HEADERS_TRANSFERENCIAS.map(h => valores[h] || "");
+    return HEADERS_MOVIMIENTOS_HOJA.map(h => valores[h] || "");
   });
 }
 
@@ -9235,7 +9338,20 @@ function panelResumen(r, idx) {
     inC.disabled = r.sent;
     inC.addEventListener("input", () => { m.concepto = inC.value; });
     tdConcepto.append(inC);
-    if (m.propia && m.contraparte) tdConcepto.append(el("div", "sub-dato", m.contraparte));
+    // Entre cuentas propias: la otra cuenta del listado (destino si es débito, origen si es crédito).
+    if (m.propia) {
+      const selOtra = selectOtraCuentaPropia(m.otraId, r.cuentaId, (id, c) => {
+        m.otraId = id;
+        m.contraparte = c ? etiquetaCuentaPropia(c) : "Cuenta propia (" + config.empresa + ")";
+      });
+      selOtra.disabled = r.sent;
+      selOtra.className = "sel-otra-cuenta";
+      selOtra.title = tituloOtraCuenta(m.signo < 0 ? "Egreso" : "Ingreso");
+      selOtra.setAttribute("aria-label", selOtra.title);
+      selOtra.options[0].textContent = selOtra.title + ": sin dato";
+      tdConcepto.append(selOtra);
+      if (!m.otraId && m.contraparte) tdConcepto.append(el("div", "sub-dato", m.contraparte));
+    }
 
     const imp = celda((m.signo < 0 ? "-" : "") + (r.moneda === "USD" ? "U$S " : "$ ") + formatMonto(m.monto));
     imp.className = "num " + (m.signo < 0 ? "neg" : "pos");
@@ -9258,6 +9374,7 @@ function panelResumen(r, idx) {
     chkP.addEventListener("change", () => {
       m.propia = chkP.checked;
       if (m.propia && !m.contraparte) m.contraparte = "Cuenta propia (" + config.empresa + ")";
+      if (!m.propia) m.otraId = "";
       render();
     });
     tdPropia.append(chkP);
@@ -11864,11 +11981,11 @@ async function exportarConciliacionGuardada(id, formato) {
 // ----- Movimientos y cheques -----
 function filasExcelMovimientos(lista) {
   const H = ["N° Interno", "Fecha", "Banco", "N° de Cuenta", "Tipo de Cuenta", "Condición", "Moneda", "Importe", "Concepto", "Destinatario", "CUIT Destino",
-    "Cuenta Destino", "Banco Destino", "N° de Referencia", "Origen", "Entre Cuentas Propias", "Contraparte", "Cargado por", "Conciliación", "Comprobante", "Fecha de Carga"];
+    "Cuenta Destino", "Banco Destino", "N° de Referencia", "Origen", "Entre Cuentas Propias", "Otra cuenta propia", "Contraparte", "Cargado por", "Conciliación", "Comprobante", "Fecha de Carga"];
   const filas = [H];
   lista.forEach(f => filas.push([f["N° Interno"], fechaMov(f), f["Banco"], f["N° de Cuenta"], f["Tipo de Cuenta"], f["Condición"], f["Moneda"], parseImporte(f["Monto"]),
     f["Concepto"], f["Destinatario"], f["CUIT Destino"], f["Cuenta Destino"], f["Banco Destino"], String(f["N° de Referencia"] || "").indexOf("RES-") === 0 ? "" : f["N° de Referencia"],
-    f["Origen"], f["Entre Cuentas Propias"], f["Contraparte"], f["Cargado por"], f["Conciliación"], linkDrive(f["Comprobante"]), f["Fecha de Carga"]]));
+    f["Origen"], f["Entre Cuentas Propias"], f["Otra Cuenta Propia"], f["Contraparte"], f["Cargado por"], f["Conciliación"], linkDrive(f["Comprobante"]), f["Fecha de Carga"]]));
   return filas;
 }
 
@@ -12097,8 +12214,8 @@ function datosResumenGeneral(desde, hasta) {
     if (!enPer(iso)) return;
     if (f["Moneda"] === "USD") { propiasUsd++; return; }
     const m = parseImporte(f["Monto"]);
-    const otra = m < 0 ? (((f["Banco Destino"] || "") + " " + (f["Cuenta Destino"] || "")).trim() || f["Destinatario"] || f["Contraparte"] || "")
-      : (f["Ordenante"] || f["Contraparte"] || "");
+    const otra = f["Otra Cuenta Propia"] || (m < 0 ? (((f["Banco Destino"] || "") + " " + (f["Cuenta Destino"] || "")).trim() || f["Destinatario"] || f["Contraparte"] || "")
+      : (f["Ordenante"] || f["Contraparte"] || ""));
     transferencias.push({ iso: iso, fecha: isoADma(iso), cuenta: nombreCuenta(f), otra: otra, texto: f["Concepto"] || "", importe: m });
   });
   transferencias.sort((a, b) => a.iso.localeCompare(b.iso) || a.importe - b.importe);
@@ -13692,7 +13809,7 @@ function renderTransferencias(filas) {
         const box = el("div");
         box.append(el("div", "dt-principal", f["Concepto"] || f["Destinatario"] || (f["Condición"] === "Ingreso" ? "Ingreso" : "Egreso")));
         const contraparte = f["Condición"] === "Ingreso" && f["Ordenante"] ? f["Ordenante"] : f["Destinatario"];
-        const sub = esPropia(f) ? (f["Contraparte"] || "Cuenta propia") : (f["Concepto"] ? contraparte : "") || "";
+        const sub = esPropia(f) ? textoPropia(f) : (f["Concepto"] ? contraparte : "") || "";
         if (sub) box.append(el("div", "dt-sub", sub));
         return box;
       } },
@@ -14787,7 +14904,11 @@ function renderDetalle(f, recargar) {
     ]));
     if (esPropia(f)) {
       const par = paresPropias[f["N° Interno"]];
-      secciones.push(seccionDetalle("Entre cuentas propias", [["Contraparte", f["Contraparte"] || "Cuenta propia"], ["Contrapartida", par ? "Movimiento N° " + par : "Sin contrapartida cargada"]]));
+      const od = origenDestinoPropia(f);
+      secciones.push(seccionDetalle("Entre cuentas propias", [
+        ["Cuenta origen", od.origen || "Sin dato (elegila con «Editar datos»)"], ["Cuenta destino", od.destino || "Sin dato (elegila con «Editar datos»)"],
+        ["Contraparte", f["Otra Cuenta Propia"] ? "" : f["Contraparte"] || "Cuenta propia"], ["Contrapartida", par ? "Movimiento N° " + par : "Sin contrapartida cargada"]
+      ]));
     }
   }
   if (esCheque && f["Tipo"] === "De terceros" && !f["Banco"]) secciones.push(seccionDetalle("Cuenta propia", [["Cuenta", "Sin banco (cheque de terceros)"]]));
@@ -14924,7 +15045,9 @@ const CAMPOS_EDITAR = {
     { h: "N° de Referencia", t: "N° de referencia" }, { h: "Concepto", t: "Concepto", lista: "listaConceptos", ancho: true },
     { h: "Destinatario", t: "Destinatario", lista: "listaDestinatarios" }, { h: "CUIT Destino", t: "CUIT destino" },
     { h: "Cuenta Destino", t: "CBU / cuenta destino" }, { h: "Banco Destino", t: "Banco destino" },
-    { h: "Persona", t: "Persona" }, { h: "Clase", t: "Clase" }, { h: "Factura Asociada", t: "Factura asociada" }
+    { h: "Persona", t: "Persona" }, { h: "Clase", t: "Clase" }, { h: "Factura Asociada", t: "Factura asociada" },
+    // Solo en movimientos entre cuentas propias: la otra cuenta, elegida del listado (se manda el ID).
+    { h: "Otra Cuenta Propia", t: "Cuenta destino", tipo: "cuentaPropia", ancho: true }
   ],
   cheques: [
     { h: "N° de Cheque", t: "N° de cheque" }, { h: "Importe", t: "Importe", tipo: "importe" },
@@ -14950,12 +15073,23 @@ function abrirEditarRegistro(vista, f) {
   box.replaceChildren();
   let fila = null;
   CAMPOS_EDITAR[vista].forEach(c => {
+    if (c.tipo === "cuentaPropia" && !esPropia(f) && !f[c.h]) return;
     if (esCheque && c.h === "Destino" && f["Tipo"] !== "De terceros") return;
     const lab = el("label", c.ancho ? "ed-ancho" : null, c.t);
-    const inp = el("input");
+    const inp = el(c.tipo === "cuentaPropia" ? "select" : "input");
     inp.dataset.campo = c.h === "Titular" ? "Titular" : c.h;
     const valor = String(f[c.h] || "");
-    if (c.tipo === "fecha") { inp.type = "date"; inp.value = fechaAOrden(valor); }
+    if (c.tipo === "cuentaPropia") {
+      // Título según el sentido: en un ingreso la otra cuenta es la de origen.
+      lab.firstChild.textContent = tituloOtraCuenta(f["Condición"]);
+      const propia = cuentaDeFila(f);
+      llenarSelect(inp, opcionesOtraCuentaPropia(propia ? propia["ID"] : ""), "Sin dato");
+      const actual = cuentaPropiaPorEtiqueta(valor);
+      // Una cuenta que ya no está en el listado se sigue mostrando (no se manda si no se toca).
+      if (valor && !actual) inp.append(new Option(valor + " (ya no está en el listado)", valor));
+      inp.value = actual ? actual["ID"] : valor;
+    }
+    else if (c.tipo === "fecha") { inp.type = "date"; inp.value = fechaAOrden(valor); }
     else {
       inp.type = "text";
       inp.value = c.tipo === "importe" ? formatMonto(Math.abs(parseImporte(valor))) : valor;
@@ -14971,7 +15105,8 @@ function abrirEditarRegistro(vista, f) {
   });
   $("edRegAviso").textContent = (conciliado ? "Está conciliado: el importe, las fechas y el número quedan fijos. " : "") +
     (f["ID Planilla"] ? "Vino de la planilla de flujo: si la planilla sigue con el dato viejo, al volver a importarla se pisa (salvo que esté conciliado)." : "") +
-    (esCheque ? " El estado se cambia con «Estado, fecha y hora» y la cuenta con «Cambiar cuenta»." : " Ingreso o egreso se cambia con «Pasar a…» y la cuenta con «Cambiar cuenta».");
+    (esCheque ? " El estado se cambia con «Estado, fecha y hora» y la cuenta con «Cambiar cuenta»." : " Ingreso o egreso se cambia con «Pasar a…» y la cuenta con «Cambiar cuenta».") +
+    (!esCheque && !esPropia(f) ? " Si es una transferencia entre cuentas propias, tocá «Marcar propia» y acá vas a poder elegir la cuenta destino." : "");
   setStatus($("edRegStatus"), "", "hint");
   abrirModal("modalEditarRegistro");
 }
@@ -14997,6 +15132,7 @@ $("edRegGuardar").addEventListener("click", async () => {
     const res = await runJson("editarRegistro", { tipo: x.vista === "cheques" ? "cheque" : "mov", id: x.id, cambios: cambios });
     if (res.fila) CAMPOS_EDITAR[x.vista].forEach(c => { x.f[c.h] = res.fila[c.h] || ""; });
     if (x.vista === "transferencias" && res.fila) x.f["Monto"] = res.fila["Monto"] || x.f["Monto"];
+    if (x.vista === "transferencias" && res.fila) ["Entre Cuentas Propias", "Contraparte"].forEach(h => { x.f[h] = res.fila[h] || ""; });
     edicionAbierta = null;
     cerrarModal("modalEditarRegistro");
     const esCheque = x.vista === "cheques";
