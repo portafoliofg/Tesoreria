@@ -3302,7 +3302,7 @@
         </div>
         <div class="row">
           <label>Importe<input data-campo="Importe" type="text" placeholder="0,00"></label>
-          <label>Banco aceptante<input data-campo="Banco Aceptante" type="text" list="listaBancosCheque" placeholder="Ej.: BBVA"></label>
+          <label id="labManualAceptante">Banco aceptante<input data-campo="Banco Aceptante" type="text" list="listaBancosCheque" placeholder="Ej.: BBVA"></label>
         </div>
         <div class="row">
           <label>Concepto<input data-campo="Concepto" type="text" list="listaConceptos" autocomplete="off" placeholder="Ej.: pago soja, anticipo, alquiler"></label>
@@ -4452,9 +4452,14 @@ async function imageFileToCanvas(file) {
   const canvas = document.createElement("canvas");
   // Fotos muy grandes (celulares de 12 MP o más): se achican a 3000 px de lado mayor.
   // El OCR no lee mejor por encima de eso y tarda varias veces más.
-  const escala = Math.min(1, 3000 / Math.max(bmp.width, bmp.height));
+  // Capturas de pantalla chicas (menos de 1600 px): se agrandan al doble. Con la letra chica el
+  // OCR se comía la coma de los centavos ("$22.922.82720") y algún dígito del número de cheque.
+  const lado = Math.max(bmp.width, bmp.height);
+  const escala = lado > 3000 ? 3000 / lado : (lado < 1600 ? Math.min(2, 3000 / lado) : 1);
   canvas.width = Math.round(bmp.width * escala); canvas.height = Math.round(bmp.height * escala);
-  canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
   bmp.close();
   return canvas;
 }
@@ -4815,7 +4820,51 @@ function parseTablaEcheqs(lineas, tipoCheque) {
       ]
     });
   });
+  corregirNumerosCorrelativos(filas);
   return filas.length ? { structured: true, formatoCheque: "E-cheq", tipoCheque: filas[0].tipoCheque, parsed: filas[0].parsed, lista: filas } : null;
+}
+
+// Importe al que el OCR le comió la coma de los centavos: "$22.922.82720" → "22.922.827,20".
+// Solo con "$" adelante y miles con punto, para no confundirlo con otro número.
+function importeSinComa(linea) {
+  const m = String(linea || "").match(/\$\s*(\d{1,3}(?:\.\d{3})*\.\d{3})(\d{2})(?!\d)/);
+  return m ? m[1] + "," + m[2] : "";
+}
+
+// En un listado los números de cheque suelen ser correlativos (3905, 3904, 3903…). Si el OCR
+// leyó mal alguno ("23891" o "2889" entre 3892 y 3887) y los de los costados cierran la cuenta,
+// se corrige por el que corresponde. Solo si se parece (un par de dígitos de diferencia).
+function corregirNumerosCorrelativos(filas) {
+  const campo = f => f.parsed.find(x => x.Campo === "N° de Cheque");
+  const nums = filas.map(f => { const c = campo(f); return c ? parseInt(soloDigitos(c.Valor), 10) : NaN; });
+  if (nums.length < 3) return;
+  const pasos = {};
+  for (let i = 1; i < nums.length; i++) { const d = nums[i] - nums[i - 1]; if (d === 1 || d === -1) pasos[d] = (pasos[d] || 0) + 1; }
+  const paso = (pasos[1] || 0) >= (pasos[-1] || 0) ? 1 : -1;
+  if (Math.max(pasos[1] || 0, pasos[-1] || 0) < Math.floor(nums.length / 2)) return;
+  // Bien leídos: los de la serie principal (el número menos su posición da lo mismo en casi todos).
+  const base = {};
+  nums.forEach((n, i) => { if (!isNaN(n)) base[n - paso * i] = (base[n - paso * i] || 0) + 1; });
+  const comun = +Object.keys(base).sort((x, y) => base[y] - base[x])[0];
+  const ok = nums.map((n, i) => n - paso * i === comun);
+  const parecido = (a, b) => {
+    a = String(a); b = String(b);
+    if (Math.abs(a.length - b.length) > 1) return false;
+    // Distancia de edición chica (hasta 2 cambios).
+    const d = [];
+    for (let i = 0; i <= a.length; i++) { d[i] = [i]; for (let j = 1; j <= b.length; j++) d[i][j] = i === 0 ? j : Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); }
+    return d[a.length][b.length] <= 2;
+  };
+  for (let i = 0; i < nums.length; i++) {
+    if (ok[i]) continue;
+    let a = i - 1; while (a >= 0 && !ok[a]) a--;
+    let b = i + 1; while (b < nums.length && !ok[b]) b++;
+    // Solo entre dos bien leídos que no dejan hueco: ahí el número que falta es uno solo.
+    if (a < 0 || b >= nums.length) continue;
+    const esperado = nums[a] + paso * (i - a);
+    if (isNaN(nums[i]) || !parecido(nums[i], esperado)) continue;
+    campo(filas[i]).Valor = String(esperado);
+  }
 }
 
 // Si el texto es un listado de e-cheqs por columnas (título con "Echeq" o "Cheque"), el tipo de
@@ -4847,9 +4896,11 @@ function parseListadoEcheqs(lineas, tipoCheque) {
     if (soloDigitos(primero) !== primero || primero.length < 3 || primero.length > 12) return;
     // Números cortos (algunos bancos muestran 3855): solo si el renglón trae un estado de e-cheq.
     if (primero.length < 6 && !toks.some(t => ESTADOS_ECHEQ.indexOf(palabras(t).join("")) >= 0)) return;
-    const imp = importeEn(l);
+    const imp = importeEn(l) || importeSinComa(l);
     const fechas = fechasEnTexto(l);
-    if (!imp || !fechas.length) return;
+    // Sin importe legible, la fila igual se arma si trae un estado de e-cheq (se completa a mano):
+    // antes se perdía sin aviso.
+    if (!fechas.length || (!imp && !toks.some(t => ESTADOS_ECHEQ.indexOf(palabras(t).join("")) >= 0))) return;
     // Emisor: lo que hay entre el número y el estado, el "$" o el importe.
     const emisorToks = [];
     let estado = "";
@@ -4875,12 +4926,13 @@ function parseListadoEcheqs(lineas, tipoCheque) {
         { Campo: "CUIT", Valor: "" },
         { Campo: "Fecha de Emisión", Valor: emision },
         { Campo: "Fecha de Pago", Valor: pago },
-        { Campo: "Importe", Valor: formatMonto(Math.abs(parseImporte(imp))) },
+        { Campo: "Importe", Valor: imp ? formatMonto(Math.abs(parseImporte(imp))) : "" },
         { Campo: "Estado", Valor: estadoAppDeEcheq(estado, tipo) },
         { Campo: "Concepto", Valor: concepto }
       ]
     });
   });
+  corregirNumerosCorrelativos(filas);
   if (filas.length >= 2 || (filas.length === 1 && cab)) {
     return { structured: true, formatoCheque: "E-cheq", tipoCheque: filas[0].tipoCheque, parsed: filas[0].parsed, lista: filas };
   }
@@ -6555,9 +6607,12 @@ function formChequeLeido(r) {
     if (c[0] === "Titular" && r.tipoCheque === "Emitido") { input.setAttribute("list", "listaDestinatarios"); input.autocomplete = "off"; }
     grid.append(campoForm(titulo, input, c[0] === "Importe" ? "cf-importe" : null));
   });
-  // A mano: concepto y banco aceptante (no se leen del comprobante).
+  // A mano: concepto y banco aceptante (no se leen del comprobante). En los emitidos no va el
+  // banco aceptante.
   if (!r.manualCheque) r.manualCheque = { "Concepto": "", "Banco Aceptante": "" };
-  [["Concepto", "Concepto", "Ej.: pago soja, anticipo, alquiler"], ["Banco Aceptante", "Banco aceptante", "Ej.: BBVA"]].forEach(c => {
+  const aMano = [["Concepto", "Concepto", "Ej.: pago soja, anticipo, alquiler"]];
+  if (r.tipoCheque !== "Emitido") aMano.push(["Banco Aceptante", "Banco aceptante", "Ej.: BBVA"]);
+  aMano.forEach(c => {
     const input = el("input");
     input.type = "text";
     input.value = r.manualCheque[c[0]] || "";
@@ -6984,6 +7039,7 @@ function filaDesde(r, headers) {
     if (terceros && (h === "Banco" || h === "N° de Cuenta" || h === "Tipo de Cuenta")) return "";
     // Cheques: concepto y banco aceptante son los que se escriben a mano (nunca lo leído del
     // comprobante) y el CUIT ya no se guarda.
+    if (headers === HEADERS_CHEQUES && h === "Banco Aceptante" && r.tipoCheque === "Emitido") return "";
     if (headers === HEADERS_CHEQUES && (h === "Concepto" || h === "Banco Aceptante")) return (r.manualCheque || {})[h] || "";
     if (headers === HEADERS_CHEQUES && h === "CUIT") return "";
     if (h === "Banco") return r.banco;
@@ -7199,6 +7255,9 @@ function actualizarCamposManual() {
   const terceros = tipo === "Cheque de terceros";
   $("labManualBanco").hidden = terceros || esFci || esEfectivo;
   $("labManualCuenta").hidden = terceros || esFci || esEfectivo;
+  // Banco aceptante: solo en los de terceros (en los emitidos no va).
+  $("labManualAceptante").hidden = !terceros;
+  if (!terceros) $("labManualAceptante").querySelector("input").value = "";
   if (esEfectivo) prepararEfectivoManual();
   // Estado del cheque: Pendiente (emitido) o En cartera (de terceros), con selector para cambiarlo.
   if (!esTransferencia && !esFci && !esEfectivo) {
@@ -13861,7 +13920,7 @@ function estadoCheque(c) {
   if (c["Conciliación"]) return { texto: "Conciliado", clase: "pill-ing", orden: 9 };
   if (!chequeAbierto(c)) {
     const e = normalizar(c["Estado"]);
-    const clase = ["PAGADO", "DEPOSITADO", "ACREDITADO", "RESCATADO", "DESCONTADO"].indexOf(e) >= 0 ? "pill-ing" : ["ANULADO", "CADUCADO", "RECHAZADO", "DEVOLUCION"].indexOf(e) >= 0 ? "pill-egr" : "pill-neutro";
+    const clase = ["PAGADO", "DEPOSITADO", "ACREDITADO", "RESCATADO", "DESCONTADO", "E-PYME"].indexOf(e) >= 0 ? "pill-ing" : ["ANULADO", "CADUCADO", "RECHAZADO", "DEVOLUCION"].indexOf(e) >= 0 ? "pill-egr" : "pill-neutro";
     return { texto: c["Estado"], clase: clase, orden: 8 };
   }
   const d = diasHasta(fechaAOrden(c["Fecha de Pago"] || c["Fecha de Emisión"]));
@@ -13919,13 +13978,15 @@ let solapaCheques = "curso";
 try { solapaCheques = localStorage.getItem("lc-solapa-cheques") === "cerrados" ? "cerrados" : "curso"; } catch (e) {}
 
 // Estados que se pueden elegir según el tipo de cheque (los mismos que acepta el servidor).
-const ESTADOS_EMITIDO = ["Pendiente", "Pagado", "Anulado", "Rechazado", "Caducado"];
-const ESTADOS_TERCEROS = ["En cartera", "Depositado", "Acreditado", "Endosado", "Descontado", "Rechazado", "Devolución", "Caducado", "Custodia depositante"];
+// Emitidos: Pendiente es el emitido pendiente; En cartera, el que todavía no se entregó.
+// De terceros: E-PYME es el negociado por E-PYME (entra la plata, como un descuento).
+const ESTADOS_EMITIDO = ["Pendiente", "En cartera", "Rechazado", "Caducado", "Pagado", "Anulado", "Devolución"];
+const ESTADOS_TERCEROS = ["En cartera", "Depositado", "Endosado", "Anulado", "Rechazado", "Devolución", "Caducado", "Descontado", "E-PYME", "Acreditado", "Custodia depositante"];
 
 // Color de la etiqueta según el estado: abierto, cobrado o pagado, endosado o con problema.
 function grupoEstadoCheque(estado) {
   const n = normalizar(estado || "").trim();
-  if (["PAGADO", "DEPOSITADO", "ACREDITADO", "DESCONTADO"].indexOf(n) >= 0) return "est-ok";
+  if (["PAGADO", "DEPOSITADO", "ACREDITADO", "DESCONTADO", "E-PYME"].indexOf(n) >= 0) return "est-ok";
   if (n === "ENDOSADO") return "est-endoso";
   if (["ANULADO", "RECHAZADO", "CADUCADO", "DEVOLUCION"].indexOf(n) >= 0) return "est-mal";
   return "est-abierto";
@@ -13984,7 +14045,7 @@ function estadoAbiertoCheque(estado) {
 // Qué fecha es según el estado: "Fecha de endoso", "Fecha de depósito"…
 function etiquetaFechaEstado(estado) {
   const n = normalizar(estado || "").trim();
-  return { PAGADO: "Fecha de pago (débito)", DEPOSITADO: "Fecha de depósito", ACREDITADO: "Fecha de acreditación", ENDOSADO: "Fecha de endoso", DESCONTADO: "Fecha de descuento",
+  return { PAGADO: "Fecha de pago (débito)", DEPOSITADO: "Fecha de depósito", ACREDITADO: "Fecha de acreditación", ENDOSADO: "Fecha de endoso", DESCONTADO: "Fecha de descuento", "E-PYME": "Fecha de negociación (E-PYME)",
     RECHAZADO: "Fecha de rechazo", DEVOLUCION: "Fecha de devolución", ANULADO: "Fecha de anulación", CADUCADO: "Fecha de caducidad" }[n] || "Fecha";
 }
 

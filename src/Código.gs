@@ -1537,8 +1537,9 @@ function actualizarChequesExistentes_(filasNuevas, u) {
 // La página pide la fecha y la hora (cualquier fecha, no solo la de hoy). Si pasa a un estado
 // que mueve la cuenta y no llega fecha ni tenía una, se pone la del día.
 // d: {id (ID Planilla), banco, numero, tipo, estado, fechaDebito (dd/mm/aaaa), hora (HH:mm)}
-const ESTADOS_CHEQUE_EDITABLES = ['Pendiente', 'En cartera', 'Pagado', 'Depositado', 'Acreditado', 'Endosado', 'Descontado', 'Anulado', 'Caducado', 'Rechazado', 'Devolución', 'Custodia depositante'];
-const ESTADOS_CON_DEBITO = ['pagado', 'depositado', 'acreditado', 'descontado'];
+// E-PYME: cheque de terceros negociado por E-PYME (entra la plata, como un descuento).
+const ESTADOS_CHEQUE_EDITABLES = ['Pendiente', 'En cartera', 'Pagado', 'Depositado', 'Acreditado', 'Endosado', 'Descontado', 'E-PYME', 'Anulado', 'Caducado', 'Rechazado', 'Devolución', 'Custodia depositante'];
+const ESTADOS_CON_DEBITO = ['pagado', 'depositado', 'acreditado', 'descontado', 'e-pyme'];
 // Tipos de tasa de un cheque descontado: TNA y TNAV (nominal anual vencida), TNAD (nominal
 // anual adelantada o de descuento), TEA (efectiva anual) y TEM (efectiva mensual).
 const TIPOS_TASA_DESCUENTO = ['TNA', 'TNAV', 'TNAD', 'TEA', 'TEM'];
