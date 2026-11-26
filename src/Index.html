@@ -3985,6 +3985,7 @@
   <button id="selPdf" class="secondary" type="button" title="Reporte en PDF con lo seleccionado">PDF</button>
   <button id="selImagen" class="secondary" type="button" title="Lo seleccionado como imagen, copiada para pegar en WhatsApp">Copiar imagen</button>
   <button id="selCambiarCuenta" type="button">Cambiar cuenta</button>
+  <button id="selBorrarCheques" class="danger" type="button" title="Borrar de la tesorería los cheques seleccionados (solo administradores)" hidden>Borrar</button>
   <button id="selLimpiar" class="secondary" type="button">Quitar selección</button>
 </div>
 
@@ -15240,6 +15241,7 @@ function actualizarBarraSeleccion() {
   const total = filas.reduce((a, f) => a + (vista === "cheques" ? importeCheque(f) : parseImporte(f["Monto"])), 0);
   $("selTexto").textContent = lista.length + (vista === "cheques" ? " cheque(s)" : " movimiento(s)") + " seleccionado(s) · " + formatImporte(total);
   $("selExcel").hidden = $("selPdf").hidden = $("selImagen").hidden = vista !== "cheques" && vista !== "transferencias";
+  $("selBorrarCheques").hidden = vista !== "cheques" || !(usuarioActual && usuarioActual.admin);
 }
 
 function casillaSeleccion(vista, filas, esEncabezado) {
@@ -15423,6 +15425,39 @@ $("selImagen").addEventListener("click", () => {
 $("selCambiarCuenta").addEventListener("click", () => {
   const vista = vistaActual();
   abrirCambioCuenta(vista, seleccionados(vista));
+});
+
+// Borra los cheques seleccionados (solo administradores): por ejemplo, un cheque propio cargado
+// también como de terceros. Quedan en Auditoría con todos sus datos y, si vinieron de la planilla
+// de flujo, no vuelven a entrar al importarla. Ninguno puede estar conciliado.
+$("selBorrarCheques").addEventListener("click", async () => {
+  const lista = chequesSeleccionados();
+  if (!lista.length) { toast("Seleccioná al menos un cheque.", "error"); return; }
+  const conc = lista.filter(c => c["Conciliación"]);
+  if (conc.length) { toast("Hay " + conc.length + " cheque(s) conciliado(s): primero anulá la conciliación.", "error"); return; }
+  const tot = {};
+  lista.forEach(c => { const k = (c["Tipo"] === "Emitido" ? "emitidos" : "de terceros") + " (" + monedaCheque(c) + ")"; tot[k] = (tot[k] || 0) + Math.abs(parseImporte(c["Importe"])); });
+  const nums = lista.map(c => c["N° de Cheque"]).slice(0, 30).join(", ") + (lista.length > 30 ? "…" : "");
+  const texto = lista.length + " cheque(s): " + Object.keys(tot).map(k => k + " " + textoImporte(tot[k], k.indexOf("USD") >= 0 ? "USD" : "Pesos")).join(" · ") +
+    ". N° " + nums + ". Se borran de la tesorería y no se puede deshacer desde la app (quedan anotados en Auditoría).";
+  if (!(await confirmar("¿Borrar " + lista.length + " cheque(s)?", texto, "Borrar"))) return;
+  const b = $("selBorrarCheques");
+  b.disabled = true;
+  b.classList.add("is-loading");
+  try {
+    const ids = lista.map(c => idSeleccion("cheques", c));
+    const res = await runJson("eliminarCheques", { ids: ids });
+    chequesDatos = chequesDatos.filter(c => ids.indexOf(idSeleccion("cheques", c)) < 0);
+    seleccion.cheques = {};
+    toast((res.borrados || ids.length) + " cheque(s) borrado(s).", "ok");
+    aplicarFiltrosCheques();
+    actualizarBarraSeleccion();
+  } catch (err) {
+    toast("No se pudo borrar: " + msgErr(err), "error");
+  } finally {
+    b.disabled = false;
+    b.classList.remove("is-loading");
+  }
 });
 
 function abrirCambioCuenta(vista, ids) {

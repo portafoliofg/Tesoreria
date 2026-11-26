@@ -278,6 +278,7 @@ const ACCIONES = {
   guardarMovimientosFci: guardarMovimientosFci_,
   eliminarMovimientoFci: eliminarMovimientoFci_,
   eliminarMovimiento: (d, u) => eliminarMovimiento_(d, u),
+  eliminarCheques: (d, u) => eliminarCheques_(d, u),
   cambiarFechaMovimientoFci: cambiarFechaMovimientoFci_,
   registrarSalidaCheques: registrarSalidaCheques_,
   obtenerReporteConfig: obtenerReporteConfig_,
@@ -1162,6 +1163,61 @@ function eliminarMovimiento_(d, u) {
     registrar_(u, 'Movimiento eliminado', 'Movimiento N° ' + interno + ': ' + fila[COL_MONTO] + ' · ' + (fila[H.indexOf('Concepto')] || ''), interno,
       filaComoObjeto_(H, fila), '');
     return { ok: true };
+  });
+}
+
+// IDs de la planilla de flujo de los cheques borrados en la app: al volver a importar la
+// planilla no se cargan de nuevo.
+const CHEQUES_BORRADOS_PROP = 'CHEQUES_BORRADOS';
+
+function idsChequesBorrados_() {
+  const v = leerJsonTrozos_(CHEQUES_BORRADOS_PROP);
+  return Array.isArray(v) ? v : [];
+}
+
+/**
+ * Borra cheques guardados (por ejemplo, un cheque propio cargado dos veces, también como de
+ * terceros). Solo un administrador; ninguno conciliado. Cada uno queda en Auditoría con todos
+ * sus datos; si vino de la planilla, su ID se recuerda para que no vuelva a entrar.
+ * d: {ids: [id de la selección: 'P:' + ID Planilla, o banco|número]}
+ * Si un id coincide con más de un cheque (por ejemplo, dos de terceros sin banco con el mismo
+ * número) no se borra nada: hay que hacerlo desde la planilla.
+ */
+function eliminarCheques_(d, u) {
+  if (!esAdmin_(u)) return soloAdmin_();
+  const ids = [];
+  (d.ids || []).forEach(x => { const s = String(x || '').trim(); if (s && ids.indexOf(s) < 0) ids.push(s); });
+  if (!ids.length) return { ok: false, error: 'No hay cheques seleccionados.' };
+  if (ids.length > 300) return { ok: false, error: 'Son demasiados cheques juntos (máximo 300).' };
+  return conLock_(() => {
+    const H = HEADERS_CHEQUES;
+    const iIdPl = H.indexOf('ID Planilla'), iConc = H.indexOf('Conciliación'), iTipo = H.indexOf('Tipo'), iImp = H.indexOf('Importe'), iCon = H.indexOf('Concepto');
+    const idDe = f => String(f[iIdPl] || '').trim() ? 'P:' + String(f[iIdPl]).trim() : claveCheque_(f[COL_BANCO_CHEQUE], f[COL_NUMERO_CHEQUE]);
+    const hoja = obtenerHoja_(SHEET_CHEQUES, H);
+    const ult = hoja.getLastRow();
+    const filas = ult > 1 ? hoja.getRange(2, 1, ult - 1, H.length).getDisplayValues() : [];
+    const cuenta = {};
+    filas.forEach(f => { const k = idDe(f); cuenta[k] = (cuenta[k] || 0) + 1; });
+    const faltan = ids.filter(id => !cuenta[id]);
+    if (faltan.length) return { ok: false, error: 'No se encontraron ' + faltan.length + ' cheque(s). Tocá Actualizar y volvé a intentar.' };
+    const dobles = ids.filter(id => cuenta[id] > 1);
+    if (dobles.length) return { ok: false, error: 'Hay más de un cheque con el mismo número sin banco (' + dobles.map(x => x.split('|').pop()).join(', ') + '): no se borró nada.' };
+    const pedidos = {};
+    ids.forEach(id => { pedidos[id] = true; });
+    const conc = filas.filter(f => pedidos[idDe(f)] && String(f[iConc] || '').trim());
+    if (conc.length) return { ok: false, error: 'Hay cheques conciliados (N° ' + conc.map(f => f[COL_NUMERO_CHEQUE]).join(', ') + '): primero anulá la conciliación. No se borró nada.' };
+
+    const salen = eliminarFilasDonde_(SHEET_CHEQUES, H, f => !!pedidos[idDe(f)]);
+    const idsPl = salen.map(f => String(f[iIdPl] || '').trim()).filter(Boolean);
+    if (idsPl.length) {
+      const guardados = idsChequesBorrados_();
+      idsPl.forEach(id => { if (guardados.indexOf(id) < 0) guardados.push(id); });
+      guardarJsonTrozos_(CHEQUES_BORRADOS_PROP, guardados);
+    }
+    salen.forEach(f => registrar_(u, 'Cheque eliminado',
+      (f[iTipo] || 'Cheque') + ' N° ' + f[COL_NUMERO_CHEQUE] + ': ' + f[iImp] + ' · ' + (f[iCon] || ''),
+      String(f[COL_NUMERO_CHEQUE]).trim(), filaComoObjeto_(H, f), ''));
+    return { ok: true, borrados: salen.length };
   });
 }
 
@@ -3189,6 +3245,10 @@ function importarMovimientos_(filas, d, u) {
 }
 
 function importarCheques_(filas, d, u) {
+  // Los que se borraron en la app no vuelven a entrar.
+  const borrados = {};
+  idsChequesBorrados_().forEach(id => { borrados[id] = true; });
+  filas = filas.filter(o => !borrados[String(o['ID Planilla'] || '').trim()]);
   const H = HEADERS_CHEQUES;
   const iId = H.indexOf('ID Planilla');
   const iTipo = H.indexOf('Tipo');
