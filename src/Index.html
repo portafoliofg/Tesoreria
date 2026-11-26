@@ -2764,6 +2764,7 @@
         <select id="anio-tarjetas" aria-label="Año"></select>
         <button type="button" id="btnResumenTarjetaPdf" title="Leer el resumen de la tarjeta en PDF y repartir los consumos en la Estructura">Cargar resumen (PDF)</button>
         <input type="file" id="tjPdfInput" accept="application/pdf,.pdf" hidden>
+        <button class="secondary nav-admin" type="button" id="btnTjLote" title="Cargar varios resúmenes ya leídos pegando una lista (solo administradores)" hidden>Varios resúmenes (lista)</button>
         <button class="secondary" type="button" data-nuevo-comp="Tarjeta">Nuevo resumen</button>
         <button class="secondary" type="button" data-refrescar-planilla="tarjetas">Actualizar</button>
       </div>
@@ -4062,6 +4063,30 @@
 </div>
 
 <!-- ===================== MODAL: ESTADOS DE CHEQUES EN LOTE ===================== -->
+<!-- ===================== MODAL: VARIOS RESÚMENES DE TARJETA (LISTA) ===================== -->
+<div class="modal-overlay" id="modalTjLote">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="modalTjLoteTitulo">
+    <div class="modal__head">
+      <h3 id="modalTjLoteTitulo">Varios resúmenes de tarjeta</h3>
+      <button class="modal__close" data-cerrar="modalTjLote" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <p class="hint">Una línea por dato, separado por punto y coma. Cada resumen empieza con
+        <strong>R; Tarjeta; Período (MM/AAAA); Vencimiento; Total $; Total US$; Archivo</strong> y sigue con sus consumos:
+        <strong>C; Fecha; Descripción; Cuota; ARS o USD; Importe; Concepto de la Estructura</strong> (vacío = sin asignar).
+        Si el resumen ya estaba cargado, se reemplaza. Cada concepto queda aprendido para el próximo PDF.</p>
+      <textarea id="tjLoteTexto" rows="10" style="width:100%;font-family:monospace;font-size:12px" placeholder="R;BBVA VISA;05/2026;05/06/2026;1727245,09;39,48;Resumen mayo.pdf&#10;C;26/05/2026;HOLIDAY INN CRDOBA;;ARS;97500;Gastos Andrés"></textarea>
+      <p id="tjLoteStatus" class="hint"></p>
+      <div id="tjLoteRevision" style="max-height:320px;overflow:auto"></div>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalTjLote" type="button">Cancelar</button>
+      <button id="tjLoteRevisar" class="secondary" type="button">Revisar</button>
+      <button id="tjLoteGuardar" type="button" disabled>Guardar resúmenes</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modalEstadosLote">
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalEstadosLoteTitulo">
     <div class="modal__head">
@@ -17866,7 +17891,9 @@ const TJ_CONOCIDOS = [
   [["OSDE", "SWISS MEDICAL", "GALENO", "OMINT", "MEDIFE", "SANCOR SALUD", "OBRA SOCIAL", "PREPAGA"], "Obra Social Andrés"],
   [["PERSONAL", "TELECOM", "FLOW", "FIBERTEL", "CLARO", "MOVISTAR"], "Personal (Internet y Cel)"],
   [["FEDERACION PATRONAL", "SAN CRISTOBAL", "LA SEGUNDA", "MERCANTIL ANDINA", "SANCOR SEGUROS", "RIVADAVIA", "ZURICH", "ALLIANZ", "LA CAJA", "RIO URUGUAY", "SEGURO"], "Seguros"],
-  [["PATENTE", "RENTAS", "IMPUESTO AUTOMOTOR"], "Impuestos"],
+  [["MERCANTIL", "MERAND", "FEDERACION PAT"], "Seguros"],
+  [["PATENTE", "RENTAS", "IMPUESTO AUTOMOTOR", "MUNICIPALI"], "Impuestos"],
+  [["YPF", "APPYPF", "SHELL", "AXION", "PUMA ENERGY", "COMBUST", "LUBEN", "LUBRIC"], "Autos Personales"],
   [["GESTORIA", "REGISTRO AUTOMOTOR", "DNRPA"], "Gestoría Automotor"]
 ];
 function tjClave(desc) {
@@ -17954,6 +17981,9 @@ async function leerPdfTarjeta(file) {
     if (!r || !(r.consumos || []).length) { r = tjLeerGenerico(lineas); via = "lector genérico"; }
     if (!r.consumos.length) { setStatus($("tjRevStatus"), "No se encontraron consumos en el PDF. Si es un resumen de tarjeta, pasámelo para ajustar la lectura.", "hint msg-error"); return; }
     r.consumos.forEach(c => { c.concepto = tjSugerir(c.descripcion); });
+    // Período = mes anterior al vencimiento: dos cierres pueden caer en el mismo mes (1/10 y 29/10).
+    const mv = /^\d{2}\/(\d{2})\/(\d{4})$/.exec(r.vencimiento || "");
+    if (mv) { const m = parseInt(mv[1], 10), a = parseInt(mv[2], 10); r.periodo = (m === 1 ? "12/" + (a - 1) : ("0" + (m - 1)).slice(-2) + "/" + a); }
     tjRev = Object.assign({ archivo: file.name, reemplazar: false }, r);
     setStatus($("tjRevStatus"), r.consumos.length + " consumo(s) leídos con " + via + ". Revisá los datos y los conceptos antes de guardar.", "hint");
     pintarRevisionTarjeta();
@@ -18061,6 +18091,127 @@ async function guardarRevisionTarjeta(reemplazar) {
 }
 $("tjRevGuardar").addEventListener("click", () => guardarRevisionTarjeta(false));
 $("tjRevReemplazar").addEventListener("click", () => { $("tjRevReemplazar").hidden = true; guardarRevisionTarjeta(true); });
+
+// ----- Varios resúmenes de tarjeta pegando una lista (solo administradores) -----
+// Para cargar de una vez resúmenes ya leídos (por ejemplo, un año entero): líneas "R;…" con los
+// datos del resumen y "C;…" con cada consumo y su concepto. Cada resumen se guarda igual que desde
+// el PDF (guardarResumenTarjeta, reemplazando el que ya estuviera) y los conceptos quedan aprendidos.
+let tjLoteRevisado = null;
+function tjLoteLeer(texto) {
+  const resumenes = [], errores = [];
+  let actual = null;
+  String(texto || "").split(/\r?\n/).forEach((linea, i) => {
+    const l = linea.trim();
+    if (!l) return;
+    const p = l.split(/\t|;/).map(s => s.trim());
+    const tipo = normalizar(p[0]);
+    if (tipo === "R") {
+      actual = { tarjeta: p[1] || "", periodo: p[2] || "", vencimiento: p[3] || "", totalPesos: parseImporte(p[4] || ""), totalUsd: parseImporte(p[5] || ""),
+        archivo: p[6] || "", consumos: [], linea: i + 1 };
+      if (!actual.tarjeta || !/^\d{2}\/\d{4}$/.test(actual.periodo) || !/^\d{2}\/\d{2}\/\d{4}$/.test(actual.vencimiento)) errores.push("Línea " + (i + 1) + ": falta la tarjeta, el período (MM/AAAA) o el vencimiento (dd/mm/aaaa).");
+      resumenes.push(actual);
+    } else if (tipo === "C") {
+      if (!actual) { errores.push("Línea " + (i + 1) + ": un consumo antes de la primera línea R."); return; }
+      const importe = parseImporte(p[5] || "");
+      if (!p[2] || !importe) { errores.push("Línea " + (i + 1) + ": falta la descripción o el importe."); return; }
+      actual.consumos.push({ fecha: p[1] || "", descripcion: p[2], cuota: p[3] || "", moneda: normalizar(p[4] || "") === "USD" ? "USD" : "ARS", importe: importe, concepto: p[6] || "" });
+    } else errores.push("Línea " + (i + 1) + ": tiene que empezar con R o C.");
+  });
+  const conceptos = tjConceptosEstructura();
+  resumenes.forEach(r => {
+    if (!r.consumos.length) errores.push("Línea " + r.linea + ": el resumen " + r.tarjeta + " " + r.periodo + " no tiene consumos.");
+    r.consumos.forEach(c => {
+      if (!c.concepto) return;
+      const ok = conceptos.find(n => normalizar(n) === normalizar(c.concepto));
+      if (ok) c.concepto = ok; else errores.push(r.tarjeta + " " + r.periodo + ": el concepto \"" + c.concepto + "\" no está en la Estructura.");
+    });
+  });
+  const vistos = {};
+  resumenes.forEach(r => { const k = normalizar(r.tarjeta) + "|" + r.periodo; if (vistos[k]) errores.push(r.tarjeta + " " + r.periodo + " está dos veces."); vistos[k] = true; });
+  return { resumenes: resumenes, errores: errores };
+}
+function tjLotePintar(res) {
+  const box = $("tjLoteRevision");
+  box.replaceChildren();
+  if (res.errores.length) { const ul = el("ul", "msg-error"); res.errores.slice(0, 30).forEach(e => ul.append(el("li", null, e))); box.append(ul); }
+  if (!res.resumenes.length) return;
+  const t = el("table", "tj-rev-tabla");
+  const cab = el("tr");
+  [["Tarjeta", ""], ["Período", ""], ["Vence", ""], ["Consumos", "num"], ["Sin asignar", "num"], ["Total $", "num"], ["Total US$", "num"], ["", ""]].forEach(h => cab.append(el("th", h[1], h[0])));
+  t.append(cab);
+  res.resumenes.forEach(r => {
+    const ya = tjConsumos.some(c => normalizar(c["Tarjeta"]) === normalizar(r.tarjeta) && String(c["Período"]).trim() === r.periodo);
+    const tr = el("tr");
+    tr.append(el("td", null, r.tarjeta), el("td", null, r.periodo), el("td", null, r.vencimiento), el("td", "num", String(r.consumos.length)),
+      el("td", "num", String(r.consumos.filter(c => !c.concepto).length)), el("td", "num", formatMonto(r.totalPesos)), el("td", "num", r.totalUsd ? formatMonto(r.totalUsd) : ""),
+      el("td", null, ya ? "Reemplaza el cargado" : "Nuevo"));
+    t.append(tr);
+  });
+  box.append(t);
+}
+$("btnTjLote").addEventListener("click", () => {
+  tjLoteRevisado = null;
+  $("tjLoteGuardar").disabled = true;
+  $("tjLoteRevision").replaceChildren();
+  setStatus($("tjLoteStatus"), "", "hint");
+  abrirModal("modalTjLote");
+});
+$("tjLoteTexto").addEventListener("input", () => { tjLoteRevisado = null; $("tjLoteGuardar").disabled = true; });
+$("tjLoteRevisar").addEventListener("click", async () => {
+  const b = $("tjLoteRevisar");
+  b.disabled = true; b.classList.add("is-loading");
+  try {
+    await asegurarEstructuraCargada();
+    if (!tjConsumosCargados) { try { const r = await runJson("obtenerConsumosTarjeta", {}); tjConsumos = r.filas || []; tjConsumosCargados = true; } catch (e) { /* solo para avisar qué se reemplaza */ } }
+    const res = tjLoteLeer($("tjLoteTexto").value);
+    tjLotePintar(res);
+    const ok = res.resumenes.length && !res.errores.length;
+    tjLoteRevisado = ok ? $("tjLoteTexto").value : null;
+    $("tjLoteGuardar").disabled = !ok;
+    const n = res.resumenes.reduce((a, r) => a + r.consumos.length, 0);
+    setStatus($("tjLoteStatus"), ok ? res.resumenes.length + " resumen(es) con " + n + " consumo(s) listos. Revisá la tabla y tocá Guardar resúmenes." : (res.resumenes.length ? "Corregí los errores y volvé a revisar. No se guardó nada." : "Pegá al menos un resumen."), ok ? "hint" : "hint msg-error");
+  } catch (err) {
+    setStatus($("tjLoteStatus"), "No se pudo revisar: " + msgErr(err), "hint msg-error");
+  } finally {
+    b.disabled = false; b.classList.remove("is-loading");
+  }
+});
+$("tjLoteGuardar").addEventListener("click", async () => {
+  if (tjLoteRevisado === null || tjLoteRevisado !== $("tjLoteTexto").value) { setStatus($("tjLoteStatus"), "Revisá la lista antes de guardar.", "hint msg-error"); return; }
+  const res = tjLoteLeer(tjLoteRevisado);
+  if (res.errores.length) { tjLotePintar(res); return; }
+  const b = $("tjLoteGuardar");
+  b.disabled = true; b.classList.add("is-loading");
+  const reglas = Object.assign({}, estr.reglasTarjeta || {});
+  let guardados = 0, consumos = 0;
+  const fallas = [];
+  for (const r of res.resumenes) {
+    setStatus($("tjLoteStatus"), "Guardando " + r.tarjeta + " " + r.periodo + " (" + (guardados + fallas.length + 1) + " de " + res.resumenes.length + ")…", "hint");
+    try {
+      const x = await runJson("guardarResumenTarjeta", { tarjeta: r.tarjeta, periodo: r.periodo, vencimiento: r.vencimiento, totalPesos: r.totalPesos, totalUsd: r.totalUsd,
+        archivo: r.archivo, reemplazar: true, consumos: r.consumos });
+      guardados++; consumos += x.consumos;
+      r.consumos.forEach(c => { const k = tjClave(c.descripcion); if (k && c.concepto) reglas[k] = c.concepto; });
+    } catch (err) { fallas.push(r.tarjeta + " " + r.periodo + ": " + msgErr(err)); }
+  }
+  // Aprender los conceptos para los próximos PDF.
+  if (JSON.stringify(reglas) !== JSON.stringify(estr.reglasTarjeta || {})) {
+    const copia = JSON.parse(JSON.stringify(estr));
+    copia.reglasTarjeta = reglas;
+    try { await runJson("guardarEstructura", { estructura: copia }); estr = estrNormalizar(copia); } catch (e) { /* las reglas son una ayuda */ }
+  }
+  b.classList.remove("is-loading");
+  tjConsumosCargados = false;
+  compromisosCargados = false;
+  cargarVistaPlanilla("tarjetas", true);
+  if (fallas.length) {
+    setStatus($("tjLoteStatus"), guardados + " guardado(s). No se pudieron guardar: " + fallas.join(" · "), "hint msg-error");
+    tjLoteRevisado = null;
+    return;
+  }
+  cerrarModal("modalTjLote");
+  toast(guardados + " resumen(es) guardados con " + consumos + " consumo(s).", "ok");
+});
 
 // Lista de resúmenes cargados en PDF, debajo de la tabla de Tarjetas.
 async function pintarResumenesTarjeta() {

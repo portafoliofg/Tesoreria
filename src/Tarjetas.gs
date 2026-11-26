@@ -51,7 +51,7 @@ function leerResumenTarjeta_(d, u) {
   const clave = asisClave_();
   if (!clave) return { ok: false, sinIA: true, error: 'Gemini no está configurado.' };
   const pedido = 'Este es el texto de un resumen de tarjeta de crédito argentino. Devolvé SOLO un JSON con esta forma:\n' +
-    '{"tarjeta": "banco y marca, por ejemplo Bancor Visa", "periodo": "MM/AAAA del cierre", "vencimiento": "DD/MM/AAAA", ' +
+    '{"tarjeta": "banco y marca, por ejemplo Bancor Visa", "periodo": "MM/AAAA del mes anterior al del vencimiento actual", "vencimiento": "DD/MM/AAAA", ' +
     '"total_pesos": número, "total_usd": número, "consumos": [{"fecha": "DD/MM/AAAA", "descripcion": "comercio o concepto", ' +
     '"cuota": "03/12 o vacío", "moneda": "ARS" o "USD", "importe": número}]}\n' +
     'Reglas: incluí cada consumo del período, las cuotas que se cobran en este resumen, y también los cargos del banco ' +
@@ -135,8 +135,11 @@ function guardarResumenTarjeta_(d, u) {
         const c = Object.assign({}, comps[idx], { 'Fecha de Vencimiento': venc, 'Monto': monto });
         hojaC.getRange(idx + 2, 1, 1, HC.length).setNumberFormat('@').setValues([HC.map(h => c[h] == null ? '' : String(c[h]))]);
       } else {
+        // Un resumen viejo (ya vencido) que no estaba en Tarjetas se da por pagado: si no, aparecería como deuda.
+        const hoyIso = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+        const estado = dmaAIso_(venc) < hoyIso ? 'Pagado' : 'Pendiente';
         const c = { 'ID': Utilities.getUuid(), 'Fecha de Vencimiento': venc, 'Categoría': 'Tarjeta', 'Concepto': tarjeta, 'Detalle': 'Resumen ' + periodo,
-          'Cuenta': '', 'Moneda': par[0], 'Monto': monto, 'Monto Estimado': '', 'Estado': 'Pendiente', 'Modo de Pago': '', 'ID Planilla': '',
+          'Cuenta': '', 'Moneda': par[0], 'Monto': monto, 'Monto Estimado': '', 'Estado': estado, 'Modo de Pago': '', 'ID Planilla': '',
           'Cargado por': quien, 'Fecha de Carga': ahora };
         hojaC.getRange(hojaC.getLastRow() + 1, 1, 1, HC.length).setNumberFormat('@').setValues([HC.map(h => c[h] == null ? '' : String(c[h]))]);
         comps.push(c);
