@@ -1417,6 +1417,18 @@
   .estr-tabla thead th.estr-hoy { color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
   .estr-tabla thead th.estr-futuro { color: var(--faint); font-weight: 500; }
   .estr-tabla td.estr-guion { color: var(--faint); }
+  .estr-usd-celda { font-size: 0.78em; color: var(--accent); white-space: nowrap; }
+  /* Resumen de tarjeta en PDF: revisión de consumos */
+  .tj-rev-cab { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .tj-rev-cab label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  .tj-rev-tabla { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .tj-rev-tabla th, .tj-rev-tabla td { padding: 4px 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+  .tj-rev-tabla td.num, .tj-rev-tabla th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tj-rev-tabla select { width: 100%; min-width: 150px; font-size: 12px; }
+  .tj-rev-tabla input { width: 100%; font-size: 12px; }
+  .tj-rev-tabla tr.tj-sin td { background: color-mix(in srgb, var(--warn) 8%, transparent); }
+  .tj-rev-totales { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0 0; font-size: 13px; }
+  .tj-rev-totales b { font-variant-numeric: tabular-nums; }
   .estr-tabla tr.estr-grupo td { background: var(--surface-2); font-weight: 600; color: var(--text); border-top: 1px solid var(--border-strong); }
   .estr-tabla tr.estr-grupo td.estr-col-nombre { background: var(--surface-2); text-transform: uppercase; font-size: 11px; letter-spacing: .06em; color: var(--muted);
     box-shadow: inset 3px 0 0 var(--accent), 1px 0 0 var(--border); }
@@ -2750,6 +2762,8 @@
       </div>
       <div class="actions" style="margin-top:0">
         <select id="anio-tarjetas" aria-label="Año"></select>
+        <button type="button" id="btnResumenTarjetaPdf" title="Leer el resumen de la tarjeta en PDF y repartir los consumos en la Estructura">Cargar resumen (PDF)</button>
+        <input type="file" id="tjPdfInput" accept="application/pdf,.pdf" hidden>
         <button class="secondary" type="button" data-nuevo-comp="Tarjeta">Nuevo resumen</button>
         <button class="secondary" type="button" data-refrescar-planilla="tarjetas">Actualizar</button>
       </div>
@@ -4011,6 +4025,38 @@
     <div class="modal__foot">
       <button class="secondary" data-cerrar="modalCambioCuenta" type="button">Cancelar</button>
       <button id="cambioCuentaGuardar" type="button">Cambiar cuenta</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: RESUMEN DE TARJETA EN PDF ===================== -->
+<div class="modal-overlay" id="modalResumenTarjeta">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="modalResumenTarjetaTitulo">
+    <div class="modal__head">
+      <h3 id="modalResumenTarjetaTitulo">Resumen de tarjeta</h3>
+      <button class="modal__close" data-cerrar="modalResumenTarjeta" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <p id="tjRevStatus" class="hint"></p>
+      <div id="tjRevCuerpo" hidden>
+        <div class="tj-rev-cab">
+          <label>Tarjeta<input id="tjRevTarjeta" type="text" placeholder="Ej.: Bancor Visa"></label>
+          <label>Período (MM/AAAA)<input id="tjRevPeriodo" type="text" placeholder="11/2026"></label>
+          <label>Vencimiento<input id="tjRevVenc" type="text" placeholder="dd/mm/aaaa"></label>
+          <label>Total en pesos<input id="tjRevTotalPesos" type="text" inputmode="decimal"></label>
+          <label>Total en US$<input id="tjRevTotalUsd" type="text" inputmode="decimal"></label>
+        </div>
+        <p class="hint">Asigná cada consumo a un concepto de la Estructura. Los que quedan "Sin asignar" no se suman en ningún concepto. La próxima vez, los comercios ya asignados se proponen solos.</p>
+        <div class="table-wrap" style="max-height:52vh;overflow:auto">
+          <table class="tj-rev-tabla" id="tjRevTabla"></table>
+        </div>
+        <div class="tj-rev-totales" id="tjRevTotales"></div>
+      </div>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalResumenTarjeta" type="button">Cancelar</button>
+      <button class="secondary" id="tjRevReemplazar" type="button" hidden>Reemplazar el cargado</button>
+      <button id="tjRevGuardar" type="button" disabled>Guardar resumen</button>
     </div>
   </div>
 </div>
@@ -17586,6 +17632,7 @@ function cargarVistaPlanilla(vista, forzar) {
     return;
   }
   if (forzar) compromisosCargados = false;
+  if (forzar && vista === "tarjetas") tjConsumosCargados = false;
   if (!compromisosCargados) $("box-" + vista).replaceChildren(nodoCargando());
   asegurarCompromisos().then(() => renderVistaPlanilla(vista));
 }
@@ -17764,7 +17811,7 @@ function renderTarjetas() {
     { label: "Pendiente", valor: -pendientes.reduce((a, c) => a + montoCompromiso(c), 0), formato: formatImporte, sub: pendientes.length + " resumen(es) sin pagar", tono: "var(--warn)" },
     { label: "Próximo vencimiento", valor: prox ? -montoCompromiso(prox) : 0, formato: formatImporte, sub: prox ? prox["Concepto"] + " · " + prox["Fecha de Vencimiento"] : "Nada pendiente", tono: "var(--bad)" }
   ]);
-  if (!nombres.length) { vacioPlanilla("tarjetas", "No hay resúmenes de tarjetas en " + anio + ". Importá la planilla de flujo de fondos desde Carga o agregá uno con “Nuevo resumen”."); return; }
+  if (!nombres.length) { vacioPlanilla("tarjetas", "No hay resúmenes de tarjetas en " + anio + ". Cargá el PDF del resumen, importá la planilla de flujo de fondos desde Carga o agregá uno con “Nuevo resumen”."); pintarResumenesTarjeta(); return; }
 
   const t = el("table", "pm-tabla tj-tabla");
   const trh = el("tr");
@@ -17804,6 +17851,257 @@ function renderTarjetas() {
   card.append(el("p", "hint pm-nota", "Importes sin centavos. Tocá un monto para ver o cambiar ese resumen (por ejemplo, marcarlo pagado)."));
   card.append(envolverTabla(t));
   $("box-tarjetas").replaceChildren(card);
+  pintarResumenesTarjeta();
+}
+
+// ----- Resúmenes de tarjeta en PDF -----
+// Se lee el texto del PDF; Gemini (servidor) lo pasa a datos y, si no está, se usa el lector
+// genérico de abajo. Cada consumo se asigna a un concepto de la Estructura (se propone por lo que
+// se asignó antes al mismo comercio o por palabras conocidas). Al guardar, el total completa el
+// mes en Tarjetas y los consumos asignados se suman en la Estructura en el mes del vencimiento.
+let tjRev = null;
+
+// Comercios conocidos → concepto (solo si el concepto existe en la Estructura).
+const TJ_CONOCIDOS = [
+  [["OSDE", "SWISS MEDICAL", "GALENO", "OMINT", "MEDIFE", "SANCOR SALUD", "OBRA SOCIAL", "PREPAGA"], "Obra Social Andrés"],
+  [["PERSONAL", "TELECOM", "FLOW", "FIBERTEL", "CLARO", "MOVISTAR"], "Personal (Internet y Cel)"],
+  [["FEDERACION PATRONAL", "SAN CRISTOBAL", "LA SEGUNDA", "MERCANTIL ANDINA", "SANCOR SEGUROS", "RIVADAVIA", "ZURICH", "ALLIANZ", "LA CAJA", "RIO URUGUAY", "SEGURO"], "Seguros"],
+  [["PATENTE", "RENTAS", "IMPUESTO AUTOMOTOR"], "Impuestos"],
+  [["GESTORIA", "REGISTRO AUTOMOTOR", "DNRPA"], "Gestoría Automotor"]
+];
+function tjClave(desc) {
+  return normalizar(desc).replace(/[^A-Z ]+/g, " ").split(" ").filter(w => w.length >= 3).slice(0, 3).join(" ");
+}
+function tjConceptosEstructura() { return estr ? estr.filas.map(f => f.nombre) : []; }
+function tjSugerir(desc) {
+  const conceptos = tjConceptosEstructura();
+  const existe = n => conceptos.find(c => normalizar(c) === normalizar(n)) || "";
+  const regla = estr && estr.reglasTarjeta ? estr.reglasTarjeta[tjClave(desc)] : "";
+  if (regla && existe(regla)) return existe(regla);
+  const d = " " + normalizar(desc).replace(/[^A-Z0-9 ]+/g, " ") + " ";
+  for (const par of TJ_CONOCIDOS) if (par[0].some(k => d.indexOf(" " + k + " ") >= 0 || d.indexOf(" " + k) >= 0) && existe(par[1])) return existe(par[1]);
+  return "";
+}
+
+// Lector genérico de respaldo: renglones que empiezan con fecha y terminan con un importe.
+const TJ_MESES = { ENE: 1, FEB: 2, MAR: 3, ABR: 4, MAY: 5, JUN: 6, JUL: 7, AGO: 8, SET: 9, SEP: 9, OCT: 10, NOV: 11, DIC: 12 };
+function tjFechaGen(s) {
+  let m = /^(\d{1,2})[\/\-. ](\d{1,2})[\/\-. ](\d{2,4})/.exec(s);
+  if (m) return ("0" + m[1]).slice(-2) + "/" + ("0" + m[2]).slice(-2) + "/" + (m[3].length === 2 ? "20" + m[3] : m[3]);
+  m = /^(\d{1,2})[\/\-. ]([A-Za-z]{3})[a-z]*[\/\-. ](\d{2,4})/.exec(s);
+  if (m && TJ_MESES[normalizar(m[2])]) return ("0" + m[1]).slice(-2) + "/" + ("0" + TJ_MESES[normalizar(m[2])]).slice(-2) + "/" + (m[3].length === 2 ? "20" + m[3] : m[3]);
+  return "";
+}
+function tjLeerGenerico(lineas) {
+  const r = { tarjeta: "", periodo: "", vencimiento: "", totalPesos: 0, totalUsd: 0, consumos: [] };
+  const num = s => parseImporte(String(s).replace(/-$/, "")) * (/-$/.test(s) || /^-/.test(s) ? -1 : 1);
+  const IMP = /-?\d{1,3}(?:\.\d{3})*,\d{2}-?/g;
+  const todo = normalizar(lineas.join(" "));
+  const marca = ["VISA", "MASTERCARD", "AMERICAN EXPRESS", "CABAL", "NARANJA"].find(x => todo.indexOf(x) >= 0) || "";
+  const banco = ["BANCOR", "BBVA", "GALICIA", "MACRO", "SANTANDER", "NACION", "PATAGONIA", "CREDICOOP", "SUPERVIELLE", "HSBC", "ICBC", "CIUDAD", "HIPOTECARIO"].find(x => todo.indexOf(x) >= 0) || "";
+  r.tarjeta = [banco, marca].filter(Boolean).map(x => x.charAt(0) + x.slice(1).toLowerCase()).join(" ");
+  lineas.forEach(l => {
+    const n = normalizar(l);
+    const imps = l.match(IMP) || [];
+    if (/VENCIMIENTO ACTUAL|VTO\.? ACTUAL|VENCIMIENTO/.test(n) && !r.vencimiento) { const f = (l.match(/\d{1,2}[\/\-.][A-Za-z0-9]{2,3}[\/\-.]\d{2,4}/) || [])[0]; if (f) r.vencimiento = tjFechaGen(f); }
+    if (/CIERRE ACTUAL|CIERRE/.test(n) && !r.periodo) { const f = (l.match(/\d{1,2}[\/\-.][A-Za-z0-9]{2,3}[\/\-.]\d{2,4}/) || [])[0]; if (f) { const x = tjFechaGen(f); if (x) r.periodo = x.substring(3); } }
+    if (/SALDO ACTUAL|TOTAL A PAGAR/.test(n) && imps.length) {
+      // Con dos importes: pesos y dólares. Con uno: dólares solo si la línea lo dice.
+      if (imps.length > 1) { r.totalPesos = r.totalPesos || num(imps[0]); r.totalUsd = r.totalUsd || num(imps[1]); }
+      else if (/U\$S|USD|DOLAR/.test(n)) r.totalUsd = r.totalUsd || num(imps[0]);
+      else r.totalPesos = r.totalPesos || num(imps[0]);
+      return;
+    }
+    const fecha = tjFechaGen(l.trim());
+    if (!fecha || !imps.length || /SALDO ANTERIOR|SU PAGO|PAGO EN|PAGOS/.test(n)) return;
+    const imp = imps[imps.length - 1];
+    let desc = l.trim().replace(/^\S+\s*/, "").replace(imp, "").replace(IMP, "").replace(/\s+/g, " ").trim();
+    const cuota = (desc.match(/\b(?:C\.?\s?)?(\d{1,2})\/(\d{1,2})\b/) || []);
+    if (cuota[0]) desc = desc.replace(cuota[0], "").trim();
+    desc = desc.replace(/\b\d{5,}\b/g, "").replace(/(^|\s)(USD|U\$S)(?=\s|$)/gi, " ").replace(/\s+/g, " ").trim();
+    if (!desc) return;
+    r.consumos.push({ fecha: fecha, descripcion: desc, cuota: cuota[1] ? ("0" + cuota[1]).slice(-2) + "/" + ("0" + cuota[2]).slice(-2) : "",
+      moneda: /U\$S|USD/.test(n) ? "USD" : "ARS", importe: num(imp) });
+  });
+  return r;
+}
+
+async function asegurarEstructuraCargada() {
+  if (estrCargada && estr) return;
+  const res = await runJson("obtenerEstructura", {});
+  estr = estrNormalizar(res.estructura);
+  estrCargada = true;
+}
+
+$("btnResumenTarjetaPdf").addEventListener("click", () => { $("tjPdfInput").value = ""; $("tjPdfInput").click(); });
+$("tjPdfInput").addEventListener("change", () => { const f = $("tjPdfInput").files[0]; if (f) leerPdfTarjeta(f); });
+
+async function leerPdfTarjeta(file) {
+  tjRev = null;
+  $("tjRevCuerpo").hidden = true;
+  $("tjRevGuardar").disabled = true;
+  $("tjRevReemplazar").hidden = true;
+  setStatus($("tjRevStatus"), "Leyendo el PDF…", "hint");
+  abrirModal("modalResumenTarjeta");
+  try {
+    await asegurarEstructuraCargada();
+    const lineas = (await lineasDePdf(file)).map(l => l.texto);
+    const texto = lineas.join("\n").trim();
+    if (texto.length < 40) { setStatus($("tjRevStatus"), "El PDF no tiene texto para leer (puede ser una foto escaneada). Probá con el PDF que descarga el home banking.", "hint msg-error"); return; }
+    let r = null, via = "";
+    setStatus($("tjRevStatus"), "Interpretando el resumen…", "hint");
+    try { const res = await runJson("leerResumenTarjeta", { texto: texto }); r = res.resumen; via = "Gemini"; } catch (e) { r = null; }
+    if (!r || !(r.consumos || []).length) { r = tjLeerGenerico(lineas); via = "lector genérico"; }
+    if (!r.consumos.length) { setStatus($("tjRevStatus"), "No se encontraron consumos en el PDF. Si es un resumen de tarjeta, pasámelo para ajustar la lectura.", "hint msg-error"); return; }
+    r.consumos.forEach(c => { c.concepto = tjSugerir(c.descripcion); });
+    tjRev = Object.assign({ archivo: file.name, reemplazar: false }, r);
+    setStatus($("tjRevStatus"), r.consumos.length + " consumo(s) leídos con " + via + ". Revisá los datos y los conceptos antes de guardar.", "hint");
+    pintarRevisionTarjeta();
+  } catch (err) {
+    setStatus($("tjRevStatus"), "No se pudo leer el PDF: " + msgErr(err), "hint msg-error");
+  }
+}
+
+function abrirResumenGuardado(idRes) {
+  const filas = tjConsumos.filter(c => c["ID Resumen"] === idRes);
+  if (!filas.length) return;
+  const f0 = filas[0];
+  tjRev = { tarjeta: f0["Tarjeta"], periodo: f0["Período"], vencimiento: f0["Vencimiento"], totalPesos: parseImporte(f0["Total Pesos"]), totalUsd: parseImporte(f0["Total USD"]),
+    archivo: f0["Archivo"], reemplazar: true,
+    consumos: filas.map(c => ({ fecha: c["Fecha"], descripcion: c["Descripción"], cuota: c["Cuota"], moneda: c["Moneda"] === "USD" ? "USD" : "ARS", importe: parseImporte(c["Importe"]), concepto: c["Concepto"] || "" })) };
+  $("tjRevReemplazar").hidden = true;
+  setStatus($("tjRevStatus"), "Resumen ya cargado: podés cambiar los conceptos y volver a guardarlo.", "hint");
+  asegurarEstructuraCargada().then(() => { pintarRevisionTarjeta(); abrirModal("modalResumenTarjeta"); }).catch(err => toast(msgErr(err), "error"));
+}
+
+function pintarRevisionTarjeta() {
+  const r = tjRev;
+  $("tjRevCuerpo").hidden = false;
+  $("tjRevGuardar").disabled = false;
+  $("tjRevTarjeta").value = r.tarjeta || "";
+  $("tjRevPeriodo").value = r.periodo || "";
+  $("tjRevVenc").value = r.vencimiento || "";
+  $("tjRevTotalPesos").value = r.totalPesos ? formatMonto(r.totalPesos) : "";
+  $("tjRevTotalUsd").value = r.totalUsd ? formatMonto(r.totalUsd) : "";
+  const conceptos = tjConceptosEstructura();
+  const t = $("tjRevTabla");
+  t.replaceChildren();
+  const cab = el("tr");
+  [["Fecha", ""], ["Descripción", ""], ["Cuota", ""], ["Importe", "num"], ["Concepto de la Estructura", ""]].forEach(h => cab.append(el("th", h[1], h[0])));
+  t.append(cab);
+  r.consumos.forEach(c => {
+    const tr = el("tr", c.concepto ? "" : "tj-sin");
+    tr.append(el("td", null, c.fecha || ""), el("td", null, c.descripcion), el("td", null, c.cuota || ""),
+      el("td", "num", (c.moneda === "USD" ? "US$ " : "$ ") + formatMonto(c.importe)));
+    const s = el("select");
+    s.setAttribute("aria-label", "Concepto de " + c.descripcion);
+    s.append(new Option("— Sin asignar", ""));
+    ESTR_TIPOS.forEach(tipo => {
+      const og = document.createElement("optgroup");
+      og.label = ESTR_TITULO_TIPO[tipo];
+      estr.filas.filter(f => f.tipo === tipo).forEach(f => og.append(new Option(f.nombre, f.nombre)));
+      if (og.children.length) s.append(og);
+    });
+    s.value = conceptos.indexOf(c.concepto) >= 0 ? c.concepto : "";
+    s.addEventListener("change", () => { c.concepto = s.value; tr.classList.toggle("tj-sin", !s.value); totalesRevisionTarjeta(); });
+    const td = el("td"); td.append(s); tr.append(td);
+    t.append(tr);
+  });
+  totalesRevisionTarjeta();
+}
+
+function totalesRevisionTarjeta() {
+  const r = tjRev, box = $("tjRevTotales");
+  const suma = (mon, asig) => r.consumos.filter(c => c.moneda === mon && (asig === undefined || !!c.concepto === asig)).reduce((a, c) => a + c.importe, 0);
+  box.replaceChildren();
+  const item = (txt, v) => { const s = el("span", null, txt + " "); s.append(el("b", null, v)); box.append(s); };
+  item("Consumos en pesos:", "$ " + formatMonto(suma("ARS")));
+  item("asignados:", "$ " + formatMonto(suma("ARS", true)));
+  item("sin asignar:", "$ " + formatMonto(suma("ARS", false)));
+  if (r.consumos.some(c => c.moneda === "USD")) {
+    item("En US$:", "US$ " + formatMonto(suma("USD")));
+    item("asignados:", "US$ " + formatMonto(suma("USD", true)));
+  }
+}
+
+async function guardarRevisionTarjeta(reemplazar) {
+  const r = tjRev;
+  if (!r) return;
+  const datos = {
+    tarjeta: $("tjRevTarjeta").value.trim(), periodo: $("tjRevPeriodo").value.trim(), vencimiento: $("tjRevVenc").value.trim(),
+    totalPesos: parseImporte($("tjRevTotalPesos").value), totalUsd: parseImporte($("tjRevTotalUsd").value),
+    archivo: r.archivo || "", reemplazar: !!(reemplazar || r.reemplazar), consumos: r.consumos
+  };
+  const b = $("tjRevGuardar");
+  b.disabled = true; b.classList.add("is-loading");
+  try {
+    const res = await runJson("guardarResumenTarjeta", datos);
+    // Aprender: la próxima vez, el mismo comercio se propone con el mismo concepto.
+    const reglas = Object.assign({}, estr.reglasTarjeta || {});
+    let nuevas = 0;
+    r.consumos.forEach(c => { const k = tjClave(c.descripcion); if (k && c.concepto && reglas[k] !== c.concepto) { reglas[k] = c.concepto; nuevas++; } });
+    if (nuevas) {
+      const copia = JSON.parse(JSON.stringify(estr));
+      copia.reglasTarjeta = reglas;
+      try { await runJson("guardarEstructura", { estructura: copia }); estr = estrNormalizar(copia); } catch (e) { /* las reglas son una ayuda: si no se guardan, no pasa nada */ }
+    }
+    cerrarModal("modalResumenTarjeta");
+    toast("Resumen de " + datos.tarjeta + " " + datos.periodo + " guardado: " + res.consumos + " consumo(s), " + res.asignados + " asignado(s).", "ok");
+    tjConsumosCargados = false;
+    compromisosCargados = false;
+    cargarVistaPlanilla("tarjetas", true);
+    if (estrCargada && $("vista-estructura").classList.contains("active")) cargarEstructura(false);
+  } catch (err) {
+    const m = msgErr(err);
+    setStatus($("tjRevStatus"), m, "hint msg-error");
+    $("tjRevReemplazar").hidden = m.indexOf("ya está cargado") < 0;
+  } finally {
+    b.disabled = false; b.classList.remove("is-loading");
+  }
+}
+$("tjRevGuardar").addEventListener("click", () => guardarRevisionTarjeta(false));
+$("tjRevReemplazar").addEventListener("click", () => { $("tjRevReemplazar").hidden = true; guardarRevisionTarjeta(true); });
+
+// Lista de resúmenes cargados en PDF, debajo de la tabla de Tarjetas.
+async function pintarResumenesTarjeta() {
+  const box = $("box-tarjetas");
+  let card = $("tjResumenesCard");
+  if (!card) { card = el("div", "card tabla-card"); card.id = "tjResumenesCard"; card.style.marginTop = "16px"; }
+  box.append(card);
+  card.replaceChildren(el("h3", null, "Resúmenes cargados en PDF"), nodoCargando());
+  try { await asegurarConsumosTarjeta(false); } catch (err) { card.replaceChildren(el("h3", null, "Resúmenes cargados en PDF"), nodoError(msgErr(err))); return; }
+  const grupos = {};
+  tjConsumos.forEach(c => { (grupos[c["ID Resumen"]] = grupos[c["ID Resumen"]] || []).push(c); });
+  const ids = Object.keys(grupos).sort((a, b) => fechaAOrden(grupos[b][0]["Vencimiento"]).localeCompare(fechaAOrden(grupos[a][0]["Vencimiento"])));
+  card.replaceChildren(el("h3", null, "Resúmenes cargados en PDF"));
+  if (!ids.length) { card.append(el("p", "hint", "Todavía no hay resúmenes cargados. Tocá “Cargar resumen (PDF)” y elegí el PDF que descargás del home banking.")); return; }
+  const t = el("table", "pm-tabla");
+  const cab = el("tr");
+  [["Tarjeta", ""], ["Período", ""], ["Vencimiento", ""], ["Consumos", "num"], ["Sin asignar", "num"], ["Total $", "num"], ["Total US$", "num"], ["", ""]].forEach(h => cab.append(el("th", h[1], h[0])));
+  t.append(cab);
+  ids.forEach(id => {
+    const g = grupos[id], f0 = g[0];
+    const sin = g.filter(c => !String(c["Concepto"] || "").trim()).length;
+    const tr = el("tr");
+    tr.append(el("td", null, f0["Tarjeta"]), el("td", null, f0["Período"]), el("td", null, f0["Vencimiento"]), el("td", "num", String(g.length)),
+      el("td", "num", sin ? String(sin) : "—"), el("td", "num", "$ " + formatMonto(parseImporte(f0["Total Pesos"]))), el("td", "num", parseImporte(f0["Total USD"]) ? "US$ " + formatMonto(parseImporte(f0["Total USD"])) : "—"));
+    const acc = el("td");
+    const ver = el("button", "secondary small", "Ver y asignar");
+    ver.type = "button";
+    ver.addEventListener("click", () => abrirResumenGuardado(id));
+    const del = el("button", "danger small", "Eliminar");
+    del.type = "button";
+    del.style.marginLeft = "6px";
+    del.addEventListener("click", async () => {
+      if (!(await confirmar("¿Eliminar el resumen?", "Se borran los " + g.length + " consumos de " + f0["Tarjeta"] + " " + f0["Período"] + " y dejan de sumar en la Estructura. El mes en Tarjetas queda como está. Queda anotado en Auditoría.", "Eliminar"))) return;
+      try { await runJson("eliminarResumenTarjeta", { idResumen: id }); toast("Resumen eliminado.", "ok"); tjConsumosCargados = false; pintarResumenesTarjeta(); }
+      catch (err) { toast("No se pudo eliminar: " + msgErr(err), "error"); }
+    });
+    acc.append(ver, del);
+    tr.append(acc);
+    t.append(tr);
+  });
+  card.append(envolverTabla(t));
 }
 
 // ----- Planes de pago -----
@@ -26408,25 +26706,92 @@ function listaEditableEst(etiqueta, actual, porDefecto, clave, maximo, ayuda) {
 // cada mes al tipo de cambio ROFEX y el total al tipo de cambio BNA. Es una sola para todos y la
 // ven y la cambian todos los usuarios (cada cambio queda en Auditoría): obtenerEstructura / guardarEstructura.
 
-// Filas iniciales (hasta que se guarde una lista): nombre y tipo.
-const ESTR_INICIAL_FILAS = [
-  ["Alquiler oficina", "Alquiler"], ["Comisión oficina", "Alquiler"], ["Galpón Bandera", "Alquiler"], ["Casa Alicia", "Alquiler"], ["Galpón Picca", "Alquiler"],
-  ["Honorarios Benjamín", "Honorarios"], ["Honorarios Fonseca", "Honorarios"], ["Honorarios Esteban", "Honorarios"], ["Honorarios Rodriguez", "Honorarios"],
-  ["Honorarios Ismael", "Honorarios"], ["Honorarios Lenci", "Honorarios"], ["Honorarios Andrés", "Honorarios"], ["Honorarios Viviana", "Honorarios"],
-  ["Honorarios Federico", "Honorarios"], ["Honorarios Julieta", "Honorarios"], ["Honorarios Francisco", "Honorarios"], ["Honorarios Facundo", "Honorarios"],
-  ["Estudio contable", "Honorarios"],
-  ["Cajas chicas", "Otros"], ["Teléfono ingenieros", "Otros"], ["Internet Bandera", "Otros"], ["Combustible Bandera", "Otros"], ["Seguro galpón Picca", "Otros"],
-  ["Fletes internos", "Otros"], ["Seguros autos", "Otros"], ["Mantenimiento autos", "Otros"]
+// Categorías y conceptos de la estructura (versión 3, la grilla que pidió el dueño en nov. 2026):
+// [nombre, categoría, buscar, nombres de filas anteriores que pasan a esta (se suma lo que buscaban)].
+// La búsqueda pide varias palabras para no confundir conceptos parecidos ("alquiler galpon bandera"
+// no toma la luz ni la limpieza del galpón). Todo se puede cambiar después en "Editar conceptos".
+const ESTR_TIPOS = ["Alquiler", "Honorarios", "Vehículos", "Estructura y Servicios", "Gastos Eventuales", "Gastos A. Sammartino"];
+const ESTR_TITULO_TIPO = { "Alquiler": "Alquiler", "Honorarios": "Honorarios", "Vehículos": "Vehículos", "Estructura y Servicios": "Estructura y Servicios",
+  "Gastos Eventuales": "Gastos Eventuales", "Gastos A. Sammartino": "Gastos A. Sammartino" };
+const ESTR_TIPO_VIEJO = { "Otros": "Estructura y Servicios" };
+const ESTR_V3 = [
+  ["Oficina Córdoba", "Alquiler", "alquiler oficina", ["Alquiler oficina", "Comisión oficina"]],
+  ["Galpón Bandera", "Alquiler", "alquiler galpon bandera", ["Galpón Bandera"]],
+  ["Galpón Picca", "Alquiler", "galpon picca, posiciones galpon", ["Galpón Picca"]],
+  ["Esteban", "Honorarios", "honorario esteban", ["Honorarios Esteban"]],
+  ["Joaquín", "Honorarios", "honorario joaquin, honorario rodriguez joaquin", ["Honorarios Rodriguez"]],
+  ["Fabricio", "Honorarios", "honorario fonseca, honorario fabricio", ["Honorarios Fonseca"]],
+  ["Lucas", "Honorarios", "honorario quevedo, honorario lucas", ["Honorarios Quevedo Lucas"]],
+  ["Marcos", "Honorarios", "honorario gonzalez marco", ["Honorarios Gonzalez Marcos N."]],
+  ["Dotti", "Honorarios", "honorario dotti", ["Honorarios Dotti Juan P."]],
+  ["Benja", "Honorarios", "honorarios aliaga benja", ["Honorarios Benjamín Aliaga", "Honorarios Benjamin Aliaga", "Honorarios Benjamín"]],
+  ["Facu", "Honorarios", "honorarios aliaga facu", ["Honorarios Facundo Aliaga", "Honorarios Facundo"]],
+  ["Vivi", "Honorarios", "honorario viviana, honorario baradad", ["Honorarios Viviana"]],
+  ["Juli", "Honorarios", "honorarios bornancini", ["Honorarios Julieta Bornancini", "Honorarios Julieta"]],
+  ["Fede", "Honorarios", "honorarios casorran", ["Honorarios Federico Casorran", "Honorarios Federico"]],
+  ["Fran", "Honorarios", "honorarios gomez fran", ["Honorarios Francisco Gomez", "Honorarios Francisco"]],
+  ["Ismael", "Honorarios", "honorario ismael, honorario luna ismael", ["Honorarios Ismael"]],
+  ["Lencina", "Honorarios", "honorario lencina, honorario cuidador don luis", ["Honorarios Lenci"]],
+  ["Seguros", "Vehículos", "seguro auto, seguro camioneta, seguro amarok, seguro vehiculo", ["Seguros autos"]],
+  ["Mantenimiento", "Vehículos", "mantenimiento auto, mantenimiento camioneta, service auto, service camioneta, service amarok", ["Mantenimiento autos"]],
+  ["Impuestos", "Vehículos", "patente auto, patente camioneta, impuesto automotor", []],
+  ["Cajas chicas", "Estructura y Servicios", "caja chica", ["Cajas chicas"]],
+  ["Combustible Movilidad", "Estructura y Servicios", "combustible movilidad", []],
+  ["Combustible Bandera", "Estructura y Servicios", "combustible bandera", ["Combustible Bandera"]],
+  ["Luz Bandera", "Estructura y Servicios", "luz bandera, luz galpon bandera", []],
+  ["Luz Alicia", "Estructura y Servicios", "luz alicia", []],
+  ["Internet Bandera", "Estructura y Servicios", "internet bandera", ["Internet Bandera"]],
+  ["Teléfono Ingenieros", "Estructura y Servicios", "telefono ingeniero", ["Teléfono ingenieros"]],
+  ["Arreglos Vehículos", "Gastos Eventuales", "arreglo auto, arreglo camioneta, arreglo vehiculo, reparacion auto, reparacion camioneta", []],
+  ["Gestoría Automotor", "Gastos Eventuales", "gestoria", []],
+  ["Gastos Andrés", "Gastos Eventuales", "gastos andres", []],
+  ["Obra Social Andrés", "Gastos A. Sammartino", "obra social andres", []],
+  ["Personal (Internet y Cel)", "Gastos A. Sammartino", "telecom personal, personal internet", []],
+  ["Cuota Alimentaria Octi", "Gastos A. Sammartino", "cuota alimentaria", []],
+  ["Obra Social Octi", "Gastos A. Sammartino", "obra social octi", []],
+  ["Mesada Octi", "Gastos A. Sammartino", "mesada", []],
+  ["Autos Personales", "Gastos A. Sammartino", "autos personales", []],
+  ["Autos Familiares", "Gastos A. Sammartino", "autos familiares", []]
 ];
-const ESTR_TIPOS = ["Alquiler", "Honorarios", "Otros"];
-const ESTR_TITULO_TIPO = { Alquiler: "Alquileres", Honorarios: "Honorarios", Otros: "Otros gastos de estructura" };
-const ESTR_VERSION = 2;
+const ESTR_VERSION = 3;
+
+/**
+ * Pasa una lista de filas anterior a la grilla de la versión 3: cada concepto nuevo toma lo que
+ * buscaban las filas viejas que reemplaza, y las filas viejas que no tienen lugar en la grilla
+ * quedan al final de su categoría (Otros → Estructura y Servicios) para que se las edite a mano.
+ */
+function estrMigrarV3(viejas) {
+  const usadas = {};
+  const nueva = ESTR_V3.map(d => {
+    const opciones = d[2].split(",").map(s => s.trim()).filter(Boolean);
+    d[3].forEach(nombreViejo => {
+      const k = viejas.findIndex((f, i) => !usadas[i] && normalizar(f.nombre) === normalizar(nombreViejo));
+      if (k < 0) return;
+      usadas[k] = true;
+      String(viejas[k].buscar || "").split(",").forEach(o => {
+        const t = o.trim().toLowerCase().replace(/\s+/g, " ");
+        if (t && opciones.indexOf(t) < 0) opciones.push(t);
+      });
+    });
+    return { nombre: d[0], tipo: d[1], buscar: opciones.join(", ") };
+  });
+  viejas.forEach((f, i) => {
+    if (usadas[i] || nueva.some(x => normalizar(x.nombre) === normalizar(f.nombre))) return;
+    const tipo = ESTR_TIPOS.indexOf(f.tipo) >= 0 ? f.tipo : (ESTR_TIPO_VIEJO[f.tipo] || "Estructura y Servicios");
+    const ultima = nueva.map(x => x.tipo).lastIndexOf(tipo);
+    nueva.splice(ultima + 1, 0, { nombre: f.nombre, tipo: tipo, buscar: f.buscar || "" });
+  });
+  return nueva;
+}
+
+// Filas iniciales (hasta que se guarde una lista): la grilla de la versión 3 tal cual.
+const ESTR_INICIAL_FILAS = ESTR_V3.map(d => [d[0], d[1], d[2]]);
 
 function estrInicial() {
   const r = {
     version: ESTR_VERSION,
     meses: Array.from({ length: 12 }, (_, i) => sumarMesesIso("2026-05-01", i).substring(0, 7)),
-    filas: ESTR_INICIAL_FILAS.map(f => ({ nombre: f[0], tipo: f[1], buscar: "" })),
+    filas: ESTR_INICIAL_FILAS.map(f => ({ nombre: f[0], tipo: f[1], buscar: f[2] || "" })),
     tc: [1382, 1408.50, 1435.50, 1462.50, 1490, 1515.50, 1540, 1580, 1580, 1650, 1680, 1695],
     tcBna: 1349,
     tcBnaFecha: "2026-04-17",
@@ -26449,7 +26814,7 @@ function estrNormalizar(e) {
   const r = {
     version: ESTR_VERSION,
     meses: e.meses.map(String),
-    filas: e.filas.map(f => ({ nombre: String(f.nombre || ""), tipo: ESTR_TIPOS.indexOf(f.tipo) >= 0 ? f.tipo : "Otros", buscar: String(f.buscar || "") })),
+    filas: e.filas.map(f => ({ nombre: String(f.nombre || ""), tipo: ESTR_TIPOS.indexOf(f.tipo) >= 0 ? f.tipo : (ESTR_TIPO_VIEJO[f.tipo] || String(f.tipo || "")), buscar: String(f.buscar || "") })),
     tc: Array.from({ length: n }, (_, i) => num(Array.isArray(e.tc) ? e.tc[i] : 0)),
     tcBna: num(e.tcBna) || base.tcBna,
     tcBnaFecha: String(e.tcBnaFecha || ""),
@@ -26465,6 +26830,14 @@ function estrNormalizar(e) {
       r.filas.splice(j >= 0 ? j + 1 : r.filas.length, 0, { nombre: "Honorarios Francisco", tipo: "Honorarios", buscar: "" });
     }
   }
+  // Versión 2 → 3: la grilla de seis categorías. Antes se unen las filas de una misma persona.
+  if (!(Number(e.version) >= 3)) {
+    estrUnirPersonas(r, ESTR_PERSONAS_V2);
+    r.filas = estrMigrarV3(r.filas);
+  }
+  r.filas.forEach(f => { if (ESTR_TIPOS.indexOf(f.tipo) < 0) f.tipo = "Estructura y Servicios"; });
+  // Reglas aprendidas para los consumos de tarjeta: { "palabras del comercio": "Concepto" }.
+  r.reglasTarjeta = e.reglasTarjeta && typeof e.reglasTarjeta === "object" && !Array.isArray(e.reglasTarjeta) ? Object.assign({}, e.reglasTarjeta) : {};
   estrUnirPersonas(r);
   return r;
 }
@@ -26475,15 +26848,23 @@ function estrNormalizar(e) {
 // los pagos fuera de la estructura), se unen en la primera sin perder nada: la fila que queda busca
 // por el apellido y además por todo lo que buscaban las otras. claves: palabras del nombre de una
 // fila que dicen que es esa persona (enteras). "Carrosan" era un error de tipeo de Casorran.
-const ESTR_PERSONAS = [
+const ESTR_PERSONAS_V2 = [
   { nombre: "Honorarios Benjamín Aliaga", claves: ["BENJAMIN", "BENJA"], buscar: "honorarios aliaga benja" },
   { nombre: "Honorarios Federico Casorran", claves: ["FEDERICO", "CASORRAN", "CARROSAN"], buscar: "honorarios casorran" },
   { nombre: "Honorarios Julieta Bornancini", claves: ["JULIETA", "JULI", "BORNANCINI"], buscar: "honorarios bornancini" },
   { nombre: "Honorarios Francisco Gomez", claves: ["FRANCISCO", "FRAN"], buscar: "honorarios gomez fran" },
   { nombre: "Honorarios Facundo Aliaga", claves: ["FACUNDO", "FACU"], buscar: "honorarios aliaga facu" }
 ];
-function estrUnirPersonas(r) {
-  ESTR_PERSONAS.forEach(p => {
+// Desde la versión 3 los conceptos de honorarios llevan el nombre corto de la grilla.
+const ESTR_PERSONAS = [
+  { nombre: "Benja", claves: ["BENJAMIN", "BENJA"], buscar: "honorarios aliaga benja" },
+  { nombre: "Fede", claves: ["FEDERICO", "FEDE", "CASORRAN", "CARROSAN"], buscar: "honorarios casorran" },
+  { nombre: "Juli", claves: ["JULIETA", "JULI", "BORNANCINI"], buscar: "honorarios bornancini" },
+  { nombre: "Fran", claves: ["FRANCISCO", "FRAN"], buscar: "honorarios gomez fran" },
+  { nombre: "Facu", claves: ["FACUNDO", "FACU"], buscar: "honorarios aliaga facu" }
+];
+function estrUnirPersonas(r, personas) {
+  (personas || ESTR_PERSONAS).forEach(p => {
     const suyas = [];
     r.filas.forEach((f, i) => {
       const pal = normalizar(f.nombre).split(/[^A-Z0-9]+/);
@@ -26518,7 +26899,7 @@ async function cargarEstructura(forzar) {
       return;
     }
     if (forzar) { transferenciasCargadas = false; chequesCargados = false; }
-    await Promise.all([asegurarTransferencias(), asegurarCheques()]).catch(() => {});
+    await Promise.all([asegurarTransferencias(), asegurarCheques(), asegurarConsumosTarjeta(forzar)]).catch(() => {});
   }
   renderEstructura();
 }
@@ -26564,34 +26945,61 @@ function estrPagos() {
     out.push({ clave: "cheque:" + c["N° de Cheque"], iso: fechaAOrden(c["Fecha de Débito"] || c["Fecha de Pago"] || c["Fecha de Emisión"]), monto: monto, concepto: c["Concepto"] || "", quien: c["Titular"] || "",
       ref: "Cheque N° " + c["N° de Cheque"], texto: [c["Concepto"], c["Titular"]].join(" ") });
   });
+  // Consumos de tarjeta asignados a un concepto: cuentan en el mes del vencimiento del resumen
+  // (cuando se paga). El pago de la tarjeta en sí no se cuenta: su total queda repartido acá.
+  tjConsumos.forEach(c => {
+    const concepto = String(c["Concepto"] || "").trim();
+    if (!concepto) return;
+    const monto = parseImporte(c["Importe"]);
+    if (!monto) return;
+    out.push({ clave: "tj:" + c["ID"], iso: fechaAOrden(c["Vencimiento"]), monto: monto, usd: c["Moneda"] === "USD", asignado: concepto,
+      concepto: c["Descripción"] || "", quien: c["Tarjeta"] || "Tarjeta",
+      ref: "Tarjeta " + (c["Tarjeta"] || "") + " · " + (c["Período"] || "") + (c["Cuota"] ? " · cuota " + c["Cuota"] : ""), texto: "" });
+  });
   out.forEach(p => { p.palabras = normalizar(p.texto).split(/[^A-Z0-9]+/).filter(Boolean); p.mes = String(p.iso || "").substring(0, 7); });
   return out.filter(p => p.iso);
+}
+
+// Consumos de los resúmenes de tarjeta cargados en PDF (hoja "Consumos de tarjeta").
+let tjConsumos = [];
+let tjConsumosCargados = false;
+async function asegurarConsumosTarjeta(forzar) {
+  if (tjConsumosCargados && !forzar) return;
+  const res = await runJson("obtenerConsumosTarjeta", {});
+  tjConsumos = res.filas || [];
+  tjConsumosCargados = true;
 }
 
 // Reparte los pagos de los meses de la estructura entre las filas. Devuelve por fila los importes
 // de cada mes y sus pagos, los totales y los pagos de alquileres u honorarios que no son de ninguna.
 function estrCalcular(e) {
   const grupos = e.filas.map(estrGrupos);
-  const filas = e.filas.map(() => ({ v: e.meses.map(() => 0), pagos: [] }));
+  const filas = e.filas.map(() => ({ v: e.meses.map(() => 0), u: e.meses.map(() => 0), pagos: [] }));
   const sueltos = [], excluidos = [];
   const desde = e.meses[0], hasta = e.meses[e.meses.length - 1];
+  const porNombre = {};
+  e.filas.forEach((f, i) => { porNombre[normalizar(f.nombre)] = i; });
   estrPagos().forEach(p => {
     if (p.mes < desde || p.mes > hasta) return;
     if (e.excluidos && e.excluidos[p.clave]) { excluidos.push(Object.assign({ deFila: e.excluidos[p.clave] }, p)); return; }
     let k = -1, mejor = 0;
-    grupos.forEach((g, i) => { const s = estrPuntaje(g, p.palabras); if (s > mejor) { mejor = s; k = i; } });
+    if (p.asignado) k = porNombre[normalizar(p.asignado)] == null ? -1 : porNombre[normalizar(p.asignado)];
+    else grupos.forEach((g, i) => { const s = estrPuntaje(g, p.palabras); if (s > mejor) { mejor = s; k = i; } });
     if (k < 0) {
-      if (p.palabras.some(w => w.indexOf("ALQUIL") === 0 || w.indexOf("HONORARIO") === 0)) sueltos.push(p);
+      if (!p.asignado && p.palabras.some(w => w.indexOf("ALQUIL") === 0 || w.indexOf("HONORARIO") === 0)) sueltos.push(p);
       return;
     }
-    filas[k].v[e.meses.indexOf(p.mes)] += p.monto;
+    if (p.usd) filas[k].u[e.meses.indexOf(p.mes)] += p.monto;
+    else filas[k].v[e.meses.indexOf(p.mes)] += p.monto;
     filas[k].pagos.push(p);
   });
+  const subUsd = e.meses.map((m, i) => filas.reduce((a, f) => a + f.u[i], 0));
   const sub = e.meses.map((m, i) => filas.reduce((a, f) => a + f.v[i], 0));
   const rofex = sub.map((s, i) => (e.tc[i] ? s / e.tc[i] : 0));
   const pesos = sub.reduce((a, x) => a + x, 0);
   return { filas: filas, sub: sub, rofex: rofex, pesos: pesos, usdBna: e.tcBna ? pesos / e.tcBna : 0,
-    usdRofex: rofex.reduce((a, x) => a + x, 0), sueltos: sueltos, excluidos: excluidos };
+    usdRofex: rofex.reduce((a, x) => a + x, 0), sueltos: sueltos, excluidos: excluidos,
+    subUsd: subUsd, usdTarjetas: subUsd.reduce((a, x) => a + x, 0) };
 }
 
 function fmtEntero(n) {
@@ -26649,9 +27057,12 @@ function renderEstructura() {
   tabla.append(thead);
   const tbody = el("tbody");
 
-  const celdaMonto = (v, m, cls, titulo) => {
+  // Pesos y, debajo, los consumos de tarjeta en dólares (que se dejan en dólares).
+  const celdaMonto = (v, m, cls, titulo, usd) => {
     const td = el("td", "num" + (cls ? " " + cls : "") + (m === hoy ? " estr-hoy" : ""));
-    if (v > 0) td.textContent = fmtEntero(v); else { td.textContent = "—"; td.classList.add("estr-guion"); }
+    if (v > 0) td.textContent = fmtEntero(v);
+    else if (!(usd > 0)) { td.textContent = "—"; td.classList.add("estr-guion"); }
+    if (usd > 0) td.append(el("div", "estr-usd-celda", "US$ " + fmtEntero(usd)));
     if (titulo) td.title = titulo;
     return td;
   };
@@ -26661,10 +27072,11 @@ function renderEstructura() {
     if (!idx.length) return;
     // Encabezado del grupo con su subtotal por mes.
     const sub = e.meses.map((m, j) => idx.reduce((a, i) => a + c.filas[i].v[j], 0));
+    const subU = e.meses.map((m, j) => idx.reduce((a, i) => a + c.filas[i].u[j], 0));
     const trg = el("tr", "estr-grupo");
     trg.append(el("td", "estr-col-nombre", ESTR_TITULO_TIPO[tipo]));
-    sub.forEach((v, j) => trg.append(celdaMonto(v, e.meses[j])));
-    trg.append(celdaMonto(sub.reduce((a, x) => a + x, 0), "", "estr-col-total"));
+    sub.forEach((v, j) => trg.append(celdaMonto(v, e.meses[j], "", "", subU[j])));
+    trg.append(celdaMonto(sub.reduce((a, x) => a + x, 0), "", "estr-col-total", "", subU.reduce((a, x) => a + x, 0)));
     tbody.append(trg);
 
     idx.forEach(i => {
@@ -26682,9 +27094,10 @@ function renderEstructura() {
       tr.append(tdN);
       e.meses.forEach((m, j) => {
         const n = cf.pagos.filter(p => p.mes === m).length;
-        tr.append(celdaMonto(cf.v[j], m, "", cf.v[j] > 0 ? "$ " + formatMonto(cf.v[j]) + " · " + n + " pago(s)" : ""));
+        const tit = (cf.v[j] > 0 ? "$ " + formatMonto(cf.v[j]) : "") + (cf.u[j] > 0 ? (cf.v[j] > 0 ? " + " : "") + "US$ " + formatMonto(cf.u[j]) : "");
+        tr.append(celdaMonto(cf.v[j], m, "", tit ? tit + " · " + n + " pago(s)" : "", cf.u[j]));
       });
-      tr.append(celdaMonto(cf.v.reduce((a, x) => a + x, 0), "", "estr-col-total"));
+      tr.append(celdaMonto(cf.v.reduce((a, x) => a + x, 0), "", "estr-col-total", "", cf.u.reduce((a, x) => a + x, 0)));
       tbody.append(tr);
 
       if (estrAbierta === clave) {
@@ -26701,7 +27114,8 @@ function renderEstructura() {
           t.append(ch);
           cf.pagos.slice().sort((a, b) => a.iso.localeCompare(b.iso)).forEach(p => {
             const r = el("tr");
-            r.append(el("td", "estr-det-fecha", isoADma(p.iso)), el("td", null, p.concepto || "—"), el("td", null, p.quien || "—"), el("td", "estr-det-ref", p.ref), el("td", "num", fmtImp(p.monto)));
+            r.append(el("td", "estr-det-fecha", isoADma(p.iso)), el("td", null, p.concepto || "—"), el("td", null, p.quien || "—"), el("td", "estr-det-ref", p.ref),
+              el("td", "num", p.usd ? "US$ " + formatMonto(p.monto) : fmtImp(p.monto)));
             // Quitar un pago que no corresponde: deja de contar en la estructura (no se borra de
             // Movimientos ni de Cheques) y queda en "Pagos quitados", donde se puede volver a poner.
             const tdq = el("td", "estr-det-acc");
@@ -26743,12 +27157,14 @@ function renderEstructura() {
   tbody.append(pie("Total mensual", c.sub, fmtEntero, "estr-total", c.pesos));
   tbody.append(pie("TC ROFEX", e.tc, v => formatMonto(v), "estr-tc", null));
   tbody.append(pie("Total en US$ (ROFEX)", c.rofex, fmtEntero, "estr-usd", c.usdRofex));
+  if (c.usdTarjetas > 0) tbody.append(pie("Tarjetas en US$ (aparte)", c.subUsd, fmtEntero, "estr-usd", c.usdTarjetas));
   tabla.append(tbody);
   const wrap = el("div", "estr-wrap");
   wrap.append(tabla);
   card.append(wrap);
   card.append(el("p", "estr-nota", "Importes en pesos sin centavos (el detalle de cada concepto los tiene completos). “—”: ningún pago ese mes. " +
-    "Se cuentan las transferencias y pagos que salen y los cheques emitidos por su fecha de débito; los movimientos en dólares no entran."));
+    "Se cuentan las transferencias y pagos que salen, los cheques emitidos por su fecha de débito y los consumos de tarjeta asignados en el mes del vencimiento del resumen. " +
+    "Los consumos de tarjeta en dólares se muestran aparte en US$ (no se suman a los pesos); los movimientos en dólares no entran."));
   box.append(card);
 
   if (estrEditando) box.append(tarjetaEditarEstructura());
