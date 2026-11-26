@@ -2212,7 +2212,7 @@
     <button class="nav-item nav-sub" data-vista="tarjetas" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>Tarjetas</button>
     <button class="nav-item nav-sub" data-vista="planes" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h14"/><circle cx="8" cy="5" r="1.5" fill="currentColor"/><circle cx="8" cy="12" r="1.5" fill="currentColor"/><circle cx="8" cy="19" r="1.5"/></svg>Planes de pago</button>
     <button class="nav-item nav-sub" data-vista="efectivo" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6.5" width="19" height="11" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v.01M18 14.5v.01"/></svg>Efectivo</button>
-    <button class="nav-item nav-restringido" data-vista="estructura" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-5h6v5"/><path d="M9 10h.01M15 10h.01"/></svg>Estructura</button>
+    <button class="nav-item" data-vista="estructura" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-5h6v5"/><path d="M9 10h.01M15 10h.01"/></svg>Estructura</button>
     <button class="nav-item" data-vista="analisis" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9h9"/><path d="M20.5 15A9 9 0 1 1 9 3.5"/></svg>Análisis</button>
     <button class="nav-item" data-vista="flujo" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19h18"/><path d="M5 15l4-5 4 3 6-7"/><path d="M15 6h4v4"/></svg>Saldos y flujo</button>
     <button class="nav-item" data-vista="estadisticas" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16h16"/><path d="M7 15l3.5-4 3 2.5L19 7"/><circle cx="19" cy="7" r="1"/></svg>Estadísticas</button>
@@ -2790,7 +2790,7 @@
   <section id="vista-estructura" class="view">
     <div class="page-head">
       <div>
-        <h1>Estructura <span class="pill pill-propia fac-candado" title="Solo lo ven los usuarios habilitados">Acceso restringido</span></h1>
+        <h1>Estructura</h1>
         <p class="sub">Lo pagado cada mes por alquileres, honorarios, cajas chicas, seguros y demás gastos de estructura, según los movimientos y cheques cargados. Tocá un concepto para ver sus pagos.</p>
       </div>
       <div class="actions" style="margin-top:0">
@@ -26406,7 +26406,7 @@ function listaEditableEst(etiqueta, actual, porDefecto, clave, maximo, ayuda) {
 // pesos cuyo concepto, destinatario o clase coincide con la fila; si en un mes no hay ninguno, va
 // un guion. Cada fila se busca por las palabras de su nombre o por las de "Buscar". En dólares,
 // cada mes al tipo de cambio ROFEX y el total al tipo de cambio BNA. Es una sola para todos y la
-// ven solo los que tienen acceso restringido (como Facturas): obtenerEstructura / guardarEstructura.
+// ven y la cambian todos los usuarios (cada cambio queda en Auditoría): obtenerEstructura / guardarEstructura.
 
 // Filas iniciales (hasta que se guarde una lista): nombre y tipo.
 const ESTR_INICIAL_FILAS = [

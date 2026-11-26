@@ -99,18 +99,19 @@ function guardarJsonTrozos_(prop, valor) {
 
 // ----- Estructura (vista Estructura) -----
 // La estructura: los conceptos (alquileres, honorarios, cajas chicas, seguros…) que la página busca en
-// los movimientos y cheques, mes a mes, y el tipo de cambio ROFEX de cada mes. Lo ven y lo cambian los que tienen acceso a
-// Facturas (son honorarios). Si nunca se guardó, la página usa la lista inicial.
+// los movimientos y cheques, mes a mes, y el tipo de cambio ROFEX de cada mes. La ven y la cambian
+// todos los usuarios (antes solo los que tenían acceso a Facturas); cada cambio queda en Auditoría.
+// Si nunca se guardó, la página usa la lista inicial.
 const ESTR_PROP = 'ESTRUCTURA_CFG';
 
 function obtenerEstructura_(d, u) {
-  if (!tieneAccesoFacturas_(u)) return sinAccesoFacturas_();
+  if (!u) return { ok: false, error: 'Iniciá sesión.' };
   return { ok: true, estructura: leerJsonTrozos_(ESTR_PROP) };
 }
 
 /** d.estructura: {version, meses, filas: [{nombre, tipo, buscar}], tc: [...], tcBna, tcBnaFecha} */
 function guardarEstructura_(d, u) {
-  if (!tieneAccesoFacturas_(u)) return sinAccesoFacturas_();
+  if (!u) return { ok: false, error: 'Iniciá sesión.' };
   const e = d && d.estructura;
   if (!e || typeof e !== 'object' || !Array.isArray(e.filas) || !Array.isArray(e.meses)) return { ok: false, error: 'Estructura inválida.' };
   if (JSON.stringify(e).length > AN_MAX) return { ok: false, error: 'La estructura es demasiado grande.' };
