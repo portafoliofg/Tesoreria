@@ -39,7 +39,30 @@
     respuesta_rapida: "respuesta rápida"
   };
 
+  // Amaroki con Claude: página publicada en Claude que responde con la cuenta de Claude de quien
+  // la abre (sin API). No puede ir dentro de un modal (Claude no se deja mostrar en otro sitio),
+  // así que se abre en una ventana emergente chica abajo a la derecha.
+  var URL_AMAROKI_CLAUDE = "https://claude.ai/artifact/KhJW5d3wFWvnYVmsGEeipP";
+
+  function abrirAmarokiClaude() {
+    var an = 420, al = 650, x = 0, y = 0;
+    try {
+      var s = window.screen;
+      x = Math.max(0, (s.availLeft || 0) + s.availWidth - an - 24);
+      y = Math.max(0, (s.availTop || 0) + s.availHeight - al - 48);
+    } catch (e) {}
+    var w = null;
+    try { w = window.open(URL_AMAROKI_CLAUDE, "amarokiClaude", "popup=yes,width=" + an + ",height=" + al + ",left=" + x + ",top=" + y); } catch (e) { w = null; }
+    if (w) { try { w.focus(); } catch (e) {} return; }
+    // Ventanas emergentes bloqueadas o celular: se abre como pestaña nueva.
+    var a = document.createElement("a");
+    a.href = URL_AMAROKI_CLAUDE; a.target = "_blank"; a.rel = "noopener";
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
   var ICONOS = {
+    // Destello: Amaroki con Claude.
+    claude: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5c.4 0 .7.3.8.7l1.1 4.3c.3 1.2 1.3 2.2 2.5 2.5l4.3 1.1c.4.1.7.4.7.8s-.3.7-.7.8l-4.3 1.1c-1.2.3-2.2 1.3-2.5 2.5l-1.1 4.3c-.1.4-.4.7-.8.7s-.7-.3-.8-.7l-1.1-4.3c-.3-1.2-1.3-2.2-2.5-2.5l-4.3-1.1c-.4-.1-.7-.4-.7-.8s.3-.7.7-.8l4.3-1.1c1.2-.3 2.2-1.3 2.5-2.5l1.1-4.3c.1-.4.4-.7.8-.7z"/></svg>',
     // Amaroki: una pickup doble cabina con barra antivuelco (la Amarok V6).
     camioneta: '<svg viewBox="0.3 5.6 23.4 14.2" fill="currentColor"><path fill-rule="evenodd" d="M1.4 10.9H7.4L9 7.4C9.2 7 9.6 6.8 10 6.8H15.9C16.4 6.8 16.8 7 17.1 7.4L19.5 10.5L22.3 11C22.9 11.1 23.3 11.6 23.3 12.2V15.6C23.3 16.1 23 16.4 22.5 16.4H21.8A3.3 3.3 0 0 0 15.2 16.4H8.8A3.3 3.3 0 0 0 2.2 16.4H1.5C1 16.4 0.7 16.1 0.7 15.6V11.6C0.7 11.2 1 10.9 1.4 10.9ZM10 7.9 8.7 10.6H12.4V7.9ZM13.4 7.9V10.6H18.1L16.1 7.9Z"/><path d="M3.4 10.9 4.5 8.6H8.1" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><path fill-rule="evenodd" d="M5.5 13.7A2.7 2.7 0 1 1 5.49 13.7ZM5.5 15.3A1.1 1.1 0 1 0 5.51 15.3ZM18.5 13.7A2.7 2.7 0 1 1 18.49 13.7ZM18.5 15.3A1.1 1.1 0 1 0 18.51 15.3Z"/><rect x="21.6" y="11.9" width="1.7" height="1" rx=".4" fill-opacity=".55"/></svg>',
     mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21"/></svg>',
@@ -136,6 +159,12 @@
     "#asis-raiz.flotante .asis-fab:hover { transform: translateY(-2px) scale(1.03); }",
     "#asis-raiz.flotante .asis-fab svg { width: 24px; height: 24px; }",
     "#asis-raiz.flotante.abierto .asis-fab { opacity: 0; pointer-events: none; transform: scale(.8); }",
+    // Botón chico sobre el de Amaroki: abre Amaroki con Claude en una ventana emergente.
+    "#asis-raiz.flotante .asis-fab-claude { position: fixed; right: 24px; bottom: calc(68px + env(safe-area-inset-bottom, 0px)); z-index: 2147483000; width: 32px; height: 32px; border-radius: 10px;",
+    "  color: var(--a-primario); background: var(--a-fondo); border: 1px solid var(--a-borde); box-shadow: 0 6px 14px -8px rgba(0, 0, 0, .45); transition: transform .18s ease, opacity .18s ease; }",
+    "#asis-raiz.flotante .asis-fab-claude:hover { transform: translateY(-2px) scale(1.04); color: var(--a-acento); }",
+    "#asis-raiz.flotante .asis-fab-claude svg { width: 18px; height: 18px; }",
+    "#asis-raiz.flotante.abierto .asis-fab-claude { opacity: 0; pointer-events: none; transform: scale(.8); }",
     "#asis-raiz.flotante .asis-panel { position: fixed; right: 20px; bottom: 20px; z-index: 2147483001; width: min(410px, calc(100vw - 40px)); height: min(640px, calc(100vh - 40px));",
     "  border-radius: 20px; overflow: hidden; border: 1px solid var(--a-borde); box-shadow: 0 30px 70px -24px rgba(0, 0, 0, .45);",
     "  opacity: 0; transform: translateY(16px) scale(.98); pointer-events: none; transition: opacity .2s ease, transform .2s ease; display: flex; }",
@@ -143,6 +172,7 @@
     "#asis-raiz.flotante .asis-panel .asis-chat { flex: 1; }",
     "@media (max-width: 640px) {",
     "  #asis-raiz.flotante .asis-fab { right: 14px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: 38px; height: 38px; border-radius: 11px; }",
+    "  #asis-raiz.flotante .asis-fab-claude { right: 17px; bottom: calc(60px + env(safe-area-inset-bottom, 0px)); }",
     "  #asis-raiz.flotante .asis-panel { inset: 0; right: 0; bottom: 0; width: 100%; height: 100%; height: 100dvh; border-radius: 0; border: 0; }",
     "}",
     ":root[data-modo=oscuro] #asis-raiz .asis-aviso { color: #e9cf95; background: rgba(217, 180, 106, .1); }",
@@ -853,6 +883,9 @@
     var raiz = el("div", "flotante", { id: "asis-raiz" });
     var fab = el("button", "asis-fab", { type: "button", "aria-label": "Abrir el asistente", title: "Amaroki, el asistente (texto y voz)", html: ICONOS.camioneta });
     var panel = el("div", "asis-panel", { role: "dialog", "aria-label": "Asistente", "aria-modal": "false" });
+    var fabClaude = el("button", "asis-fab-claude", { type: "button", "aria-label": "Preguntarle a Claude (abre una ventana)", title: "Amaroki con Claude: cheques en cartera y emitidos (abre una ventana chica)", html: ICONOS.claude });
+    fabClaude.addEventListener("click", abrirAmarokiClaude);
+    raiz.appendChild(fabClaude);
     raiz.appendChild(fab);
     raiz.appendChild(panel);
     raiz.hidden = true;
