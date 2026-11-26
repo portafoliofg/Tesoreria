@@ -2469,6 +2469,7 @@
       <div class="actions" style="margin-top:0">
         <button id="btnRefrescarCheques" class="secondary" type="button">Actualizar</button>
         <button id="btnSalidaCheques" class="secondary" type="button" title="Foto con la numeración de los cheques que salieron y la fecha del pago">Salida de cheques</button>
+        <button id="btnEstadosLote" class="secondary nav-admin" type="button" title="Cambiar el estado de varios cheques pegando una lista (solo administradores)" hidden>Estados en lote</button>
         <button class="btn-entrada-manual" data-tipo-default="Cheque emitido" type="button">Entrada manual</button>
       </div>
     </div>
@@ -4010,6 +4011,30 @@
     <div class="modal__foot">
       <button class="secondary" data-cerrar="modalCambioCuenta" type="button">Cancelar</button>
       <button id="cambioCuentaGuardar" type="button">Cambiar cuenta</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: ESTADOS DE CHEQUES EN LOTE ===================== -->
+<div class="modal-overlay" id="modalEstadosLote">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalEstadosLoteTitulo">
+    <div class="modal__head">
+      <h3 id="modalEstadosLoteTitulo">Estados de cheques en lote</h3>
+      <button class="modal__close" data-cerrar="modalEstadosLote" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <p class="hint">Un cheque por línea, con los datos separados por tabulación o punto y coma:
+        <strong>Tipo; Banco; N°; Importe; Estado; Fecha; Destino; Tasa; Tipo de tasa</strong>.
+        Tipo: Emitido o De terceros. Banco solo en los emitidos. Fecha dd/mm/aaaa (débito, depósito o endoso).
+        Tasa y tipo de tasa solo para un descontado. Cada línea tiene que coincidir con un solo cheque pendiente o en cartera.</p>
+      <textarea id="estadosLoteTexto" rows="10" style="width:100%;font-family:monospace;font-size:12px" placeholder="De terceros;;99093980;5000000;Endosado;11/11/2026;Fideicomiso Polo 52;;"></textarea>
+      <p id="estadosLoteStatus" class="hint"></p>
+      <div id="estadosLoteRevision" style="max-height:320px;overflow:auto"></div>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalEstadosLote" type="button">Cancelar</button>
+      <button id="estadosLoteRevisar" class="secondary" type="button">Revisar</button>
+      <button id="estadosLoteAplicar" type="button" disabled>Aplicar cambios</button>
     </div>
   </div>
 </div>
@@ -15425,6 +15450,74 @@ $("selImagen").addEventListener("click", () => {
 $("selCambiarCuenta").addEventListener("click", () => {
   const vista = vistaActual();
   abrirCambioCuenta(vista, seleccionados(vista));
+});
+
+// Estados de cheques en lote (solo administradores): se pega una lista, el servidor la revisa
+// sin tocar nada y, si todas las líneas coinciden con un cheque abierto, se aplica.
+let estadosLoteRevisado = null;
+function lineasEstadosLote() {
+  return $("estadosLoteTexto").value.split(/\r?\n/).map(t => t.trim()).filter(Boolean).map(t => {
+    const c = t.split(t.indexOf("\t") >= 0 ? "\t" : ";").map(x => x.trim());
+    return { tipo: c[0] || "", banco: c[1] || "", numero: c[2] || "", importe: c[3] || "", estado: c[4] || "", fecha: c[5] || "", destino: c[6] || "", tasa: c[7] || "", tipoTasa: c[8] || "" };
+  });
+}
+function pintarRevisionEstadosLote(res) {
+  const box = $("estadosLoteRevision");
+  box.replaceChildren();
+  const tabla = el("table", "tabla-simple");
+  const cab = el("tr");
+  ["#", "N°", "Titular", "Vence", "Importe", "Ahora", "Pasa a", "Fecha", "Destino / error"].forEach(t => cab.append(el("th", "", t)));
+  tabla.append(cab);
+  res.resultados.forEach(r => {
+    const tr = el("tr", r.ok ? "" : "fila-error");
+    [String(r.linea), r.numero, r.titular || "", r.vence || "", r.importe || "", r.antes || "", r.ok ? r.estado : "", r.fecha || "", r.ok ? (r.destino || "") : r.error]
+      .forEach((t, i) => { const td = el("td", i === 8 && !r.ok ? "msg-error" : "", t); tr.append(td); });
+    tabla.append(tr);
+  });
+  box.append(tabla);
+}
+$("btnEstadosLote").addEventListener("click", () => {
+  estadosLoteRevisado = null;
+  $("estadosLoteAplicar").disabled = true;
+  $("estadosLoteRevision").replaceChildren();
+  setStatus($("estadosLoteStatus"), "", "hint");
+  abrirModal("modalEstadosLote");
+});
+$("estadosLoteTexto").addEventListener("input", () => { estadosLoteRevisado = null; $("estadosLoteAplicar").disabled = true; });
+$("estadosLoteRevisar").addEventListener("click", async () => {
+  const lineas = lineasEstadosLote();
+  if (!lineas.length) { setStatus($("estadosLoteStatus"), "Pegá al menos una línea.", "hint msg-error"); return; }
+  const b = $("estadosLoteRevisar");
+  b.disabled = true; b.classList.add("is-loading");
+  try {
+    const res = await runJson("actualizarEstadosCheques", { lineas: lineas, aplicar: false });
+    pintarRevisionEstadosLote(res);
+    estadosLoteRevisado = res.errores ? null : $("estadosLoteTexto").value;
+    $("estadosLoteAplicar").disabled = !!res.errores;
+    setStatus($("estadosLoteStatus"), res.errores ? res.errores + " línea(s) con error: corregilas y volvé a revisar. No se cambió nada." : lineas.length + " cheque(s) listos para cambiar. Revisá la tabla y tocá Aplicar cambios.", res.errores ? "hint msg-error" : "hint");
+  } catch (err) {
+    setStatus($("estadosLoteStatus"), "No se pudo revisar: " + msgErr(err), "hint msg-error");
+  } finally {
+    b.disabled = false; b.classList.remove("is-loading");
+  }
+});
+$("estadosLoteAplicar").addEventListener("click", async () => {
+  if (estadosLoteRevisado === null || estadosLoteRevisado !== $("estadosLoteTexto").value) { setStatus($("estadosLoteStatus"), "Revisá la lista antes de aplicar.", "hint msg-error"); return; }
+  const lineas = lineasEstadosLote();
+  const b = $("estadosLoteAplicar");
+  b.disabled = true; b.classList.add("is-loading");
+  try {
+    const res = await runJson("actualizarEstadosCheques", { lineas: lineas, aplicar: true });
+    if (!res.aplicado) { pintarRevisionEstadosLote(res); setStatus($("estadosLoteStatus"), "Algo cambió desde la revisión: no se aplicó nada. Revisá de nuevo.", "hint msg-error"); return; }
+    cerrarModal("modalEstadosLote");
+    toast(res.cambiados + " cheque(s) actualizado(s).", "ok");
+    cargarCheques(true);
+  } catch (err) {
+    setStatus($("estadosLoteStatus"), "No se pudo aplicar: " + msgErr(err), "hint msg-error");
+    b.disabled = false;
+  } finally {
+    b.classList.remove("is-loading");
+  }
 });
 
 // Borra los cheques seleccionados (solo administradores): por ejemplo, un cheque propio cargado

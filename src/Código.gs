@@ -279,6 +279,7 @@ const ACCIONES = {
   eliminarMovimientoFci: eliminarMovimientoFci_,
   eliminarMovimiento: (d, u) => eliminarMovimiento_(d, u),
   eliminarCheques: (d, u) => eliminarCheques_(d, u),
+  actualizarEstadosCheques: (d, u) => actualizarEstadosCheques_(d, u),
   cambiarFechaMovimientoFci: cambiarFechaMovimientoFci_,
   registrarSalidaCheques: registrarSalidaCheques_,
   obtenerReporteConfig: obtenerReporteConfig_,
@@ -1655,6 +1656,89 @@ function actualizarEstadoCheque_(d, u) {
       fila[iId] || fila[COL_NUMERO_CHEQUE], antes, Object.assign({ 'Estado': estado, 'Fecha de Débito': debito, 'Hora de Débito': hora }, desc));
     return { ok: true, estado: estado, fechaDebito: debito, horaDebito: hora, tasa: desc['Tasa de Descuento'] || '', tipoTasa: desc['Tipo de Tasa'] || '', neto: desc['Neto Descontado'] || '' };
   });
+}
+
+/**
+ * Cambia el estado de varios cheques de una vez (solo administradores): por ejemplo, para pasar
+ * a la app lo que la planilla de flujo ya tiene como endosado, depositado o pagado.
+ * d: {aplicar: bool, lineas: [{tipo: 'Emitido'|'De terceros', banco, numero, importe, estado, fecha,
+ *     destino, tasa, tipoTasa}]}
+ * Cada línea tiene que coincidir con un solo cheque abierto (pendiente o en cartera) y no conciliado,
+ * por número (sin ceros a la izquierda), importe, tipo y, en los emitidos, banco. Si alguna línea
+ * tiene un error no se cambia nada; con aplicar = false solo se revisa.
+ */
+function actualizarEstadosCheques_(d, u) {
+  if (!esAdmin_(u)) return soloAdmin_();
+  const lineas = (d.lineas || []).filter(Boolean);
+  if (!lineas.length) return { ok: false, error: 'No hay líneas para revisar.' };
+  if (lineas.length > 500) return { ok: false, error: 'Son demasiadas líneas juntas (máximo 500).' };
+  const H = HEADERS_CHEQUES;
+  const iEstado = H.indexOf('Estado'), iDeb = H.indexOf('Fecha de Débito'), iHora = H.indexOf('Hora de Débito'), iTipo = H.indexOf('Tipo'),
+    iImp = H.indexOf('Importe'), iConc = H.indexOf('Conciliación'), iDest = H.indexOf('Destino'), iId = H.indexOf('ID Planilla'),
+    iTasa = H.indexOf('Tasa de Descuento'), iTipoTasa = H.indexOf('Tipo de Tasa');
+  const trabajo = () => {
+    const hoja = obtenerHoja_(SHEET_CHEQUES, H);
+    const ult = hoja.getLastRow();
+    const datos = ult > 1 ? hoja.getRange(2, 1, ult - 1, H.length).getDisplayValues() : [];
+    const usadas = {};
+    const res = lineas.map((l, n) => {
+      const r = { linea: n + 1, numero: String(l.numero || '').trim(), ok: false };
+      const estado = ESTADOS_CHEQUE_EDITABLES.find(e => claveTexto(e) === claveTexto(l.estado));
+      if (!estado) { r.error = 'Estado no válido: ' + (l.estado || '(vacío)'); return r; }
+      const fecha = String(l.fecha || '').trim();
+      if (fecha && !fechaDmaValida_(fecha)) { r.error = 'La fecha va como dd/mm/aaaa.'; return r; }
+      const tipo = /^e/i.test(String(l.tipo || '')) ? 'Emitido' : /^(t|d)/i.test(String(l.tipo || '')) ? 'De terceros' : '';
+      if (!tipo) { r.error = 'Falta el tipo (Emitido o De terceros).'; return r; }
+      const num = sinCerosIzq_(soloDigitos(l.numero));
+      const imp = Math.abs(importeANumero(l.importe));
+      if (!num || !(imp > 0)) { r.error = 'Faltan el número o el importe.'; return r; }
+      let tasa = 0, tipoTasa = '';
+      if (claveTexto(estado) === 'descontado') {
+        tasa = importeANumero(l.tasa); tipoTasa = String(l.tipoTasa || '').trim().toUpperCase();
+        if (!(tasa > 0 && tasa <= 1000) || TIPOS_TASA_DESCUENTO.indexOf(tipoTasa) < 0) { r.error = 'Un descontado lleva tasa (%) y tipo de tasa (' + TIPOS_TASA_DESCUENTO.join(', ') + ').'; return r; }
+      }
+      const cand = [];
+      datos.forEach((f, i) => {
+        if (f[iTipo] !== tipo || sinCerosIzq_(soloDigitos(f[COL_NUMERO_CHEQUE])) !== num) return;
+        if (Math.abs(Math.abs(importeANumero(f[iImp])) - imp) >= 0.01) return;
+        if (tipo === 'Emitido' && claveTexto(f[COL_BANCO_CHEQUE]) !== claveTexto(l.banco)) return;
+        cand.push(i);
+      });
+      const abiertos = cand.filter(i => ESTADOS_ABIERTOS_SRV.indexOf(claveTexto(datos[i][iEstado])) >= 0 && !String(datos[i][iConc] || '').trim());
+      if (!abiertos.length) { r.error = cand.length ? 'Ya no está abierto (' + datos[cand[0]][iEstado] + (datos[cand[0]][iConc] ? ', conciliado' : '') + ').' : 'No se encontró en la app.'; return r; }
+      if (abiertos.length > 1) { r.error = 'Hay ' + abiertos.length + ' cheques abiertos que coinciden.'; return r; }
+      const idx = abiertos[0];
+      if (usadas[idx]) { r.error = 'Repetido: otra línea ya usa este cheque.'; return r; }
+      usadas[idx] = true;
+      Object.assign(r, { ok: true, idx: idx, estado: estado, fecha: fecha, destino: String(l.destino || '').trim(), tasa: tasa, tipoTasa: tipoTasa,
+        titular: datos[idx][H.indexOf('Titular')], antes: datos[idx][iEstado], vence: datos[idx][H.indexOf('Fecha de Pago')], importe: datos[idx][iImp] });
+      return r;
+    });
+    const errores = res.filter(r => !r.ok).length;
+    const limpiar = x => { const o = Object.assign({}, x); delete o.idx; return o; };
+    if (errores || !d.aplicar) return { ok: true, aplicado: false, errores: errores, resultados: res.map(limpiar) };
+    const cambios = [];
+    res.forEach(r => {
+      const f = datos[r.idx].slice();
+      const antes = { 'Estado': f[iEstado], 'Fecha de Débito': f[iDeb], 'Hora de Débito': f[iHora] || '', 'Destino': f[iDest] };
+      f[iEstado] = r.estado;
+      let deb = r.fecha || f[iDeb];
+      if (!deb && ESTADOS_CON_DEBITO.indexOf(claveTexto(r.estado)) >= 0) deb = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy');
+      f[iDeb] = deb;
+      f[iHora] = '';
+      if (r.destino) f[iDest] = r.destino;
+      if (r.tasa) { f[iTasa] = String(r.tasa).replace('.', ','); f[iTipoTasa] = r.tipoTasa; }
+      hoja.getRange(r.idx + 2, 1, 1, H.length).setNumberFormat('@').setValues([f]);
+      cambios.push({ 'Cheque': f[COL_NUMERO_CHEQUE], 'Tipo': f[iTipo], 'Importe': f[iImp], 'Antes': antes,
+        'Después': { 'Estado': f[iEstado], 'Fecha de Débito': f[iDeb], 'Destino': f[iDest] } });
+    });
+    // Un registro por cheque, como el cambio de estado de a uno (así aparece en su historial).
+    cambios.forEach(c => registrar_(u, 'Cambio de estado de cheque',
+      c['Tipo'] + ' N° ' + c['Cheque'] + ' · ' + (c['Antes']['Estado'] || 'sin estado') + ' → ' + c['Después']['Estado'] + (c['Después']['Fecha de Débito'] ? ' (' + c['Después']['Fecha de Débito'] + ')' : '') + ' · en lote',
+      String(c['Cheque']).trim(), c['Antes'], c['Después']));
+    return { ok: true, aplicado: true, cambiados: cambios.length, resultados: res.map(limpiar) };
+  };
+  return d.aplicar ? conLock_(trabajo) : trabajo();
 }
 
 // ======================= Salida de cheques =======================
