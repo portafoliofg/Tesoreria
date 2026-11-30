@@ -4844,6 +4844,24 @@ function tieneLetras(v, minimo) {
   return n >= (minimo || 3);
 }
 
+// Titular de un cheque sin el N° de cheque: en los listados de e-cheqs el título "N° Echeq" a veces
+// queda pegado al de "Destinatario" o "Emisor" y las dos columnas se juntan ("12345678 JUAN PEREZ").
+// Se quita el número (y un "N°" o "Nro" suelto) dondequiera que aparezca.
+function titularSinNumero(titular, numero) {
+  const num = soloDigitos(numero || "");
+  const toks = String(titular || "").split("|").join(" ").split(" ").filter(Boolean);
+  const quedan = toks.filter(t => {
+    const p = palabras(t).join("");
+    // El número solo o pegado al rótulo ("12345678", "N°12345678", "Nro.12345678").
+    if (num && soloDigitos(t) === num && ["", "N", "NRO"].indexOf(p.split(num).join("")) >= 0) return false;
+    // "N°", "Nº", "Nro", "Nro." sueltos (restos del título de la columna del número).
+    return !(p === "NRO" || (p === "N" && /[°º]/.test(t)));
+  });
+  let r = quedan.join(" ").trim();
+  while (r && ":-·|,#".indexOf(r.charAt(0)) >= 0) r = r.substring(1).trim();
+  return r;
+}
+
 function cuitDeTexto(v) {
   const t = tokensNumericos(v).find(x => pareceCuit(x) || pareceCuitSinGuiones(soloDigitos(x)));
   return t || "";
@@ -4908,7 +4926,7 @@ function parseTablaEcheqs(lineas, tipoCheque) {
       tipoCheque: tipo,
       parsed: [
         { Campo: "N° de Cheque", Valor: numero },
-        { Campo: "Titular", Valor: titular.split("|").join(" ").trim() },
+        { Campo: "Titular", Valor: titularSinNumero(titular, numero) },
         { Campo: "CUIT", Valor: cuitDeTexto(v(c.cuit)) },
         { Campo: "Fecha de Emisión", Valor: fecha(c.emision) },
         { Campo: "Fecha de Pago", Valor: fecha(c.pago) || fecha(c.emision) },
@@ -5008,7 +5026,7 @@ function parseListadoEcheqs(lineas, tipoCheque) {
       if (ESTADOS_ECHEQ.indexOf(nt) >= 0) { estado = nt; break; }
       emisorToks.push(t);
     }
-    const emisor = emisorToks.join(" ").split("|").join(" ").trim();
+    const emisor = titularSinNumero(emisorToks.join(" "), primero);
     const emision = pagoPrimero ? (fechas[1] || fechas[0]) : fechas[0];
     const pago = pagoPrimero ? fechas[0] : (fechas[1] || fechas[0]);
     // Si quien libró el cheque no es la empresa, es un cheque de terceros (y al revés).
@@ -5098,7 +5116,7 @@ function parseCheque(text, banco, tipoCheque) {
   }
 
   const esEmitido = tipoCheque === "Emitido";
-  const titular = esEmitido ? beneficiario : emisor;
+  const titular = titularSinNumero(esEmitido ? beneficiario : emisor, numero);
   const cuit = esEmitido ? cuitBenef : cuitEmisor;
   const idEcheq = cortarEnEtiquetas(valorEtiqueta(lineas, ["ID DEL CHEQUE", "ID CHEQUE", "ID ECHEQ", "ID DE ECHEQ", "CHEQUE ID"])).split(" ")[0] || "";
   const motivo = cortarEnEtiquetas(valorEtiqueta(lineas, ["MOTIVO DE PAGO", "MOTIVO", "CONCEPTO"]));
