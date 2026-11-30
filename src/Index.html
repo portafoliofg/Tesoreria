@@ -1460,6 +1460,220 @@
   .estr-faltante-acc { display: flex; gap: 8px; justify-content: flex-end; align-items: center; white-space: nowrap; }
   select.estr-sumar { height: 30px; margin: 0; padding: 0 24px 0 8px; font-size: 12px; max-width: 240px; }
   .estr-det-acc { text-align: right; width: 1%; white-space: nowrap; }
+  /* Estructura: vista ejecutiva (pizarra con acentos esmeralda/teal, ámbar para eventuales, rosa para subas) */
+  .ex, .ex-panel-capa {
+    --ex-bg: #f8fafc; --ex-card: #ffffff; --ex-soft: #f1f5f9; --ex-line: #e2e8f0; --ex-line-2: #cbd5e1;
+    --ex-ink: #1e293b; --ex-ink-2: #475569; --ex-ink-3: #8391a7;
+    --ex-pos: #059669; --ex-pos-bg: #ecfdf5; --ex-teal: #0f766e; --ex-warn: #d97706; --ex-warn-bg: #fffbeb; --ex-neg: #e11d48; --ex-neg-bg: #fff1f2;
+    --ex-c1: #0f766e; --ex-c2: #334155; --ex-c3: #0369a1; --ex-c4: #059669; --ex-c5: #d97706; --ex-c6: #7c3aed;
+    --ex-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 1px 3px rgba(15, 23, 42, .06);
+    --ex-cols: minmax(0, 1fr) 150px 170px 104px 36px;
+    --ex-ccols: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) 100px 124px;
+    font-family: "Inter", "Segoe UI", system-ui, sans-serif; color: var(--ex-ink); font-variant-numeric: tabular-nums; letter-spacing: -0.006em;
+  }
+  :root[data-modo="oscuro"] .ex, :root[data-modo="oscuro"] .ex-panel-capa {
+    --ex-bg: #0f172a; --ex-card: #131c2e; --ex-soft: #1b2539; --ex-line: #253148; --ex-line-2: #34435c;
+    --ex-ink: #e2e8f0; --ex-ink-2: #a8b4c6; --ex-ink-3: #74839a;
+    --ex-pos: #34d399; --ex-pos-bg: rgba(52, 211, 153, .12); --ex-teal: #2dd4bf; --ex-warn: #fbbf24; --ex-warn-bg: rgba(251, 191, 36, .12); --ex-neg: #fb7185; --ex-neg-bg: rgba(251, 113, 133, .12);
+    --ex-c1: #2dd4bf; --ex-c2: #94a3b8; --ex-c3: #38bdf8; --ex-c4: #34d399; --ex-c5: #fbbf24; --ex-c6: #a78bfa;
+    --ex-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+  }
+  .ex-nd { color: var(--ex-ink-3) !important; }
+  .ex-controles { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; padding: 14px 16px; margin-bottom: 12px; background: var(--ex-bg); border: 1px solid var(--ex-line); border-radius: 14px; }
+  .ex-ctrl-grupo { display: flex; gap: 10px; }
+  .ex-campo { display: flex; flex-direction: column; gap: 4px; margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--ex-ink-3); }
+  .ex .ex-select { height: 36px; margin: 0; min-width: 104px; background-color: var(--ex-card); border: 1px solid var(--ex-line-2); border-radius: 9px; color: var(--ex-ink); font: 500 13.5px "Inter", system-ui, sans-serif; text-transform: none; letter-spacing: 0; }
+  .ex-busca { position: relative; flex: 1 1 220px; display: block; margin: 0; }
+  .ex-busca svg { position: absolute; left: 11px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--ex-ink-3); pointer-events: none; }
+  .ex .ex-busca input { width: 100%; height: 36px; margin: 0; padding-left: 34px; border: 1px solid var(--ex-line-2); border-radius: 9px; background: var(--ex-card); color: var(--ex-ink); font: 400 13.5px "Inter", system-ui, sans-serif; }
+  .ex-seg { display: inline-flex; padding: 3px; background: var(--ex-soft); border: 1px solid var(--ex-line); border-radius: 10px; }
+  .ex-seg button { all: unset; cursor: pointer; padding: 6px 13px; border-radius: 7px; font-size: 13px; font-weight: 500; color: var(--ex-ink-2); white-space: nowrap; text-align: center; }
+  .ex-seg button.activo { background: var(--ex-card); color: var(--ex-ink); font-weight: 600; box-shadow: var(--ex-shadow); }
+  .ex-seg button:focus-visible, .ex-mes:focus-visible, .ex-cat-tog:focus-visible, .ex-conc-fila:focus-visible, .ex-peso-fila:focus-visible, .ex-icon-btn:focus-visible, .ex-link:focus-visible, .ex-pago-btn:focus-visible { outline: 2px solid var(--ex-teal); outline-offset: 2px; }
+  .ex-ctrl-acc { display: flex; gap: 8px; margin-left: auto; }
+  .ex-ctrl-acc button { margin: 0; }
+  .ex-meses { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; margin-bottom: 14px; }
+  .ex-mes { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px 7px; border: 1px solid var(--ex-line); border-radius: 10px; background: var(--ex-card); transition: border-color .15s, background .15s; }
+  .ex-mes:hover { border-color: var(--ex-line-2); background: var(--ex-bg); }
+  .ex-mes-barra { display: flex; align-items: flex-end; width: 56%; height: 26px; border-radius: 4px; background: var(--ex-soft); overflow: hidden; }
+  .ex-mes-barra span { width: 100%; border-radius: 3px 3px 0 0; background: var(--ex-line-2); transition: height .3s ease-out; }
+  .ex-mes-nom { font-size: 12.5px; font-weight: 600; color: var(--ex-ink); }
+  .ex-mes-anio { font-size: 10.5px; color: var(--ex-ink-3); }
+  .ex-mes.futuro { opacity: .55; }
+  .ex-mes.hoy .ex-mes-nom::after { content: ""; display: inline-block; width: 5px; height: 5px; margin-left: 4px; border-radius: 50%; background: var(--ex-teal); vertical-align: middle; }
+  .ex-mes.activo { background: var(--ex-ink); border-color: var(--ex-ink); opacity: 1; }
+  .ex-mes.activo .ex-mes-nom { color: var(--ex-card); }
+  .ex-mes.activo .ex-mes-anio { color: color-mix(in srgb, var(--ex-card) 70%, transparent); }
+  .ex-mes.activo .ex-mes-barra { background: color-mix(in srgb, var(--ex-card) 16%, transparent); }
+  .ex-mes.activo .ex-mes-barra span { background: var(--ex-pos); }
+  .ex-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .ex-kpi { min-width: 0; padding: 16px 18px; background: var(--ex-card); border: 1px solid var(--ex-line); border-radius: 14px; box-shadow: var(--ex-shadow); }
+  .ex-kpi-label { font-size: 12px; font-weight: 600; color: var(--ex-ink-2); }
+  .ex-kpi-val { margin-top: 8px; font-size: clamp(18px, 1.6vw, 24px); font-weight: 650; letter-spacing: -0.02em; color: var(--ex-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ex-kpi-val.ex-up { color: var(--ex-neg); }
+  .ex-kpi-val.ex-down { color: var(--ex-pos); }
+  .ex-kpi-sub { margin-top: 4px; font-size: 12px; color: var(--ex-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ex-kpi-cat { display: flex; align-items: center; gap: 8px; font-size: clamp(16px, 1.35vw, 20px); }
+  .ex-kpi-cat .ex-dot { width: 10px; height: 10px; }
+  .ex-kpi-barra { margin-top: 10px; max-width: none !important; }
+  .ex-split { display: flex; height: 8px; margin-top: 10px; border-radius: 99px; background: var(--ex-soft); overflow: hidden; }
+  .ex-split-fijo { background: var(--ex-teal); }
+  .ex-split-ev { background: var(--ex-warn); }
+  .ex-ley { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; white-space: normal; }
+  .ex-dot { display: inline-block; flex-shrink: 0; width: 8px; height: 8px; border-radius: 3px; background: var(--cat, var(--ex-ink-3)); }
+  .ex-dot-fijo { background: var(--ex-teal); }
+  .ex-dot-ev { margin-left: 8px; background: var(--ex-warn); }
+  .ex-card { margin-bottom: 16px; padding: 18px 20px; background: var(--ex-card); border: 1px solid var(--ex-line); border-radius: 14px; box-shadow: var(--ex-shadow); }
+  .ex-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+  .ex-card-head h3 { margin: 0; font-family: inherit; font-size: 16px; font-weight: 650; letter-spacing: -0.01em; color: var(--ex-ink); }
+  .ex-card-head p { margin: 3px 0 0; font-size: 12.5px; color: var(--ex-ink-3); }
+  .ex-link { all: unset; cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--ex-teal); white-space: nowrap; }
+  .ex-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .ex-cat-titulos { display: grid; grid-template-columns: var(--ex-cols); gap: 12px; padding: 0 12px 8px; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--ex-ink-3); border-bottom: 1px solid var(--ex-line); }
+  .ex-cat-titulos span:nth-child(n+2) { text-align: right; }
+  .ex-cat { border-bottom: 1px solid var(--ex-line); }
+  .ex-cat:last-of-type { border-bottom: 0; }
+  .ex-cat-cab { position: relative; display: grid; grid-template-columns: var(--ex-cols); align-items: center; gap: 12px; padding: 11px 12px; transition: background .15s; }
+  .ex-cat-cab::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 3px; background: var(--cat); }
+  .ex-cat-cab:hover, .ex-cat.abierta .ex-cat-cab { background: var(--ex-bg); }
+  .ex-cat-tog { all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px; min-width: 0; border-radius: 6px; }
+  .ex-caret { width: 10px; font-size: 17px; line-height: 1; color: var(--ex-ink-3); transition: transform .15s; }
+  .ex-cat.abierta .ex-caret { transform: rotate(90deg); color: var(--ex-ink); }
+  .ex-ico { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 9px; color: var(--cat); background: color-mix(in srgb, var(--cat) 12%, transparent); }
+  .ex-ico svg { width: 17px; height: 17px; }
+  .ex-cat-nom { display: flex; flex-direction: column; min-width: 0; }
+  .ex-cat-nom b { font-size: 14px; font-weight: 600; color: var(--ex-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ex-cat-nom small, .ex-conc-nom small { font-size: 12px; color: var(--ex-ink-3); }
+  .ex-cat-monto { text-align: right; font-size: 14.5px; font-weight: 650; color: var(--ex-ink); white-space: nowrap; }
+  .ex-cat-monto small, .ex-num small { display: block; font-size: 11px; font-weight: 500; color: var(--ex-teal); }
+  .ex-share { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+  .ex-share-barra { display: block; flex: 1; max-width: 110px; height: 6px; border-radius: 99px; background: var(--ex-soft); overflow: hidden; }
+  .ex-share-barra span { display: block; height: 100%; border-radius: 99px; background: var(--cat, var(--ex-teal)); }
+  .ex-share-pct { min-width: 46px; text-align: right; font-size: 12.5px; font-weight: 600; color: var(--ex-ink-2); }
+  .ex-var { justify-self: end; display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 99px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .ex-var-up { color: var(--ex-neg); background: var(--ex-neg-bg); }
+  .ex-var-down { color: var(--ex-pos); background: var(--ex-pos-bg); }
+  .ex-var-eq { color: var(--ex-ink-2); background: var(--ex-soft); }
+  .ex-var-nd { color: var(--ex-ink-3); }
+  .ex-icon-btn { all: unset; box-sizing: border-box; cursor: pointer; display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid transparent; border-radius: 8px; color: var(--ex-ink-2); font-size: 20px; line-height: 1; }
+  .ex-icon-btn:hover { color: var(--ex-ink); background: var(--ex-soft); border-color: var(--ex-line); }
+  .ex-icon-btn:disabled { opacity: .35; cursor: default; background: none; border-color: transparent; }
+  .ex-icon-btn svg { width: 17px; height: 17px; }
+  .ex-conc { padding: 2px 12px 12px 54px; background: var(--ex-bg); }
+  .ex-conc-fila { all: unset; box-sizing: border-box; display: grid; grid-template-columns: var(--ex-ccols); align-items: center; gap: 12px; width: 100%; margin-top: 6px; padding: 9px 12px; background: var(--ex-card); border: 1px solid var(--ex-line); border-radius: 9px; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+  .ex-conc-fila:hover { border-color: var(--ex-line-2); box-shadow: var(--ex-shadow); }
+  .ex-conc-fila > :nth-child(n+2) { justify-self: end; text-align: right; }
+  .ex-conc-cab { cursor: default; padding-top: 6px; padding-bottom: 0; background: none; border: 0; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--ex-ink-3); }
+  .ex-conc-cab:hover { box-shadow: none; }
+  .ex-conc-nom { min-width: 0; }
+  .ex-conc-nom b { display: block; font-size: 13.5px; font-weight: 550; color: var(--ex-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ex-num { font-size: 13.5px; font-weight: 600; white-space: nowrap; color: var(--ex-ink); }
+  .ex-num.ex-ant { font-weight: 500; color: var(--ex-ink-2); }
+  .ex-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+  .ex-chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .ex-chip-ok { color: var(--ex-pos); background: var(--ex-pos-bg); }
+  .ex-chip-warn { color: var(--ex-warn); background: var(--ex-warn-bg); }
+  .ex-chip-neutro { color: var(--ex-ink-2); background: var(--ex-soft); }
+  .ex-chip-nd { color: var(--ex-ink-3); border: 1px dashed var(--ex-line-2); }
+  .ex-vacio { margin: 14px 4px; font-size: 13px; color: var(--ex-ink-3); }
+  .ex-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 18px; }
+  .ex-resumen > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px 14px; background: var(--ex-bg); border: 1px solid var(--ex-line); border-radius: 10px; }
+  .ex-resumen span { font-size: 11.5px; font-weight: 600; color: var(--ex-ink-3); }
+  .ex-resumen b { font-size: 17px; font-weight: 650; letter-spacing: -0.02em; color: var(--ex-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ex-resumen small { font-size: 11.5px; color: var(--ex-ink-3); }
+  .ex-tend-cuerpo { display: grid; grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr); gap: 22px; align-items: start; }
+  .ex-graf { display: block; width: 100%; height: auto; }
+  .ex-graf-grilla { stroke: var(--ex-line); stroke-width: 1; }
+  .ex-graf-eje, .ex-graf-mesnom { fill: var(--ex-ink-3); font-size: 11px; font-family: "Inter", system-ui, sans-serif; }
+  .ex-graf-fondo { fill: transparent; }
+  .ex-graf-mes { cursor: pointer; outline: none; }
+  .ex-graf-mes:hover .ex-graf-fondo, .ex-graf-mes:focus-visible .ex-graf-fondo { fill: var(--ex-soft); }
+  .ex-graf-mes.activo .ex-graf-fondo { fill: color-mix(in srgb, var(--ex-teal) 10%, transparent); }
+  .ex-graf-mes.activo .ex-graf-mesnom { fill: var(--ex-ink); font-weight: 700; }
+  .ex-graf-mes.futuro { opacity: .5; }
+  .ex-graf-barra { fill: var(--cat); opacity: .35; }
+  .ex-graf-mes.activo .ex-graf-barra, .ex-graf-mes:hover .ex-graf-barra { opacity: 1; }
+  .ex-graf-prom { stroke: var(--ex-ink-3); stroke-width: 1; stroke-dasharray: 4 4; }
+  .ex-leyenda { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 12px; color: var(--ex-ink-2); }
+  .ex-leyenda span { display: inline-flex; align-items: center; gap: 6px; }
+  .ex-peso h4 { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--ex-ink); }
+  .ex-peso-fila { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 5px; width: 100%; padding: 9px 10px; border-radius: 9px; cursor: pointer; }
+  .ex-peso-fila:hover { background: var(--ex-bg); }
+  .ex-peso-top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ex-ink); }
+  .ex-peso-pct { color: var(--ex-ink-2); }
+  .ex-peso-fila .ex-share-barra { flex: none; width: 100%; max-width: none; }
+  .ex-peso-fila small { font-size: 11.5px; color: var(--ex-ink-3); }
+  .ex .ex-tabla-anual { margin-top: 0; background: var(--ex-card); border-color: var(--ex-line); border-radius: 14px; box-shadow: var(--ex-shadow);
+    --surface: var(--ex-card); --surface-2: var(--ex-bg); --surface-3: var(--ex-soft); --border: var(--ex-line); --border-strong: var(--ex-line-2);
+    --text: var(--ex-ink); --muted: var(--ex-ink-2); --faint: var(--ex-ink-3); --accent: var(--ex-teal); --accent-rgb: 15, 118, 110; }
+  :root[data-modo="oscuro"] .ex .ex-tabla-anual { --accent-rgb: 45, 212, 191; }
+  .ex .ex-tabla-anual h3 { font-family: inherit; font-weight: 650; }
+  body.ex-sin-scroll { overflow: hidden; }
+  .ex-panel-capa { position: fixed; inset: 0; z-index: 58; display: flex; justify-content: flex-end; background: rgba(15, 23, 42, .32); animation: exFade .15s ease-out; }
+  .ex-panel { box-sizing: border-box; width: min(460px, 100vw); height: 100%; overflow-y: auto; padding: 20px 22px 28px; background: var(--ex-card); border-left: 1px solid var(--ex-line); box-shadow: -24px 0 48px -24px rgba(15, 23, 42, .35); animation: exEntrar .2s ease-out; }
+  @keyframes exFade { from { opacity: 0; } }
+  @keyframes exEntrar { from { transform: translateX(24px); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .ex-panel, .ex-panel-capa { animation: none; } }
+  .ex-panel-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .ex-panel-cat { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ex-ink-2); }
+  .ex-panel-cat .ex-ico { width: 26px; height: 26px; border-radius: 7px; }
+  .ex-panel-cat .ex-ico svg { width: 15px; height: 15px; }
+  .ex-panel-head h3 { margin: 8px 0 0; font-family: inherit; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; color: var(--ex-ink); }
+  .ex-panel-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 16px; }
+  .ex-panel-graf { padding: 12px 12px 8px; background: var(--ex-bg); border: 1px solid var(--ex-line); border-radius: 12px; }
+  .ex-panel-nav { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; font-size: 13.5px; color: var(--ex-ink); }
+  .ex-panel-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .ex-panel-stats > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 11px 12px; border: 1px solid var(--ex-line); border-radius: 10px; }
+  .ex-panel-stats span:first-child { font-size: 11.5px; font-weight: 600; color: var(--ex-ink-3); }
+  .ex-panel-stats b { font-size: 15.5px; font-weight: 650; color: var(--ex-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ex-panel-stats small { font-size: 11.5px; color: var(--ex-ink-3); }
+  .ex-panel-stats .ex-panel-var { grid-column: 1 / -1; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .ex-panel-var > span:first-child { flex: 1; }
+  .ex-panel-sec h4 { margin: 20px 0 6px; font-size: 11.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--ex-ink-3); }
+  .ex-pago { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--ex-line); }
+  .ex-pago > div:first-child { flex: 1; min-width: 0; }
+  .ex-pago b { font-size: 13.5px; font-weight: 600; color: var(--ex-ink); }
+  .ex-pago > div:first-child b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ex-pago small { display: block; font-size: 11.5px; color: var(--ex-ink-3); }
+  .ex-pago-der { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; white-space: nowrap; }
+  .ex-pago-btn { all: unset; box-sizing: border-box; display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 10px 8px; border-bottom: 1px solid var(--ex-line); border-radius: 6px; cursor: pointer; }
+  .ex-pago-btn:hover { background: var(--ex-bg); }
+  .ex-pago-btn .ex-share-barra { max-width: none; margin-top: 6px; }
+  .ex-notas { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--ex-ink-2); }
+  .ex-notas li { margin: 4px 0; }
+  @media (max-width: 1100px) { .ex-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 960px) { .ex-tend-cuerpo { grid-template-columns: 1fr; } }
+  @media (max-width: 760px) {
+    .ex-controles { padding: 12px; }
+    .ex-ctrl-grupo { flex: 1 1 100%; }
+    .ex-ctrl-grupo .ex-campo { flex: 1; }
+    .ex .ex-select { width: 100%; min-width: 0; }
+    .ex-seg { width: 100%; }
+    .ex-seg button { flex: 1; }
+    .ex-ctrl-acc { width: 100%; margin-left: 0; }
+    .ex-ctrl-acc button { flex: 1; }
+    .ex-meses { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .ex-card { padding: 14px 12px; }
+    .ex-cat-titulos { display: none; }
+    .ex-cat-cab { grid-template-columns: minmax(0, 1fr) auto 32px; grid-template-areas: "tog monto hist" "share var var"; row-gap: 8px; }
+    .ex-cat-cab > :nth-child(1) { grid-area: tog; }
+    .ex-cat-cab > :nth-child(2) { grid-area: monto; }
+    .ex-cat-cab > :nth-child(3) { grid-area: share; justify-content: flex-start; padding-left: 62px; }
+    .ex-cat-cab > :nth-child(4) { grid-area: var; }
+    .ex-cat-cab > :nth-child(5) { grid-area: hist; }
+    .ex-share { min-width: 0; padding-left: 20px !important; }
+    .ex-share-barra { max-width: none; min-width: 0; }
+    .ex-share-pct { flex-shrink: 0; }
+    .ex-cat-nom small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ex-conc { padding: 2px 6px 10px; }
+    .ex-conc-cab { display: none; }
+    .ex-conc-fila { grid-template-columns: 1fr 1fr; row-gap: 8px; }
+    .ex-conc-fila > .ex-conc-nom { grid-column: 1 / -1; }
+    .ex-conc-fila > :nth-child(n+2) { justify-self: start; text-align: left; }
+    .ex-num::before { content: attr(data-et); display: block; font-size: 10.5px; font-weight: 500; letter-spacing: .04em; text-transform: uppercase; color: var(--ex-ink-3); }
+    .ex-panel { padding: 16px 16px 24px; }
+  }
+  @media (max-width: 480px) { .ex-kpis { grid-template-columns: 1fr; } }
   /* Estructura para imprimir: A4 apaisada */
   @page horizontal { size: A4 landscape; margin: 10mm 8mm; }
   .rep-horizontal { page: horizontal; }
@@ -2806,7 +3020,7 @@
     <div class="page-head">
       <div>
         <h1>Estructura</h1>
-        <p class="sub">Lo pagado cada mes por alquileres, honorarios, cajas chicas, seguros y demás gastos de estructura, según los movimientos y cheques cargados. Tocá un concepto para ver sus pagos.</p>
+        <p class="sub">Gastos estructurales y mensuales: lo pagado cada mes en las seis categorías, según los movimientos, cheques y tarjetas cargados. Elegí un mes y tocá una categoría o un concepto para ver el detalle.</p>
       </div>
       <div class="actions" style="margin-top:0">
         <button id="btnRefrescarEstructura" class="secondary" type="button">Actualizar</button>
@@ -5827,6 +6041,7 @@ function mostrarVista(nombre) {
   if (["mensuales", "tarjetas", "planes", "efectivo"].indexOf(nombre) >= 0) cargarVistaPlanilla(nombre, false);
   if (nombre === "facturas") cargarFacturas(false);
   if (nombre === "estructura") cargarEstructura(false);
+  else if (estrPanel) estrCerrarPanel();
   if (nombre === "reportes") prepararVistaReportes();
   if (nombre === "usuarios") cargarUsuarios();
   if (nombre === "notas") cargarNotaAdmin();
@@ -27114,7 +27329,7 @@ function estrPagos() {
     const monto = -parseImporte(f["Monto"]);
     if (!(monto > 0)) return;
     const quien = f["Destinatario"] || f["Contraparte"] || "";
-    out.push({ clave: "mov:" + f["N° Interno"], iso: fechaAOrden(fechaMov(f)), monto: monto, concepto: f["Concepto"] || "", quien: quien, ref: "Movimiento N° " + f["N° Interno"],
+    out.push({ clave: "mov:" + f["N° Interno"], iso: fechaAOrden(fechaMov(f)), monto: monto, concepto: f["Concepto"] || "", quien: quien, ref: "Movimiento N° " + f["N° Interno"], conc: !!String(f["Conciliación"] || "").trim(),
       texto: [f["Concepto"], quien, f["Clase"]].join(" ") });
   });
   chequesDatos.forEach(c => {
@@ -27122,7 +27337,7 @@ function estrPagos() {
     const monto = Math.abs(importeCheque(c));
     if (!monto) return;
     out.push({ clave: "cheque:" + c["N° de Cheque"], iso: fechaAOrden(c["Fecha de Débito"] || c["Fecha de Pago"] || c["Fecha de Emisión"]), monto: monto, concepto: c["Concepto"] || "", quien: c["Titular"] || "",
-      ref: "Cheque N° " + c["N° de Cheque"], texto: [c["Concepto"], c["Titular"]].join(" ") });
+      ref: "Cheque N° " + c["N° de Cheque"], conc: !!String(c["Conciliación"] || "").trim(), texto: [c["Concepto"], c["Titular"]].join(" ") });
   });
   // Consumos de tarjeta asignados a un concepto: cuentan en el mes del vencimiento del resumen
   // (cuando se paga). El pago de la tarjeta en sí no se cuenta: su total queda repartido acá.
@@ -27131,7 +27346,7 @@ function estrPagos() {
     if (!concepto) return;
     const monto = parseImporte(c["Importe"]);
     if (!monto) return;
-    out.push({ clave: "tj:" + c["ID"], iso: fechaAOrden(c["Vencimiento"]), monto: monto, usd: c["Moneda"] === "USD", asignado: concepto,
+    out.push({ clave: "tj:" + c["ID"], iso: fechaAOrden(c["Vencimiento"]), monto: monto, usd: c["Moneda"] === "USD", asignado: concepto, conc: true,
       concepto: c["Descripción"] || "", quien: c["Tarjeta"] || "Tarjeta",
       ref: "Tarjeta " + (c["Tarjeta"] || "") + " · " + (c["Período"] || "") + (c["Cuota"] ? " · cuota " + c["Cuota"] : ""), texto: "" });
   });
@@ -27185,41 +27400,16 @@ function fmtEntero(n) {
   return new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 }).format(Math.round(n));
 }
 
-function renderEstructura() {
-  const box = $("estructuraBox");
-  box.replaceChildren();
-  const e = estr;
-  const c = estrCalcular(e);
+// Tabla anual completa (concepto × 12 meses), con el detalle de pagos de cada fila. Va en el modo Tendencia.
+function tarjetaTablaEstructura(e, c) {
   const hoy = hoyIso().substring(0, 7);
-  const transcurridos = e.meses.filter(m => m <= hoy).length || 1;
   const sinPagos = c.filas.filter(f => !f.pagos.length).length;
-
-  const kpis = el("div", "kpis");
-  box.append(kpis);
-  renderKpis(kpis, [
-    { label: "Pagado en el período", valor: c.pesos, formato: v => fmtImp(v), sub: mesLargo(e.meses[0] + "-01") + " a " + mesLargo(e.meses[e.meses.length - 1] + "-01"), tono: "var(--accent)" },
-    { label: "Promedio mensual", valor: c.pesos / transcurridos, formato: v => fmtImp(v), sub: "Sobre " + transcurridos + " mes(es) transcurrido(s)", tono: "var(--vz-5)" },
-    { label: "En dólares (ROFEX)", valor: c.usdRofex, formato: v => "US$ " + formatMonto(v), sub: "Cada mes a su tipo de cambio ROFEX", tono: "var(--vz-3)" },
-    { label: "En dólares (BNA)", valor: c.usdBna, formato: v => "US$ " + formatMonto(v), sub: "A $ " + formatMonto(e.tcBna) + (e.tcBnaFecha ? " del " + isoADma(e.tcBnaFecha) : ""), tono: "var(--ok)" }
-  ]);
-
-  // ----- Tabla -----
-  const card = el("div", "card estr-card");
+  const card = el("div", "card estr-card ex-tabla-anual");
   const head = el("div", "estr-head");
   const tit = el("div");
-  tit.append(el("h3", null, "Estructura mensual"),
+  tit.append(el("h3", null, "Tabla anual por concepto"),
     el("p", "estr-sub", e.filas.length + " conceptos · importes en pesos de los movimientos y cheques pagados" + (sinPagos ? " · " + sinPagos + " sin pagos en el período" : "")));
   head.append(tit);
-  const acc = el("div", "estr-acciones");
-  const bEd = el("button", "secondary small", "Editar conceptos");
-  bEd.type = "button";
-  bEd.addEventListener("click", () => { estrEditando = JSON.parse(JSON.stringify(estr)); renderEstructura(); });
-  const bImp = el("button", "secondary small", "Imprimir");
-  bImp.type = "button";
-  bImp.title = "Imprimir la tabla o guardarla como PDF (hoja A4 apaisada)";
-  bImp.addEventListener("click", () => imprimir(reporteEstructuraNodo()));
-  acc.append(bImp, bEd);
-  head.append(acc);
   card.append(head);
 
   const cols = e.meses.length + 2;
@@ -27344,12 +27534,606 @@ function renderEstructura() {
   card.append(el("p", "estr-nota", "Importes en pesos sin centavos (el detalle de cada concepto los tiene completos). “—”: ningún pago ese mes. " +
     "Se cuentan las transferencias y pagos que salen, los cheques emitidos por su fecha de débito y los consumos de tarjeta asignados en el mes del vencimiento del resumen. " +
     "Los consumos de tarjeta en dólares se muestran aparte en US$ (no se suman a los pesos); los movimientos en dólares no entran."));
-  box.append(card);
+  return card;
+}
 
+// ===================== Estructura: vista ejecutiva =====================
+// Arriba: año y mes, buscador, modo (Desglose del mes o Tendencia de 12 meses), la barra de meses y
+// cuatro indicadores del mes elegido. En Desglose, las seis categorías con su total, peso y variación;
+// cada una se abre en sus conceptos. Un concepto o categoría abre un panel lateral con los 12 meses.
+// Los importes son los mismos de estrCalcular (no cambia qué se cuenta).
+const ESTR_COLOR = { "Alquiler": "--ex-c1", "Honorarios": "--ex-c2", "Vehículos": "--ex-c3", "Estructura y Servicios": "--ex-c4", "Gastos Eventuales": "--ex-c5", "Gastos A. Sammartino": "--ex-c6" };
+const ESTR_ICONO = {
+  "Alquiler": '<path d="M3 21h18"/><path d="M5 21V8l7-5 7 5v13"/><path d="M10 21v-6h4v6"/>',
+  "Honorarios": '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/>',
+  "Vehículos": '<path d="M3 17v-4l2.2-5.2A2 2 0 0 1 7 6.5h10a2 2 0 0 1 1.8 1.3L21 13v4"/><path d="M3 13h18"/><circle cx="7.5" cy="17.5" r="1.8"/><circle cx="16.5" cy="17.5" r="1.8"/>',
+  "Estructura y Servicios": '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  "Gastos Eventuales": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5"/><path d="M12 16h.01"/>',
+  "Gastos A. Sammartino": '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'
+};
+const ESTR_SVG_HIST = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>';
+
+let estrMesSel = "";        // mes elegido (aaaa-mm)
+let estrModo = "desglose";  // "desglose" o "tendencia"
+let estrBusca = "";
+let estrCatAbiertas = {};   // categoría → abierta
+var estrPanel = null;       // panel lateral: { tipo } o { fila: índice } (var: mostrarVista lo mira antes de llegar acá)
+let estrCache = null;       // último cálculo (para el buscador y el panel)
+let estrDesgloseNodo = null;
+
+function estrIcono(tipo) {
+  const s = el("span", "ex-ico");
+  s.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ESTR_ICONO[tipo] || "") + "</svg>";
+  return s;
+}
+function estrSvg(tag, attrs) {
+  const n = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  Object.keys(attrs || {}).forEach(k => n.setAttribute(k, attrs[k]));
+  return n;
+}
+function estrNombreMes(m) { const t = MESES_LARGOS[parseInt(m.substring(5, 7), 10) - 1]; return t.charAt(0) + t.substring(1).toLowerCase(); }
+function estrCorto(n) {
+  const a = Math.abs(n);
+  if (a >= 1e6) return "$ " + new Intl.NumberFormat("es-AR", { maximumFractionDigits: a >= 1e8 ? 0 : 1 }).format(n / 1e6) + " M";
+  if (a >= 1e3) return "$ " + fmtEntero(n / 1e3) + " k";
+  return "$ " + fmtEntero(n);
+}
+function estrPct(x, dec) {
+  const d = dec == null ? 1 : dec;
+  return new Intl.NumberFormat("es-AR", { minimumFractionDigits: d, maximumFractionDigits: d }).format(x * 100) + "%";
+}
+
+function estrDatos(e) {
+  const c = estrCalcular(e);
+  const hoy = hoyIso().substring(0, 7);
+  const cats = ESTR_TIPOS.map(tipo => {
+    const idx = e.filas.map((f, i) => i).filter(i => e.filas[i].tipo === tipo);
+    const v = e.meses.map((m, j) => idx.reduce((a, i) => a + c.filas[i].v[j], 0));
+    const u = e.meses.map((m, j) => idx.reduce((a, i) => a + c.filas[i].u[j], 0));
+    return { tipo: tipo, idx: idx, v: v, u: u, total: v.reduce((a, x) => a + x, 0) };
+  });
+  const trans = e.meses.map((m, j) => j).filter(j => e.meses[j] <= hoy);
+  return { c: c, hoy: hoy, cats: cats, transcurridos: trans.length ? trans : [0] };
+}
+function estrMesActivo(e, hoy) {
+  let j = e.meses.indexOf(estrMesSel);
+  if (j >= 0) return j;
+  j = e.meses.indexOf(hoy);
+  if (j < 0) j = Math.max(0, e.meses.filter(m => m <= hoy).length - 1);
+  estrMesSel = e.meses[j];
+  return j;
+}
+function estrIrMes(m) { estrMesSel = m; renderEstructura(); }
+
+// Variación contra el mes anterior: gastar más va en rosa, gastar menos en verde.
+function estrVariacion(act, ant, hayAnterior) {
+  const s = el("span", "ex-var");
+  if (!hayAnterior) { s.classList.add("ex-var-nd"); s.textContent = "—"; s.title = "Es el primer mes del período"; return s; }
+  if (!ant && !act) { s.classList.add("ex-var-nd"); s.textContent = "—"; s.title = "Sin pagos en los dos meses"; return s; }
+  if (!ant) { s.classList.add("ex-var-up"); s.textContent = "Nuevo"; s.title = "El mes anterior no hubo pagos"; return s; }
+  const d = act - ant, p = d / ant;
+  if (Math.abs(p) < 0.0005) { s.classList.add("ex-var-eq"); s.textContent = "= 0,0%"; }
+  else { s.classList.add(d > 0 ? "ex-var-up" : "ex-var-down"); s.textContent = (d > 0 ? "▲ " : "▼ ") + estrPct(Math.abs(p)); }
+  s.title = (d >= 0 ? "+ " : "− ") + fmtImp(Math.abs(d)) + " contra el mes anterior (" + fmtImp(ant) + ")";
+  return s;
+}
+// Respaldo de los pagos del mes: conciliados con el banco (o resumen de tarjeta), en parte o sin conciliar.
+function estrRespaldo(pagos) {
+  const s = el("span", "ex-chip");
+  if (!pagos.length) { s.classList.add("ex-chip-nd"); s.textContent = "Sin pagos"; return s; }
+  const conc = pagos.filter(p => p.conc).length;
+  if (conc === pagos.length) { s.classList.add("ex-chip-ok"); s.textContent = "Conciliado"; }
+  else if (conc) { s.classList.add("ex-chip-warn"); s.textContent = "Parcial " + conc + "/" + pagos.length; }
+  else { s.classList.add("ex-chip-neutro"); s.textContent = "Sin conciliar"; }
+  s.title = pagos.length + " pago(s): " + pagos.map(p => p.ref).join(", ");
+  return s;
+}
+// Fijo / Variable / Eventual: la categoría Eventuales es eventual; el resto, fijo si lo pagado en los
+// meses con pagos varía poco (desvío ≤ 20% del promedio), variable si no.
+function estrTipoGasto(tipo, valores) {
+  if (tipo === "Gastos Eventuales") return "Eventual";
+  const v = valores.filter(x => x > 0);
+  if (v.length < 2) return "Fijo";
+  const prom = v.reduce((a, x) => a + x, 0) / v.length;
+  const desv = Math.sqrt(v.reduce((a, x) => a + (x - prom) * (x - prom), 0) / v.length);
+  return desv / prom <= 0.2 ? "Fijo" : "Variable";
+}
+
+function renderEstructura() {
+  const box = $("estructuraBox");
+  const e = estr;
+  const d = estrDatos(e);
+  estrCache = d;
+  const j = estrMesActivo(e, d.hoy);
+  const raiz = el("div", "ex");
+  raiz.append(estrBarraControles(e, d, j), estrBarraMeses(e, d, j), estrKpis(e, d, j));
+  if (estrModo === "tendencia") raiz.append(estrTendencia(e, d, j), tarjetaTablaEstructura(e, d.c));
+  else raiz.append(estrDesglose(e, d, j));
+  box.replaceChildren(raiz);
   if (estrEditando) box.append(tarjetaEditarEstructura());
-  box.append(tarjetaFaltantesEstructura(c.sueltos));
-  if (c.excluidos.length) box.append(tarjetaQuitadosEstructura(c.excluidos));
+  box.append(tarjetaFaltantesEstructura(d.c.sueltos));
+  if (d.c.excluidos.length) box.append(tarjetaQuitadosEstructura(d.c.excluidos));
+  estrPintarPanel();
   if (estrEditando) { const c2 = box.querySelector(".estr-editar"); if (c2 && c2.scrollIntoView) c2.scrollIntoView({ block: "start", behavior: "smooth" }); }
+}
+
+// ----- Controles: año, mes, buscador, modo y acciones -----
+function estrBarraControles(e, d, j) {
+  const bar = el("div", "ex-controles");
+  const campo = (txt, ctrl) => { const l = el("label", "ex-campo"); l.append(el("span", null, txt), ctrl); return l; };
+  const anios = e.meses.map(x => x.substring(0, 4)).filter((a, i, l) => l.indexOf(a) === i);
+  const selA = el("select", "ex-select");
+  anios.forEach(a => selA.append(new Option(a, a)));
+  selA.value = e.meses[j].substring(0, 4);
+  selA.addEventListener("change", () => {
+    const mm = e.meses[j].substring(5);
+    estrIrMes(e.meses.find(x => x === selA.value + "-" + mm) || e.meses.find(x => x.substring(0, 4) === selA.value));
+  });
+  const selM = el("select", "ex-select");
+  e.meses.filter(x => x.substring(0, 4) === selA.value).forEach(x => selM.append(new Option(estrNombreMes(x), x)));
+  selM.value = e.meses[j];
+  selM.addEventListener("change", () => estrIrMes(selM.value));
+  const filtros = el("div", "ex-ctrl-grupo");
+  filtros.append(campo("Año", selA), campo("Mes", selM));
+
+  const busca = el("label", "ex-busca");
+  busca.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+  const inp = el("input");
+  inp.type = "search"; inp.placeholder = "Buscar concepto…"; inp.value = estrBusca;
+  inp.setAttribute("aria-label", "Buscar concepto");
+  inp.addEventListener("input", () => { estrBusca = inp.value; estrRefrescarDesglose(); });
+  busca.append(inp);
+  if (estrModo === "tendencia") busca.hidden = true;
+
+  const seg = el("div", "ex-seg");
+  seg.setAttribute("role", "group");
+  seg.setAttribute("aria-label", "Vista");
+  [["desglose", "Desglose mensual"], ["tendencia", "Tendencia anual"]].forEach(o => {
+    const b = el("button", estrModo === o[0] ? "activo" : "", o[1]);
+    b.type = "button";
+    b.setAttribute("aria-pressed", estrModo === o[0] ? "true" : "false");
+    b.addEventListener("click", () => { if (estrModo !== o[0]) { estrModo = o[0]; renderEstructura(); } });
+    seg.append(b);
+  });
+
+  const acc = el("div", "ex-ctrl-acc");
+  const bImp = el("button", "secondary small", "Imprimir");
+  bImp.type = "button";
+  bImp.title = "Imprimir la tabla anual o guardarla como PDF (hoja A4 apaisada)";
+  bImp.addEventListener("click", () => imprimir(reporteEstructuraNodo()));
+  const bEd = el("button", "secondary small", "Editar conceptos");
+  bEd.type = "button";
+  bEd.addEventListener("click", () => { estrEditando = JSON.parse(JSON.stringify(estr)); renderEstructura(); });
+  acc.append(bImp, bEd);
+
+  bar.append(filtros, busca, seg, acc);
+  return bar;
+}
+
+// ----- Barra de los 12 meses (con el total de cada uno) -----
+function estrBarraMeses(e, d, j) {
+  const wrap = el("div", "ex-meses");
+  wrap.setAttribute("role", "group");
+  wrap.setAttribute("aria-label", "Meses del período " + mesLargo(e.meses[0] + "-01") + " a " + mesLargo(e.meses[e.meses.length - 1] + "-01"));
+  const max = Math.max(1, ...d.c.sub);
+  e.meses.forEach((x, k) => {
+    const b = el("button", "ex-mes" + (k === j ? " activo" : "") + (x > d.hoy ? " futuro" : "") + (x === d.hoy ? " hoy" : ""));
+    b.type = "button";
+    b.setAttribute("aria-pressed", k === j ? "true" : "false");
+    b.title = estrNombreMes(x) + " " + x.substring(0, 4) + ": " + (d.c.sub[k] > 0 ? fmtImp(d.c.sub[k]) : "sin pagos") + (x === d.hoy ? " (mes en curso)" : "");
+    const barra = el("span", "ex-mes-barra");
+    const fill = el("span");
+    fill.style.height = (d.c.sub[k] > 0 ? Math.max(4, Math.round(d.c.sub[k] / max * 100)) : 0) + "%";
+    barra.append(fill);
+    b.append(barra, el("span", "ex-mes-nom", mesCorto(x + "-01")), el("span", "ex-mes-anio", "'" + x.substring(2, 4)));
+    b.addEventListener("click", () => estrIrMes(x));
+    wrap.append(b);
+  });
+  return wrap;
+}
+
+// ----- Indicadores del mes -----
+function estrKpis(e, d, j) {
+  const c = d.c, m = e.meses[j];
+  const tot = c.sub[j], ant = j > 0 ? c.sub[j - 1] : 0;
+  const ev = d.cats.find(x => x.tipo === "Gastos Eventuales").v[j];
+  const fijo = tot - ev;
+  const box = el("div", "ex-kpis");
+  const kpi = label => { const k = el("div", "ex-kpi"); k.append(el("div", "ex-kpi-label", label)); box.append(k); return k; };
+
+  const k1 = kpi("Total mensual estructural");
+  k1.append(el("div", "ex-kpi-val", tot > 0 ? fmtImp(tot) : "$ 0"),
+    el("div", "ex-kpi-sub", estrNombreMes(m) + " " + m.substring(0, 4) + (e.tc[j] && tot ? " · US$ " + fmtEntero(tot / e.tc[j]) + " ROFEX" : "") +
+      (c.subUsd[j] > 0 ? " · + US$ " + fmtEntero(c.subUsd[j]) + " tarjetas" : "")));
+
+  const k2 = kpi("Fijos / estructurales vs. eventuales");
+  const pf = tot ? fijo / tot : 0;
+  k2.append(el("div", "ex-kpi-val", tot ? estrPct(pf, 0) + " · " + estrPct(1 - pf, 0) : "—"));
+  const split = el("div", "ex-split");
+  const sf = el("span", "ex-split-fijo"), se = el("span", "ex-split-ev");
+  sf.style.width = (pf * 100) + "%"; se.style.width = (tot ? (1 - pf) * 100 : 0) + "%";
+  split.append(sf, se);
+  const ley = el("div", "ex-kpi-sub ex-ley");
+  ley.append(el("span", "ex-dot ex-dot-fijo"), document.createTextNode("Fijos " + estrCorto(fijo)), el("span", "ex-dot ex-dot-ev"), document.createTextNode("Eventuales " + estrCorto(ev)));
+  k2.append(split, ley);
+
+  const k3 = kpi("Variación vs. mes anterior");
+  if (j === 0) k3.append(el("div", "ex-kpi-val ex-nd", "—"), el("div", "ex-kpi-sub", "Primer mes del período"));
+  else if (!ant) k3.append(el("div", "ex-kpi-val ex-nd", "—"), el("div", "ex-kpi-sub", "Sin pagos en " + estrNombreMes(e.meses[j - 1]).toLowerCase()));
+  else {
+    const dif = tot - ant, p = dif / ant;
+    k3.append(el("div", "ex-kpi-val " + (dif > 0 ? "ex-up" : dif < 0 ? "ex-down" : ""), (dif > 0 ? "▲ +" : dif < 0 ? "▼ −" : "") + estrPct(Math.abs(p))),
+      el("div", "ex-kpi-sub", (dif >= 0 ? "+ " : "− ") + fmtImp(Math.abs(dif)) + " · " + mesCorto(e.meses[j - 1] + "-01") + " " + estrCorto(ant)));
+  }
+
+  const k4 = kpi("Categoría de mayor peso");
+  const lider = d.cats.slice().sort((a, b) => b.v[j] - a.v[j])[0];
+  if (tot > 0 && lider && lider.v[j] > 0) {
+    const v = el("div", "ex-kpi-val ex-kpi-cat");
+    v.style.setProperty("--cat", "var(" + ESTR_COLOR[lider.tipo] + ")");
+    v.append(el("span", "ex-dot"), document.createTextNode(lider.tipo));
+    const bar = el("div", "ex-share-barra ex-kpi-barra");
+    bar.style.setProperty("--cat", "var(" + ESTR_COLOR[lider.tipo] + ")");
+    const f = el("span"); f.style.width = (lider.v[j] / tot * 100) + "%"; bar.append(f);
+    k4.append(v, bar, el("div", "ex-kpi-sub", estrPct(lider.v[j] / tot) + " del total · " + fmtImp(lider.v[j])));
+  } else k4.append(el("div", "ex-kpi-val ex-nd", "—"), el("div", "ex-kpi-sub", "Sin pagos en el mes"));
+  return box;
+}
+
+// ----- Desglose del mes: las seis categorías -----
+function estrRefrescarDesglose() {
+  if (!estrCache || !estrDesgloseNodo || !estrDesgloseNodo.isConnected) return;
+  const viejo = estrDesgloseNodo;
+  viejo.replaceWith(estrDesglose(estr, estrCache, estrMesActivo(estr, estrCache.hoy)));
+}
+function estrDesglose(e, d, j) {
+  const card = el("div", "ex-card ex-desglose");
+  const head = el("div", "ex-card-head");
+  const t = el("div");
+  t.append(el("h3", null, "Desglose de " + estrNombreMes(e.meses[j]).toLowerCase() + " " + e.meses[j].substring(0, 4)),
+    el("p", null, "Tocá una categoría para ver sus conceptos, o un concepto para ver sus 12 meses."));
+  const todas = el("button", "ex-link", ESTR_TIPOS.every(x => estrCatAbiertas[x]) ? "Contraer todo" : "Expandir todo");
+  todas.type = "button";
+  todas.addEventListener("click", () => {
+    const abrir = !ESTR_TIPOS.every(x => estrCatAbiertas[x]);
+    ESTR_TIPOS.forEach(x => { estrCatAbiertas[x] = abrir; });
+    estrRefrescarDesglose();
+  });
+  head.append(t, todas);
+  card.append(head);
+  const cab = el("div", "ex-cat-titulos");
+  ["Categoría", "Mes", "Participación", "vs. mes ant.", ""].forEach(x => cab.append(el("span", null, x)));
+  card.append(cab);
+
+  const q = normalizar(estrBusca.trim()).trim();
+  const tot = d.c.sub[j];
+  let algo = false;
+  d.cats.forEach(cat => {
+    const todaLaCat = !q || normalizar(cat.tipo).indexOf(q) >= 0;
+    const idx = todaLaCat ? cat.idx : cat.idx.filter(i => normalizar(e.filas[i].nombre).indexOf(q) >= 0);
+    if (q && !idx.length) return;
+    algo = true;
+    const abierta = q ? true : !!estrCatAbiertas[cat.tipo];
+    const blk = el("div", "ex-cat" + (abierta ? " abierta" : ""));
+    blk.style.setProperty("--cat", "var(" + ESTR_COLOR[cat.tipo] + ")");
+    const fila = el("div", "ex-cat-cab");
+    const tog = el("button", "ex-cat-tog");
+    tog.type = "button";
+    tog.setAttribute("aria-expanded", abierta ? "true" : "false");
+    const conPagos = cat.idx.filter(i => d.c.filas[i].pagos.some(p => p.mes === e.meses[j])).length;
+    const nom = el("span", "ex-cat-nom");
+    nom.append(el("b", null, cat.tipo), el("small", null, cat.idx.length + " concepto" + (cat.idx.length === 1 ? "" : "s") + " · " + conPagos + " con pagos"));
+    tog.append(el("span", "ex-caret", "›"), estrIcono(cat.tipo), nom);
+    tog.addEventListener("click", () => { estrCatAbiertas[cat.tipo] = !abierta; estrRefrescarDesglose(); });
+    const monto = el("span", "ex-cat-monto" + (cat.v[j] > 0 ? "" : " ex-nd"), cat.v[j] > 0 ? fmtImp(cat.v[j]) : "—");
+    if (cat.u[j] > 0) monto.append(el("small", null, "+ US$ " + fmtEntero(cat.u[j])));
+    const share = el("span", "ex-share");
+    const barra = el("span", "ex-share-barra");
+    const f = el("span"); f.style.width = (tot ? cat.v[j] / tot * 100 : 0) + "%";
+    barra.append(f);
+    share.append(barra, el("span", "ex-share-pct", tot ? estrPct(cat.v[j] / tot) : "—"));
+    const hist = el("button", "ex-icon-btn");
+    hist.type = "button";
+    hist.title = "Ver historial 12 meses de " + cat.tipo;
+    hist.setAttribute("aria-label", hist.title);
+    hist.innerHTML = ESTR_SVG_HIST;
+    hist.addEventListener("click", () => estrAbrirPanel({ tipo: cat.tipo }));
+    fila.append(tog, monto, share, estrVariacion(cat.v[j], j > 0 ? cat.v[j - 1] : 0, j > 0), hist);
+    blk.append(fila);
+    if (abierta) blk.append(estrListaConceptos(e, d, j, idx));
+    card.append(blk);
+  });
+  if (!algo) card.append(el("p", "ex-vacio", "Ningún concepto coincide con “" + estrBusca.trim() + "”."));
+  estrDesgloseNodo = card;
+  return card;
+}
+
+function estrListaConceptos(e, d, j, idx) {
+  const lista = el("div", "ex-conc");
+  const cab = el("div", "ex-conc-fila ex-conc-cab");
+  ["Concepto", estrNombreMes(e.meses[j]), j > 0 ? estrNombreMes(e.meses[j - 1]) : "Mes anterior", "Variación", "Respaldo"].forEach(x => cab.append(el("span", null, x)));
+  lista.append(cab);
+  idx.forEach(i => {
+    const f = e.filas[i], cf = d.c.filas[i];
+    const pagos = cf.pagos.filter(p => p.mes === e.meses[j]);
+    const b = el("button", "ex-conc-fila");
+    b.type = "button";
+    b.title = "Ver los 12 meses de " + f.nombre;
+    const nom = el("span", "ex-conc-nom");
+    nom.append(el("b", null, f.nombre), el("small", null, cf.pagos.length ? estrTipoGasto(f.tipo, d.transcurridos.map(k => cf.v[k])) : "Sin pagos en el período"));
+    const act = el("span", "ex-num" + (cf.v[j] > 0 ? "" : " ex-nd"), cf.v[j] > 0 ? fmtImp(cf.v[j]) : "—");
+    act.dataset.et = estrNombreMes(e.meses[j]);
+    if (cf.u[j] > 0) act.append(el("small", null, "+ US$ " + formatMonto(cf.u[j])));
+    const vAnt = j > 0 ? cf.v[j - 1] : 0;
+    const ant = el("span", "ex-num ex-ant" + (vAnt > 0 ? "" : " ex-nd"), j > 0 ? (vAnt > 0 ? fmtImp(vAnt) : "—") : "—");
+    ant.dataset.et = j > 0 ? estrNombreMes(e.meses[j - 1]) : "Mes anterior";
+    const va = estrVariacion(cf.v[j], vAnt, j > 0);
+    const res = estrRespaldo(pagos);
+    b.append(nom, act, ant, va, res);
+    b.addEventListener("click", () => estrAbrirPanel({ fila: i }));
+    lista.append(b);
+  });
+  return lista;
+}
+
+// ----- Tendencia: 12 meses por categoría y peso de cada una -----
+function estrTendencia(e, d, j) {
+  const c = d.c;
+  const card = el("div", "ex-card ex-tendencia");
+  const head = el("div", "ex-card-head");
+  const t = el("div");
+  t.append(el("h3", null, "Tendencia anual"),
+    el("p", null, mesLargo(e.meses[0] + "-01") + " a " + mesLargo(e.meses[e.meses.length - 1] + "-01") + " · tocá un mes para verlo en el desglose."));
+  head.append(t);
+  card.append(head);
+
+  const res = el("div", "ex-resumen");
+  const nTrans = d.transcurridos.length;
+  [["Pagado en el período", fmtImp(c.pesos)], ["Promedio mensual", fmtImp(c.pesos / nTrans), "Sobre " + nTrans + " mes(es) transcurrido(s)"],
+    ["En dólares (ROFEX)", "US$ " + formatMonto(c.usdRofex), "Cada mes a su TC ROFEX"],
+    ["En dólares (BNA)", "US$ " + formatMonto(c.usdBna), "A $ " + formatMonto(e.tcBna) + (e.tcBnaFecha ? " del " + isoADma(e.tcBnaFecha) : "")]].forEach(x => {
+    const dd = el("div");
+    dd.append(el("span", null, x[0]), el("b", null, x[1]));
+    if (x[2]) dd.append(el("small", null, x[2]));
+    res.append(dd);
+  });
+  card.append(res);
+
+  const cuerpo = el("div", "ex-tend-cuerpo");
+  // Barras apiladas por categoría.
+  const W = 720, H = 280, L = 58, R = 8, T = 12, B = 30;
+  // Eje con valores redondos: el paso de cada línea es 1, 2, 2,5 o 5 por una potencia de 10.
+  const max = Math.max(1, ...c.sub);
+  const crudo = max / 4, pot = Math.pow(10, Math.floor(Math.log10(crudo)));
+  const pasoEje = [1, 2, 2.5, 5, 10].map(x => x * pot).find(x => x >= crudo);
+  const tope = pasoEje * 4;
+  const svg = estrSvg("svg", { viewBox: "0 0 " + W + " " + H, class: "ex-graf", role: "img", "aria-label": "Total pagado por mes y categoría" });
+  for (let k = 0; k <= 4; k++) {
+    const y = T + (H - T - B) * (1 - k / 4);
+    svg.append(estrSvg("line", { x1: L, x2: W - R, y1: y, y2: y, class: "ex-graf-grilla" }));
+    const tx = estrSvg("text", { x: L - 8, y: y + 4, "text-anchor": "end", class: "ex-graf-eje" });
+    tx.textContent = estrCorto(tope * k / 4).replace("$ ", "");
+    svg.append(tx);
+  }
+  const ancho = (W - L - R) / e.meses.length;
+  e.meses.forEach((m, k) => {
+    const g = estrSvg("g", { class: "ex-graf-mes" + (k === j ? " activo" : "") + (m > d.hoy ? " futuro" : ""), tabindex: "0", role: "button" });
+    const tit = estrSvg("title");
+    tit.textContent = estrNombreMes(m) + " " + m.substring(0, 4) + ": " + fmtImp(c.sub[k]);
+    g.append(tit);
+    g.append(estrSvg("rect", { x: L + ancho * k, y: T, width: ancho, height: H - T - B, class: "ex-graf-fondo" }));
+    let y = H - B;
+    d.cats.forEach(cat => {
+      const h = cat.v[k] / tope * (H - T - B);
+      if (h <= 0) return;
+      y -= h;
+      g.append(estrSvg("rect", { x: L + ancho * k + ancho * 0.2, y: y, width: ancho * 0.6, height: Math.max(h, 0.5), style: "fill:var(" + ESTR_COLOR[cat.tipo] + ")" }));
+    });
+    const tx = estrSvg("text", { x: L + ancho * k + ancho / 2, y: H - 10, "text-anchor": "middle", class: "ex-graf-mesnom" });
+    tx.textContent = mesCorto(m + "-01");
+    g.append(tx);
+    const ir = () => { estrMesSel = m; estrModo = "desglose"; renderEstructura(); };
+    g.addEventListener("click", ir);
+    g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ir(); } });
+    svg.append(g);
+  });
+  const graf = el("div", "ex-graf-box");
+  graf.append(svg);
+  const ley = el("div", "ex-leyenda");
+  d.cats.forEach(cat => {
+    const s = el("span");
+    s.style.setProperty("--cat", "var(" + ESTR_COLOR[cat.tipo] + ")");
+    s.append(el("i", "ex-dot"), document.createTextNode(cat.tipo));
+    ley.append(s);
+  });
+  graf.append(ley);
+
+  // Peso relativo de cada categoría en el período.
+  const peso = el("div", "ex-peso");
+  peso.append(el("h4", null, "Peso de cada categoría en el período"));
+  d.cats.slice().sort((a, b) => b.total - a.total).forEach(cat => {
+    const r = el("button", "ex-peso-fila");
+    r.type = "button";
+    r.title = "Ver historial 12 meses de " + cat.tipo;
+    r.style.setProperty("--cat", "var(" + ESTR_COLOR[cat.tipo] + ")");
+    const top = el("span", "ex-peso-top");
+    top.append(el("span", "ex-peso-nom", cat.tipo), el("span", "ex-peso-pct", c.pesos ? estrPct(cat.total / c.pesos) : "—"));
+    const barra = el("span", "ex-share-barra");
+    const f = el("span"); f.style.width = (c.pesos ? cat.total / c.pesos * 100 : 0) + "%";
+    barra.append(f);
+    r.append(top, barra, el("small", null, fmtImp(cat.total) + " · prom. " + estrCorto(cat.total / nTrans) + "/mes"));
+    r.addEventListener("click", () => estrAbrirPanel({ tipo: cat.tipo }));
+    peso.append(r);
+  });
+  cuerpo.append(graf, peso);
+  card.append(cuerpo);
+  return card;
+}
+
+// ----- Panel lateral: historial de 12 meses de un concepto o una categoría -----
+function estrAbrirPanel(p) { estrPanel = p; estrPintarPanel(); }
+function estrCerrarPanel() {
+  estrPanel = null;
+  const x = document.getElementById("exPanel");
+  if (x) x.remove();
+  document.body.classList.remove("ex-sin-scroll");
+}
+document.addEventListener("keydown", ev => { if (ev.key === "Escape" && estrPanel) estrCerrarPanel(); });
+
+function estrPintarPanel() {
+  let capa = document.getElementById("exPanel");
+  const e = estr, d = estrCache;
+  if (!estrPanel || !e || !d || !$("vista-estructura").classList.contains("active")) { if (capa) capa.remove(); document.body.classList.remove("ex-sin-scroll"); return; }
+  const esFila = estrPanel.fila != null;
+  if (esFila && !e.filas[estrPanel.fila]) { estrCerrarPanel(); return; }
+  const j = estrMesActivo(e, d.hoy);
+  const tipo = esFila ? e.filas[estrPanel.fila].tipo : estrPanel.tipo;
+  const cat = d.cats.find(x => x.tipo === tipo);
+  const v = esFila ? d.c.filas[estrPanel.fila].v : cat.v;
+  const u = esFila ? d.c.filas[estrPanel.fila].u : cat.u;
+  const titulo = esFila ? e.filas[estrPanel.fila].nombre : tipo;
+  const pagosMes = (esFila ? d.c.filas[estrPanel.fila].pagos : cat.idx.reduce((a, i) => a.concat(d.c.filas[i].pagos), [])).filter(p => p.mes === e.meses[j]);
+
+  if (!capa) {
+    capa = el("div", "ex-panel-capa");
+    capa.id = "exPanel";
+    capa.addEventListener("click", ev => { if (ev.target === capa) estrCerrarPanel(); });
+    document.body.append(capa);
+  }
+  const scroll = capa.querySelector(".ex-panel") ? capa.querySelector(".ex-panel").scrollTop : 0;
+  document.body.classList.add("ex-sin-scroll");
+  const panel = el("aside", "ex-panel");
+  panel.setAttribute("role", "dialog");
+  panel.setAttribute("aria-label", "Historial de " + titulo);
+  panel.style.setProperty("--cat", "var(" + ESTR_COLOR[tipo] + ")");
+
+  const head = el("div", "ex-panel-head");
+  const ht = el("div");
+  const crumb = el("span", "ex-panel-cat");
+  crumb.append(estrIcono(tipo), document.createTextNode(esFila ? tipo : "Categoría"));
+  ht.append(crumb, el("h3", null, titulo));
+  const cerrar = el("button", "ex-icon-btn");
+  cerrar.type = "button";
+  cerrar.setAttribute("aria-label", "Cerrar");
+  cerrar.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+  cerrar.addEventListener("click", estrCerrarPanel);
+  head.append(ht, cerrar);
+  panel.append(head);
+
+  const chips = el("div", "ex-panel-chips");
+  const tg = estrTipoGasto(tipo, d.transcurridos.map(k => v[k]));
+  if (v.some(x => x > 0) || u.some(x => x > 0)) chips.append(el("span", "ex-chip " + (tg === "Eventual" ? "ex-chip-warn" : tg === "Fijo" ? "ex-chip-ok" : "ex-chip-neutro"), tg));
+  chips.append(estrRespaldo(pagosMes));
+  panel.append(chips);
+
+  // Evolución de los 12 meses (tocar una barra cambia el mes de toda la vista).
+  const W = 380, H = 150, B = 22, T = 8;
+  const max = Math.max(1, ...v);
+  const trans = d.transcurridos.map(k => v[k]);
+  const prom = trans.reduce((a, x) => a + x, 0) / trans.length;
+  const svg = estrSvg("svg", { viewBox: "0 0 " + W + " " + H, class: "ex-graf ex-graf-panel", role: "img", "aria-label": "Evolución de " + titulo });
+  const ancho = W / e.meses.length;
+  e.meses.forEach((m, k) => {
+    const g = estrSvg("g", { class: "ex-graf-mes" + (k === j ? " activo" : "") + (m > d.hoy ? " futuro" : ""), tabindex: "0", role: "button" });
+    const tt = estrSvg("title");
+    tt.textContent = estrNombreMes(m) + " " + m.substring(0, 4) + ": " + (v[k] > 0 ? fmtImp(v[k]) : "sin pagos");
+    g.append(tt, estrSvg("rect", { x: ancho * k, y: 0, width: ancho, height: H - B, class: "ex-graf-fondo" }));
+    const h = v[k] / max * (H - B - T);
+    if (h > 0) g.append(estrSvg("rect", { x: ancho * k + ancho * 0.18, y: H - B - h, width: ancho * 0.64, height: h, rx: 2, class: "ex-graf-barra" }));
+    const tx = estrSvg("text", { x: ancho * k + ancho / 2, y: H - 6, "text-anchor": "middle", class: "ex-graf-mesnom" });
+    tx.textContent = mesCorto(m + "-01").charAt(0);
+    g.append(tx);
+    const ir = () => estrIrMes(m);
+    g.addEventListener("click", ir);
+    g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ir(); } });
+    svg.append(g);
+  });
+  if (prom > 0) {
+    const yp = H - B - prom / max * (H - B - T);
+    svg.append(estrSvg("line", { x1: 0, x2: W, y1: yp, y2: yp, class: "ex-graf-prom" }));
+  }
+  const graf = el("div", "ex-panel-graf");
+  graf.append(svg);
+  const nav = el("div", "ex-panel-nav");
+  const flecha = (txt, k, lbl) => {
+    const b = el("button", "ex-icon-btn", txt);
+    b.type = "button"; b.disabled = k < 0 || k >= e.meses.length; b.setAttribute("aria-label", lbl);
+    b.addEventListener("click", () => estrIrMes(e.meses[k]));
+    return b;
+  };
+  nav.append(flecha("‹", j - 1, "Mes anterior"), el("b", null, estrNombreMes(e.meses[j]) + " " + e.meses[j].substring(0, 4)), flecha("›", j + 1, "Mes siguiente"));
+  graf.append(nav);
+  panel.append(graf);
+
+  // Números del concepto: mes activo, promedio, mínimo, máximo y variación.
+  const st = el("div", "ex-panel-stats");
+  const dato = (lbl, val, extra) => { const x = el("div"); x.append(el("span", null, lbl), el("b", null, val)); if (extra) x.append(extra); st.append(x); };
+  dato("Mes activo", v[j] > 0 ? fmtImp(v[j]) : "—", u[j] > 0 ? el("small", null, "+ US$ " + formatMonto(u[j])) : null);
+  dato("Promedio mensual", prom > 0 ? fmtImp(prom) : "—", el("small", null, trans.length + " mes(es) transcurrido(s)"));
+  const minK = d.transcurridos.reduce((a, k) => (v[k] < v[a] ? k : a), d.transcurridos[0]);
+  const maxK = d.transcurridos.reduce((a, k) => (v[k] > v[a] ? k : a), d.transcurridos[0]);
+  dato("Mínimo", v[minK] > 0 ? fmtImp(v[minK]) : "$ 0", el("small", null, estrNombreMes(e.meses[minK])));
+  dato("Máximo", v[maxK] > 0 ? fmtImp(v[maxK]) : "—", el("small", null, estrNombreMes(e.meses[maxK])));
+  const va = el("div", "ex-panel-var");
+  va.append(el("span", null, "Variación vs. mes anterior"), estrVariacion(v[j], j > 0 ? v[j - 1] : 0, j > 0));
+  if (j > 0 && v[j - 1] > 0) va.append(el("small", null, (v[j] - v[j - 1] >= 0 ? "+ " : "− ") + fmtImp(Math.abs(v[j] - v[j - 1]))));
+  st.append(va);
+  panel.append(st);
+
+  // Detalle del mes: pagos (concepto) o conceptos (categoría).
+  const sec = el("div", "ex-panel-sec");
+  if (esFila) {
+    const f = e.filas[estrPanel.fila];
+    sec.append(el("h4", null, "Pagos de " + estrNombreMes(e.meses[j]).toLowerCase()));
+    if (!pagosMes.length) sec.append(el("p", "ex-vacio", "Sin pagos este mes."));
+    pagosMes.slice().sort((a, b) => a.iso.localeCompare(b.iso)).forEach(p => {
+      const r = el("div", "ex-pago");
+      const izq = el("div");
+      izq.append(el("b", null, p.concepto || p.quien || "—"), el("small", null, isoADma(p.iso) + " · " + (p.quien || "—") + " · " + p.ref + (p.conc ? " · conciliado" : "")));
+      const der = el("div", "ex-pago-der");
+      der.append(el("b", null, p.usd ? "US$ " + formatMonto(p.monto) : fmtImp(p.monto)));
+      const q = el("button", "ex-link", "Quitar");
+      q.type = "button";
+      q.title = "No corresponde a " + f.nombre + ": sacarlo de la estructura (no lo borra de Movimientos)";
+      q.addEventListener("click", () => {
+        const copia = JSON.parse(JSON.stringify(estr));
+        copia.excluidos = Object.assign({}, copia.excluidos || {});
+        copia.excluidos[p.clave] = f.nombre;
+        guardarEstructura(copia, p.ref + " quitado de “" + f.nombre + "”.");
+      });
+      der.append(q);
+      r.append(izq, der);
+      sec.append(r);
+    });
+    sec.append(el("h4", null, "Notas"));
+    const notas = el("ul", "ex-notas");
+    notas.append(el("li", null, "Se busca en los movimientos por: " + (estrGrupos(f).map(g => g.join(" ").toLowerCase()).join(" o ") || "—") + "."),
+      el("li", null, "Tipo de gasto: " + tg + (tg === "Eventual" ? " (categoría Gastos Eventuales)." : tg === "Fijo" ? " (lo pagado cada mes varía poco)." : " (lo pagado cambia de un mes a otro).")),
+      el("li", null, "Respaldo: “Conciliado” si los pagos del mes ya están conciliados con el banco o vienen de un resumen de tarjeta."));
+    sec.append(notas);
+  } else {
+    sec.append(el("h4", null, "Conceptos en " + estrNombreMes(e.meses[j]).toLowerCase()));
+    const tot = v[j];
+    cat.idx.slice().sort((a, b) => d.c.filas[b].v[j] - d.c.filas[a].v[j]).forEach(i => {
+      const vi = d.c.filas[i].v[j];
+      const r = el("button", "ex-pago ex-pago-btn");
+      r.type = "button";
+      const izq = el("div");
+      izq.append(el("b", null, e.filas[i].nombre));
+      const barra = el("span", "ex-share-barra");
+      const fl = el("span"); fl.style.width = (tot ? vi / tot * 100 : 0) + "%";
+      barra.append(fl);
+      izq.append(barra);
+      const der = el("div", "ex-pago-der");
+      der.append(el("b", vi > 0 ? null : "ex-nd", vi > 0 ? fmtImp(vi) : "—"), el("small", null, tot && vi ? estrPct(vi / tot) : ""));
+      r.append(izq, der);
+      r.addEventListener("click", () => estrAbrirPanel({ fila: i }));
+      sec.append(r);
+    });
+  }
+  panel.append(sec);
+  capa.replaceChildren(panel);
+  panel.scrollTop = scroll;
 }
 
 // ----- Pagos quitados a mano -----
