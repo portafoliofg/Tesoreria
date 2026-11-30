@@ -1512,7 +1512,7 @@
   .ex-kpi-val { margin-top: 8px; font-size: clamp(18px, 1.6vw, 24px); font-weight: 650; letter-spacing: -0.02em; color: var(--ex-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ex-kpi-val.ex-up { color: var(--ex-neg); }
   .ex-kpi-val.ex-down { color: var(--ex-pos); }
-  .ex-kpi-sub { margin-top: 4px; font-size: 12px; color: var(--ex-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ex-kpi-sub { margin-top: 4px; font-size: 12px; line-height: 1.4; color: var(--ex-ink-3); }
   .ex-kpi-cat { display: flex; align-items: center; gap: 8px; font-size: clamp(16px, 1.35vw, 20px); }
   .ex-kpi-cat .ex-dot { width: 10px; height: 10px; }
   .ex-kpi-barra { margin-top: 10px; max-width: none !important; }
@@ -1641,6 +1641,20 @@
   .ex-pago-btn .ex-share-barra { max-width: none; margin-top: 6px; }
   .ex-notas { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--ex-ink-2); }
   .ex-notas li { margin: 4px 0; }
+  /* Los estilos generales de los botones (densidad compacta: altura 34px; interfaces libro, tablero y
+     bolsillo: bordes; tema relieve: degradé y sombra) no se aplican a las filas y botones de esta vista. */
+  :root:root:root:root :is(.ex, .ex-panel-capa) :is(.ex-seg button, button.ex-mes, button.ex-cat-tog, button.ex-icon-btn, button.ex-link, button.ex-conc-fila, button.ex-peso-fila, button.ex-pago-btn) {
+    height: auto; min-height: 0; transform: none; background-image: none; box-shadow: none; text-transform: none; letter-spacing: normal; }
+  :root:root:root:root .ex .ex-seg button { padding: 6px 13px; border-radius: 7px; }
+  :root:root:root:root .ex .ex-seg button.activo { box-shadow: var(--ex-shadow); }
+  :root:root:root:root .ex button.ex-mes { padding: 8px 4px 7px; border-radius: 10px; }
+  :root:root:root:root .ex button.ex-cat-tog { padding: 0; border-radius: 6px; }
+  :root:root:root:root :is(.ex, .ex-panel-capa) button.ex-icon-btn { width: 32px; height: 32px; padding: 0; border-radius: 8px; }
+  :root:root:root:root :is(.ex, .ex-panel-capa) button.ex-link { padding: 0; border-radius: 0; }
+  :root:root:root:root .ex button.ex-conc-fila { padding: 9px 12px; border-radius: 9px; }
+  :root:root:root:root .ex button.ex-conc-fila:hover { box-shadow: var(--ex-shadow); }
+  :root:root:root:root .ex button.ex-peso-fila { padding: 9px 10px; border-radius: 9px; }
+  :root:root:root:root .ex-panel-capa button.ex-pago-btn { padding: 10px 8px; border-radius: 6px; }
   @media (max-width: 1100px) { .ex-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 960px) { .ex-tend-cuerpo { grid-template-columns: 1fr; } }
   @media (max-width: 760px) {
