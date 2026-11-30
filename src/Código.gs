@@ -3357,11 +3357,21 @@ function importarCheques_(filas, d, u) {
       if (!String(o['Fecha de Débito'] || '').trim()) o['Fecha de Débito'] = pagado['Fecha de Débito'];
     }
   });
+  // La hoja CH T no dice cuándo se recibió cada cheque (solo la fecha de emisión del librador).
+  // Un cheque de terceros que entra por primera vez a la app se toma como ingresado el día de la
+  // importación, para que salga en "Cheques ingresados" del parte. Los de emisión vieja (más de
+  // 45 días: historia que se completa) no, así no aparecen como recibidos hoy.
+  const hoyIso = ahoraLocal().hoy;
+  const limiteEmision = sumarDias(hoyIso, -45);
+  const iIngreso = H.indexOf('Fecha de Ingreso');
+  const iEmision = H.indexOf('Fecha de Emisión');
   return upsertPlanilla_(SHEET_CHEQUES, H, filas, {
     noVaciar: ['Concepto', 'Banco Aceptante'],
     nueva: fila => {
       fila[H.indexOf('Archivo')] = String(d.archivo || 'Planilla de flujo de fondos');
       fila[COL_CARGADO_CHEQUE] = nombreDe_(u);
+      const emision = dmaAIso_(fila[iEmision]);
+      if (fila[iTipo] === 'De terceros' && !fila[iIngreso] && emision && emision >= limiteEmision && emision <= hoyIso) fila[iIngreso] = isoAMostrar(hoyIso);
     },
     // Un cheque cargado antes a mano o por imagen: emitidos por banco + N°; de terceros por N° + importe.
     alternativa: (o, datos) => {

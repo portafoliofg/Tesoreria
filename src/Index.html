@@ -14406,6 +14406,8 @@ function imagenesParteDia() {
 
 let parteWspLista = [];
 async function abrirParteWsp() {
+  // Siempre los cheques al día: otro usuario pudo cargar o importar cheques después de abrir la app.
+  chequesCargados = false;
   await asegurarCheques().catch(() => {});
   const box = $("parteWspBox");
   box.replaceChildren();
