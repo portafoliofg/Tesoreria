@@ -1641,6 +1641,31 @@
   .ex-pago-btn .ex-share-barra { max-width: none; margin-top: 6px; }
   .ex-notas { margin: 0; padding-left: 18px; font-size: 12.5px; color: var(--ex-ink-2); }
   .ex-notas li { margin: 4px 0; }
+  .ex-sug { margin-bottom: 16px; background: var(--ex-card); border: 1px solid var(--ex-line); border-left: 3px solid var(--ex-warn); border-radius: 14px; box-shadow: var(--ex-shadow); }
+  .ex-sug > summary { display: flex; align-items: center; gap: 12px; padding: 12px 16px; cursor: pointer; list-style: none; border-radius: 14px; }
+  .ex-sug > summary::-webkit-details-marker { display: none; }
+  .ex-sug > summary:hover { background: var(--ex-bg); }
+  .ex-sug > summary:focus-visible { outline: 2px solid var(--ex-teal); outline-offset: 2px; }
+  .ex-sug-ico { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 9px; color: var(--ex-warn); background: var(--ex-warn-bg); }
+  .ex-sug-ico svg { width: 17px; height: 17px; }
+  .ex-sug-txt { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+  .ex-sug-txt b { font-size: 14px; font-weight: 600; color: var(--ex-ink); }
+  .ex-sug-txt small { font-size: 12px; color: var(--ex-ink-3); }
+  .ex-sug-badge { min-width: 24px; padding: 2px 8px; border-radius: 99px; text-align: center; font-size: 12px; font-weight: 700; color: var(--ex-warn); background: var(--ex-warn-bg); }
+  .ex-sug > summary .ex-caret { transform: rotate(90deg); }
+  .ex-sug[open] > summary .ex-caret { transform: rotate(-90deg); }
+  .ex-sug-cuerpo { max-height: 420px; overflow-y: auto; padding: 4px 12px 12px; border-top: 1px solid var(--ex-line); }
+  .ex-alerta { display: grid; grid-template-columns: minmax(0, 1fr) auto 240px; align-items: center; gap: 14px; margin-top: 8px; padding: 9px 12px; border-radius: 10px; background: var(--ex-warn-bg); border: 1px solid color-mix(in srgb, var(--ex-warn) 22%, transparent); }
+  .ex-alerta-neutra { background: var(--ex-bg); border-color: var(--ex-line); }
+  .ex-alerta-txt { min-width: 0; }
+  .ex-alerta-txt b { display: block; font-size: 13.5px; font-weight: 600; color: var(--ex-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ex-alerta-txt small { display: block; font-size: 12px; color: var(--ex-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ex-alerta-monto { font-size: 13.5px; font-weight: 650; color: var(--ex-ink); white-space: nowrap; }
+  .ex .ex-alerta-sel { width: 100%; height: 34px; min-width: 0; font-size: 13px; }
+  @media (max-width: 760px) {
+    .ex-alerta { grid-template-columns: minmax(0, 1fr) auto; }
+    .ex-alerta-sel { grid-column: 1 / -1; }
+  }
   /* Los estilos generales de los botones (densidad compacta: altura 34px; interfaces libro, tablero y
      bolsillo: bordes; tema relieve: degradé y sombra) no se aplican a las filas y botones de esta vista. */
   :root:root:root:root :is(.ex, .ex-panel-capa) :is(.ex-seg button, button.ex-mes, button.ex-cat-tog, button.ex-icon-btn, button.ex-link, button.ex-conc-fila, button.ex-peso-fila, button.ex-pago-btn) {
@@ -27661,14 +27686,123 @@ function renderEstructura() {
   const j = estrMesActivo(e, d.hoy);
   const raiz = el("div", "ex");
   raiz.append(estrBarraControles(e, d, j), estrBarraMeses(e, d, j), estrKpis(e, d, j));
+  const sug = estrSugerencias(e, d.c);
+  if (sug) raiz.append(sug);
   if (estrModo === "tendencia") raiz.append(estrTendencia(e, d, j), tarjetaTablaEstructura(e, d.c));
   else raiz.append(estrDesglose(e, d, j));
   box.replaceChildren(raiz);
   if (estrEditando) box.append(tarjetaEditarEstructura());
-  box.append(tarjetaFaltantesEstructura(d.c.sueltos));
-  if (d.c.excluidos.length) box.append(tarjetaQuitadosEstructura(d.c.excluidos));
   estrPintarPanel();
   if (estrEditando) { const c2 = box.querySelector(".estr-editar"); if (c2 && c2.scrollIntoView) c2.scrollIntoView({ block: "start", behavior: "smooth" }); }
+}
+
+// ----- Sugerencias de asignación -----
+// Un desplegable cerrado con un aviso por cada destinatario de alquileres u honorarios que no cae en
+// ningún concepto. Cada aviso tiene un selector: sumarlo a un concepto que ya está (se le agrega una
+// opción de búsqueda), crear un concepto nuevo o descartarlo (sus pagos quedan quitados). Al final,
+// los pagos quitados a mano se pueden volver a poner desde otro selector.
+let estrSugAbierta = false;
+function estrSugerencias(e, c) {
+  const grupos = {};
+  c.sueltos.forEach(p => {
+    const tipo = p.palabras.some(w => w.indexOf("ALQUIL") === 0) ? "Alquiler" : "Honorarios";
+    const k = tipo + "|" + (p.quien ? normalizar(p.quien).trim() : normalizar(p.concepto).replace(/[0-9]+/g, "").replace(/\s+/g, " ").trim());
+    const g = grupos[k] || (grupos[k] = { tipo: tipo, quien: String(p.quien || "").trim(), concepto: p.concepto, n: 0, total: 0, ultimo: "", claves: [] });
+    g.n++; g.total += p.monto;
+    if (p.iso >= g.ultimo) { g.ultimo = p.iso; g.concepto = p.concepto || g.concepto; }
+    g.claves.push(p.clave);
+  });
+  const lista = Object.keys(grupos).map(k => grupos[k]).sort((a, b) => b.total - a.total);
+  const quitados = c.excluidos.slice().sort((a, b) => b.iso.localeCompare(a.iso));
+  if (!lista.length && !quitados.length) return null;
+
+  const det = el("details", "ex-sug");
+  det.open = estrSugAbierta;
+  det.addEventListener("toggle", () => { estrSugAbierta = det.open; });
+  const sum = el("summary");
+  const ico = el("span", "ex-sug-ico");
+  ico.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>';
+  const txt = el("span", "ex-sug-txt");
+  txt.append(el("b", null, "Sugerencias de asignación"),
+    el("small", null, lista.length ? lista.length + " destinatario(s) de alquileres u honorarios sin concepto · " + estrCorto(lista.reduce((a, g) => a + g.total, 0)) : "Todo asignado"));
+  sum.append(ico, txt);
+  if (lista.length) sum.append(el("span", "ex-sug-badge", String(lista.length)));
+  sum.append(el("span", "ex-caret", "›"));
+  det.append(sum);
+
+  const cuerpo = el("div", "ex-sug-cuerpo");
+  lista.forEach(g => {
+    const base = g.quien ? g.quien.replace(/\s+/g, " ").trim() : g.concepto;
+    const palBase = estrPalabrasDe(base);
+    const fila = el("div", "ex-alerta");
+    const t = el("div", "ex-alerta-txt");
+    t.append(el("b", null, base || "—"),
+      el("small", null, g.tipo + " · " + (g.concepto || "—") + " · " + g.n + " pago(s) · último " + isoADma(g.ultimo)));
+    const monto = el("span", "ex-alerta-monto", fmtImp(g.total));
+    // Opciones: los conceptos de la misma categoría primero (con los parecidos marcados), después el resto.
+    const sel = el("select", "ex-select ex-alerta-sel");
+    sel.setAttribute("aria-label", "Asignar los pagos de " + base);
+    sel.append(new Option("Asignar a…", ""));
+    const parecido = i => estrPalabrasDe(e.filas[i].nombre).some(w => w.length >= 4 && palBase.some(x => x.length >= 4 && w.indexOf(x.slice(0, 4)) === 0));
+    const orden = [g.tipo].concat(ESTR_TIPOS.filter(x => x !== g.tipo));
+    orden.forEach(tipo => {
+      const idx = e.filas.map((f, i) => i).filter(i => e.filas[i].tipo === tipo);
+      if (!idx.length) return;
+      idx.sort((a, b) => (parecido(b) ? 1 : 0) - (parecido(a) ? 1 : 0));
+      const og = document.createElement("optgroup");
+      og.label = tipo;
+      idx.forEach(i => og.append(new Option(e.filas[i].nombre + (parecido(i) ? " (parecido)" : ""), "f:" + i)));
+      sel.append(og);
+    });
+    const otras = document.createElement("optgroup");
+    otras.label = "Otras acciones";
+    otras.append(new Option("+ Nuevo concepto “" + (g.tipo === "Alquiler" ? "Alquiler " : "Honorarios ") + base + "”", "nuevo"),
+      new Option("No corresponde (descartar)", "descartar"));
+    sel.append(otras);
+    sel.addEventListener("change", () => {
+      const v = sel.value;
+      if (!v) return;
+      const copia = JSON.parse(JSON.stringify(estr));
+      const palabra = g.tipo === "Alquiler" ? "alquiler " : "honorarios ";
+      if (v === "nuevo") {
+        const nombre = (g.tipo === "Alquiler" ? "Alquiler " : "Honorarios ") + base;
+        copia.filas.push({ nombre: nombre, tipo: g.tipo, buscar: palabra + palBase.slice(0, 2).join(" ").toLowerCase() });
+        guardarEstructura(copia, "“" + nombre + "” agregado a la estructura.");
+      } else if (v === "descartar") {
+        copia.excluidos = Object.assign({}, copia.excluidos || {});
+        g.claves.forEach(k => { copia.excluidos[k] = "Descartado"; });
+        guardarEstructura(copia, "Los pagos a “" + base + "” se descartaron.");
+      } else {
+        const f = copia.filas[parseInt(v.substring(2), 10)];
+        const actual = f.buscar.trim() || estrPalabrasDe(f.nombre).join(" ").toLowerCase();
+        f.buscar = actual + ", " + palabra + palBase.slice(0, 2).join(" ").toLowerCase();
+        guardarEstructura(copia, "Los pagos a “" + base + "” ahora suman en “" + f.nombre + "”.");
+      }
+    });
+    fila.append(t, monto, sel);
+    cuerpo.append(fila);
+  });
+  if (!lista.length) cuerpo.append(el("p", "ex-vacio", "Todos los pagos de alquileres y honorarios del período están en algún concepto."));
+  if (quitados.length) {
+    const fila = el("div", "ex-alerta ex-alerta-neutra");
+    const t = el("div", "ex-alerta-txt");
+    t.append(el("b", null, quitados.length + " pago(s) quitados o descartados"), el("small", null, "No cuentan en la estructura; siguen en Movimientos y Cheques."));
+    const sel = el("select", "ex-select ex-alerta-sel");
+    sel.setAttribute("aria-label", "Volver a poner un pago quitado");
+    sel.append(new Option("Volver a poner…", ""));
+    quitados.forEach(p => sel.append(new Option(isoADma(p.iso) + " · " + (p.concepto || p.quien || p.ref) + " · " + fmtImp(p.monto) + (typeof p.deFila === "string" ? " (" + p.deFila + ")" : ""), p.clave)));
+    sel.addEventListener("change", () => {
+      if (!sel.value) return;
+      const p = quitados.find(x => x.clave === sel.value);
+      const copia = JSON.parse(JSON.stringify(estr));
+      delete copia.excluidos[sel.value];
+      guardarEstructura(copia, (p ? p.ref : "El pago") + " vuelve a contar en la estructura.");
+    });
+    fila.append(t, el("span", "ex-alerta-monto", fmtImp(quitados.reduce((a, p) => a + p.monto, 0))), sel);
+    cuerpo.append(fila);
+  }
+  det.append(cuerpo);
+  return det;
 }
 
 // ----- Controles: año, mes, buscador, modo y acciones -----
@@ -28150,41 +28284,6 @@ function estrPintarPanel() {
   panel.scrollTop = scroll;
 }
 
-// ----- Pagos quitados a mano -----
-// Los que se sacaron de un concepto porque no correspondían. "Volver a poner" los devuelve: cuentan
-// de nuevo en el concepto que les toque según las palabras de búsqueda.
-function tarjetaQuitadosEstructura(lista) {
-  const card = el("div", "card estr-card");
-  const head = el("div", "estr-head");
-  const tit = el("div");
-  tit.append(el("h3", null, "Pagos quitados de la estructura"),
-    el("p", "estr-sub", lista.length + " pago(s) que se quitaron a mano porque no correspondían. No cuentan en la tabla; siguen en Movimientos y Cheques."));
-  head.append(tit);
-  card.append(head);
-  const t = el("table", "est-tabla");
-  const ch = el("tr");
-  [["Fecha", ""], ["Concepto", ""], ["Destinatario", ""], ["Comprobante", ""], ["Quitado de", ""], ["Importe", "num"], ["", ""]].forEach(h => ch.append(el("th", h[1], h[0])));
-  t.append(ch);
-  lista.slice().sort((a, b) => a.iso.localeCompare(b.iso)).forEach(p => {
-    const r = el("tr");
-    r.append(el("td", "estr-det-fecha", isoADma(p.iso)), el("td", null, p.concepto || "—"), el("td", null, p.quien || "—"), el("td", "estr-det-ref", p.ref),
-      el("td", null, typeof p.deFila === "string" ? p.deFila : "—"), el("td", "num", fmtImp(p.monto)));
-    const td = el("td", "estr-det-acc");
-    const b = el("button", "secondary small", "Volver a poner");
-    b.type = "button";
-    b.addEventListener("click", () => {
-      const copia = JSON.parse(JSON.stringify(estr));
-      delete copia.excluidos[p.clave];
-      guardarEstructura(copia, p.ref + " vuelve a contar en la estructura.");
-    });
-    td.append(b);
-    r.append(td);
-    t.append(r);
-  });
-  card.append(envolverTabla(t));
-  return card;
-}
-
 // ----- Versión para imprimir -----
 // La misma tabla en una hoja A4 apaisada, siempre clara: encabezado de la empresa, los totales del
 // período, los conceptos por grupo con su subtotal, el total mensual, el TC ROFEX y el total en
@@ -28307,80 +28406,6 @@ function tarjetaEditarEstructura() {
   lf.append(fb);
   tc.append(lb, lf);
   card.append(tc);
-  return card;
-}
-
-// ----- Alquileres y honorarios que no son de ninguna fila -----
-function tarjetaFaltantesEstructura(sueltos) {
-  const card = el("div", "card estr-card");
-  const head = el("div", "estr-head");
-  const tit = el("div");
-  tit.append(el("h3", null, "Alquileres y honorarios fuera de la estructura"),
-    el("p", "estr-sub", "Pagos del período que dicen alquiler u honorarios y no coinciden con ningún concepto. Si es alguien que ya está (escrito de otra forma), usá “Sumar a…”; si es nuevo, “Agregar”."));
-  head.append(tit);
-  card.append(head);
-  const grupos = {};
-  sueltos.forEach(p => {
-    const tipo = p.palabras.some(w => w.indexOf("ALQUIL") === 0) ? "Alquiler" : "Honorarios";
-    const k = tipo + "|" + (p.quien ? normalizar(p.quien).trim() : normalizar(p.concepto).replace(/[0-9]+/g, "").replace(/\s+/g, " ").trim());
-    const g = grupos[k] || (grupos[k] = { tipo: tipo, quien: String(p.quien || "").trim(), concepto: p.concepto, n: 0, total: 0, ultimo: "", refs: [] });
-    g.n++; g.total += p.monto;
-    if (p.iso >= g.ultimo) { g.ultimo = p.iso; g.concepto = p.concepto || g.concepto; }
-    if (g.refs.length < 6) g.refs.push(p.ref);
-  });
-  const lista = Object.keys(grupos).map(k => grupos[k]).sort((a, b) => b.total - a.total);
-  if (!lista.length) {
-    card.append(el("p", "estr-vacio", "Todos los pagos de alquileres y honorarios del período están en algún concepto de la estructura."));
-    return card;
-  }
-  const t = el("table", "est-tabla");
-  const ch = el("tr");
-  [["Tipo", ""], ["Destinatario", ""], ["Último concepto", ""], ["Pagos", "num"], ["Último", "num"], ["Total", "num"], ["", ""]].forEach(h => ch.append(el("th", h[1], h[0])));
-  t.append(ch);
-  lista.slice(0, 40).forEach(g => {
-    const tr = el("tr");
-    tr.title = g.refs.join(", ");
-    tr.append(el("td", null, g.tipo), el("td", null, g.quien || "—"), el("td", null, g.concepto || "—"), el("td", "num", String(g.n)),
-      el("td", "num", isoADma(g.ultimo)), el("td", "num", fmtImp(g.total)));
-    const td = el("td");
-    const b = el("button", "secondary small", "Agregar");
-    b.type = "button";
-    b.addEventListener("click", () => {
-      const nombre = (g.tipo === "Alquiler" ? "Alquiler " : "Honorarios ") + base;
-      // Se busca por la palabra del tipo y las dos primeras del destinatario (o del concepto).
-      const buscar = (g.tipo === "Alquiler" ? "alquiler " : "honorarios ") + estrPalabrasDe(base).slice(0, 2).join(" ").toLowerCase();
-      const copia = JSON.parse(JSON.stringify(estr));
-      copia.filas.push({ nombre: nombre, tipo: g.tipo, buscar: buscar });
-      guardarEstructura(copia, "“" + nombre + "” agregado a la estructura.");
-    });
-    // O sumarlo a un concepto que ya está (la misma persona escrita de otra forma): se le agrega una
-    // opción de búsqueda con el destinatario. Si algún concepto comparte el comienzo de un nombre
-    // ("Juli" y "Julieta"), se lo sugiere primero.
-    const base = g.quien ? g.quien.replace(/\s+/g, " ").trim() : g.concepto;
-    const palBase = estrPalabrasDe(base);
-    const parecido = i => estrPalabrasDe(estr.filas[i].nombre).some(w => w.length >= 4 && palBase.some(x => x.length >= 4 && (w.indexOf(x.slice(0, 4)) === 0)));
-    const candidatas = estr.filas.map((f, i) => i).filter(i => estr.filas[i].tipo === g.tipo);
-    candidatas.sort((a, c2) => (parecido(c2) ? 1 : 0) - (parecido(a) ? 1 : 0));
-    const sel = el("select", "estr-sumar");
-    sel.setAttribute("aria-label", "Sumar a un concepto que ya está");
-    sel.append(new Option(candidatas.some(parecido) ? "Sumar a… (¿" + estr.filas[candidatas[0]].nombre + "?)" : "Sumar a…", ""));
-    candidatas.forEach(i => sel.append(new Option(estr.filas[i].nombre + (parecido(i) ? " · parecido" : ""), String(i))));
-    sel.addEventListener("change", () => {
-      if (sel.value === "") return;
-      const copia = JSON.parse(JSON.stringify(estr));
-      const f = copia.filas[parseInt(sel.value, 10)];
-      const actual = f.buscar.trim() || estrPalabrasDe(f.nombre).join(" ").toLowerCase();
-      f.buscar = actual + ", " + (g.tipo === "Alquiler" ? "alquiler " : "honorarios ") + palBase.slice(0, 2).join(" ").toLowerCase();
-      guardarEstructura(copia, "Los pagos a “" + base + "” ahora suman en “" + f.nombre + "”.");
-    });
-    const accs = el("div", "estr-faltante-acc");
-    accs.append(sel, b);
-    td.replaceChildren(accs);
-    tr.append(td);
-    t.append(tr);
-  });
-  card.append(envolverTabla(t));
-  if (lista.length > 40) card.append(el("p", "viz-mas", "… y " + (lista.length - 40) + " más."));
   return card;
 }
 
