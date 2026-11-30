@@ -908,6 +908,13 @@
   .parte-wsp { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
   .parte-item { border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; background: var(--surface-2); }
   .parte-item-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .parte-ingreso { grid-column: 1 / -1; border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; background: var(--surface-2); }
+  .parte-ingreso-lista { max-height: 320px; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+  .parte-ingreso-lista[hidden] { display: none; }
+  .parte-ingreso-tabla { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .parte-ingreso-tabla th, .parte-ingreso-tabla td { padding: 4px 6px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; }
+  .parte-ingreso-tabla td.num { text-align: right; }
+  .parte-ingreso-tabla tbody tr { cursor: pointer; }
   .parte-item img { width: 100%; height: auto; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
   .posicion-barra { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 12px; }
   .posicion-barra label { max-width: 200px; margin: 0; }
@@ -14404,11 +14411,108 @@ function imagenesParteDia() {
   ];
 }
 
+// Cheques de terceros importados de la planilla (la hoja CH T no dice cuándo llegaron) que se
+// pueden marcar como ingresados el día del parte: sin fecha de ingreso, o con la de ese día, y
+// emitidos en los 60 días anteriores. Los cargados en la app ya tienen su fecha real.
+function candidatosIngresoParte(fechaIso) {
+  const dma = isoADma(fechaIso), desde = sumarDiasIso(fechaIso, -60);
+  const numPl = c => parseInt(String(c["ID Planilla"]).replace(/\D/g, ""), 10) || 0;
+  return chequesDatos.filter(c => {
+    if (c["Tipo"] !== "De terceros" || !c["ID Planilla"] || c["Conciliación"]) return false;
+    const ing = String(c["Fecha de Ingreso"] || "").trim();
+    if (ing && fechaAOrden(ing) !== fechaIso) return false;
+    const emi = fechaAOrden(c["Fecha de Emisión"] || "");
+    return !emi || (emi >= desde && emi <= fechaIso);
+  }).sort((a, b) => (fechaAOrden(b["Fecha de Ingreso"] || "") === fechaIso) - (fechaAOrden(a["Fecha de Ingreso"] || "") === fechaIso) || numPl(b) - numPl(a))
+    .map(c => ({ c: c, id: idSeleccion("cheques", c), marcado: String(c["Fecha de Ingreso"] || "").trim() === dma }));
+}
+
+function panelIngresoParte(fechaIso) {
+  const caja = el("div", "parte-ingreso");
+  const lista = candidatosIngresoParte(fechaIso);
+  const cab = el("div", "parte-item-cab");
+  const n = lista.filter(x => x.marcado).length;
+  const tit = el("div");
+  tit.append(el("b", null, "Cheques de la planilla ingresados el " + isoADma(fechaIso)),
+    el("div", "sub-dato", "La planilla no dice qué día llegó cada cheque. Marcá los que entraron ese día para que salgan en las imágenes 3 y 4." + (n ? " Marcados: " + n + "." : "")));
+  cab.append(tit);
+  const abrir = el("button", "secondary small", lista.length ? "Elegir cheques (" + lista.length + ")" : "No hay cheques para elegir");
+  abrir.type = "button";
+  abrir.disabled = !lista.length;
+  cab.append(abrir);
+  caja.append(cab);
+  const cuerpo = el("div", "parte-ingreso-lista");
+  cuerpo.hidden = true;
+  abrir.addEventListener("click", () => { cuerpo.hidden = !cuerpo.hidden; });
+  if (lista.length) {
+    const tabla = el("table", "parte-ingreso-tabla");
+    const thead = el("thead");
+    const trh = el("tr");
+    ["", "N°", "Librador", "Emisión", "Pago", "Estado", "Importe"].forEach(t => trh.append(el("th", null, t)));
+    thead.append(trh);
+    const tbody = el("tbody");
+    const checks = lista.map(x => {
+      const tr = el("tr");
+      const chk = el("input");
+      chk.type = "checkbox";
+      chk.checked = x.marcado;
+      const td0 = el("td");
+      td0.append(chk);
+      tr.append(td0, el("td", null, x.c["N° de Cheque"] || ""), el("td", null, x.c["Titular"] || ""), el("td", null, x.c["Fecha de Emisión"] || ""),
+        el("td", null, x.c["Fecha de Pago"] || ""), el("td", null, x.c["Estado"] || ""), el("td", "num", textoImporte(Math.abs(parseImporte(x.c["Importe"])), monedaCheque(x.c))));
+      tr.addEventListener("click", e => { if (e.target !== chk) chk.checked = !chk.checked; });
+      tbody.append(tr);
+      return { x: x, chk: chk };
+    });
+    tabla.append(thead, tbody);
+    const pie = el("div", "parte-item-cab");
+    const st = el("span", "hint", "");
+    const guardar = el("button", "small", "Guardar y rearmar las imágenes");
+    guardar.type = "button";
+    guardar.addEventListener("click", async () => {
+      const marcar = checks.filter(k => k.chk.checked && !k.x.marcado).map(k => k.x.id);
+      const quitar = checks.filter(k => !k.chk.checked && k.x.marcado).map(k => k.x.id);
+      if (!marcar.length && !quitar.length) { st.textContent = "No hay cambios."; return; }
+      guardar.disabled = true;
+      guardar.classList.add("is-loading");
+      try {
+        const dma = isoADma(fechaIso);
+        const res = await runJson("marcarIngresoCheques", { fecha: dma, marcar: marcar, quitar: quitar });
+        const m = {}, q = {};
+        (res.marcados || []).forEach(id => { m[id] = true; });
+        (res.quitados || []).forEach(id => { q[id] = true; });
+        chequesDatos.forEach(c => {
+          const id = idSeleccion("cheques", c);
+          if (m[id]) c["Fecha de Ingreso"] = dma;
+          else if (q[id]) c["Fecha de Ingreso"] = "";
+        });
+        toast(((res.marcados || []).length ? (res.marcados.length + " cheque(s) marcados como ingresados") : "") +
+          ((res.quitados || []).length ? ((res.marcados || []).length ? " y " : "") + res.quitados.length + " desmarcado(s)" : "") + ".", "ok");
+        pintarParteWsp();
+      } catch (err) {
+        st.textContent = "No se pudo guardar: " + msgErr(err);
+        st.className = "hint msg-error";
+        guardar.disabled = false;
+        guardar.classList.remove("is-loading");
+      }
+    });
+    pie.append(st, guardar);
+    cuerpo.append(tabla, pie);
+  }
+  caja.append(cuerpo);
+  return caja;
+}
+
 let parteWspLista = [];
 async function abrirParteWsp() {
   // Siempre los cheques al día: otro usuario pudo cargar o importar cheques después de abrir la app.
   chequesCargados = false;
   await asegurarCheques().catch(() => {});
+  pintarParteWsp();
+  abrirModal("modalParteWsp");
+}
+
+function pintarParteWsp() {
   const box = $("parteWspBox");
   box.replaceChildren();
   parteWspLista = imagenesParteDia();
@@ -14423,8 +14527,8 @@ async function abrirParteWsp() {
     box.append(caja);
   });
   const cambios = (planillaGrupos || []).some(g => g.fci.cambio || g.cuentas.some(x => x.cambio));
+  box.prepend(panelIngresoParte(planillaFecha || hoyIso()));
   if (cambios) box.prepend(el("p", "hint msg-error", "La planilla tiene cambios sin guardar: las imágenes los incluyen, pero acordate de tocar Guardar saldos."));
-  abrirModal("modalParteWsp");
 }
 $("iniParteWsp").addEventListener("click", abrirParteWsp);
 $("parteWspTodo").addEventListener("click", async () => {
