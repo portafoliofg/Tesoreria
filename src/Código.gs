@@ -227,7 +227,6 @@ const ACCIONES = {
   obtenerCheques: obtenerCheques_,
   guardarCheques: guardarChequesConOrdenes_,
   actualizarEstadoCheque: actualizarEstadoCheque_,
-  marcarIngresoCheques: marcarIngresoCheques_,
   obtenerCatalogo: obtenerCatalogo_,
   guardarBanco: guardarBanco_,
   eliminarBanco: eliminarBanco_,
@@ -1661,48 +1660,6 @@ function actualizarEstadoCheque_(d, u) {
     registrar_(u, 'Cambio de estado de cheque', (fila[iTipo] || 'Cheque') + ' N° ' + fila[COL_NUMERO_CHEQUE] + ' · ' + (fila[iEstado] || 'sin estado') + ' → ' + estado + cuando,
       fila[iId] || fila[COL_NUMERO_CHEQUE], antes, Object.assign({ 'Estado': estado, 'Fecha de Débito': debito, 'Hora de Débito': hora }, desc));
     return { ok: true, estado: estado, fechaDebito: debito, horaDebito: hora, tasa: desc['Tasa de Descuento'] || '', tipoTasa: desc['Tipo de Tasa'] || '', neto: desc['Neto Descontado'] || '' };
-  });
-}
-
-/**
- * Fecha de Ingreso de cheques de terceros que vinieron de la planilla (la hoja CH T no dice cuándo
- * llegaron): se eligen en el parte del día. d: {fecha: 'dd/mm/aaaa', marcar: [ids], quitar: [ids]},
- * ids como 'P:CHT-123'. Quitar solo borra la fecha si es la misma del parte. Los cargados en la app
- * (sin ID Planilla) no se tocan: ya tienen su fecha real.
- */
-function marcarIngresoCheques_(d, u) {
-  const fecha = String(d.fecha || '').trim();
-  if (!fechaDmaValida_(fecha)) return { ok: false, error: 'La fecha va como dd/mm/aaaa.' };
-  const limpiar = l => (l || []).map(x => String(x || '').trim()).filter(x => x.indexOf('P:') === 0).map(x => x.substring(2));
-  const marcar = limpiar(d.marcar), quitar = limpiar(d.quitar);
-  if (!marcar.length && !quitar.length) return { ok: false, error: 'No hay cambios.' };
-  if (marcar.length + quitar.length > 300) return { ok: false, error: 'Son demasiados cheques juntos (máximo 300).' };
-  return conLock_(() => {
-    const H = HEADERS_CHEQUES;
-    const hoja = obtenerHoja_(SHEET_CHEQUES, H);
-    const ult = hoja.getLastRow();
-    const datos = ult > 1 ? hoja.getRange(2, 1, ult - 1, H.length).getDisplayValues() : [];
-    const iId = H.indexOf('ID Planilla'), iTipo = H.indexOf('Tipo'), iIng = H.indexOf('Fecha de Ingreso');
-    const porId = {};
-    datos.forEach((f, i) => { const id = String(f[iId] || '').trim(); if (id && f[iTipo] === 'De terceros') porId[id] = i; });
-    const hechos = { marcados: [], quitados: [] };
-    const poner = (id, valor, lista) => {
-      const i = porId[id];
-      if (i === undefined) return;
-      const antes = String(datos[i][iIng] || '').trim();
-      if (valor === '' && antes !== fecha) return;
-      if (antes === valor) return;
-      hoja.getRange(i + 2, iIng + 1).setNumberFormat('@').setValue(valor);
-      lista.push({ id: id, numero: datos[i][COL_NUMERO_CHEQUE], antes: antes });
-    };
-    marcar.forEach(id => poner(id, fecha, hechos.marcados));
-    quitar.forEach(id => poner(id, '', hechos.quitados));
-    hechos.marcados.concat(hechos.quitados).forEach(x => {
-      const pone = hechos.marcados.indexOf(x) >= 0;
-      registrar_(u, 'Fecha de ingreso de cheque', 'Cheque de terceros N° ' + x.numero + (pone ? ': ingresado el ' + fecha : ': se quita el ingreso del ' + fecha),
-        x.id, { 'Fecha de Ingreso': x.antes }, { 'Fecha de Ingreso': pone ? fecha : '' });
-    });
-    return { ok: true, marcados: hechos.marcados.map(x => 'P:' + x.id), quitados: hechos.quitados.map(x => 'P:' + x.id) };
   });
 }
 
