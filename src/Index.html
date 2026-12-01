@@ -2535,7 +2535,7 @@
       <button class="secondary small btn-entrada-manual" data-tipo-default="FCI" type="button">FCI (rescate, suscripción o saldo)</button>
       <button class="secondary small" id="iniRapMovFci" type="button">Varios rescates y suscripciones</button>
       <button class="secondary small" id="iniRapSalida" type="button">Salida de cheques</button>
-      <button class="small" id="iniParteWsp" type="button" title="Las 4 imágenes de todas las mañanas: resumen del día, rendimientos FCI, cheques ingresados y detalle de ingresos">Parte del día (WhatsApp)</button>
+      <button class="small" id="iniParteWsp" type="button" title="Las 4 imágenes de todas las mañanas: resumen del día, rendimientos FCI, salida de cheques y detalle de salidas">Parte del día (WhatsApp)</button>
     </div>
     <div class="ini-metricas-bar">
       <button class="link-btn" id="iniVerMetricas" type="button" aria-expanded="false" aria-controls="iniTablero">Ver tablero y métricas</button>
@@ -4043,7 +4043,7 @@
 <div class="modal-overlay" id="modalParteWsp">
   <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="parteWspTitulo">
     <div class="modal__head">
-      <div><h3 id="parteWspTitulo">Parte del día para WhatsApp</h3><div class="sub-dato">Las cuatro imágenes de la mañana, armadas con la planilla de saldos (aunque no esté guardada) y los cheques cargados. Copiá una, pegala en WhatsApp con Ctrl+V y seguí con la siguiente.</div></div>
+      <div><h3 id="parteWspTitulo">Parte del día para WhatsApp</h3><div class="sub-dato">Las cuatro imágenes de la mañana, armadas con la planilla de saldos (aunque no esté guardada) y los cheques emitidos debitados ese día. Copiá una, pegala en WhatsApp con Ctrl+V y seguí con la siguiente.</div></div>
       <button class="modal__close" data-cerrar="modalParteWsp" type="button" aria-label="Cerrar">&times;</button>
     </div>
     <div class="modal__body"><div class="parte-wsp" id="parteWspBox"></div></div>
@@ -14552,7 +14552,7 @@ $("estChGuardar").addEventListener("click", async () => {
 });
 
 /** Detalle de cheques como imagen: N°, titular, concepto, fechas e importe, con el total. */
-function imagenCheques(lista, titulo) {
+function imagenCheques(lista, titulo, fechaIso) {
   const cerr = lista.length && lista.every(c => !chequeAbierto(c));
   const orden = lista.slice().sort((a, b) => (fechaAOrden(a["Fecha de Débito"] || a["Fecha de Pago"]) || "").localeCompare(fechaAOrden(b["Fecha de Débito"] || b["Fecha de Pago"]) || "") || soloDigitos(a["N° de Cheque"]).localeCompare(soloDigitos(b["N° de Cheque"])));
   const filas = orden.map(c => [c["N° de Cheque"], c["Tipo"] === "Emitido" ? (c["Banco"] || "Emitido") : "De terceros", c["Titular"] || "", c["Concepto"] || "",
@@ -14561,7 +14561,7 @@ function imagenCheques(lista, titulo) {
   orden.forEach(c => { const m = monedaCheque(c); tot[m] = (tot[m] || 0) + Math.abs(parseImporte(c["Importe"])); });
   Object.keys(tot).forEach(m => filas.push({ clase: "total", celdas: ["Total " + (m === "USD" ? "U$D" : "$"), orden.length + " cheque(s)", "", "", "", "", textoImporte(tot[m], m)] }));
   if (!orden.length) filas.push(["—", "", "Sin cheques", "", "", "", ""]);
-  return imagenTabla({ titulo: titulo, subtitulo: nombreDia(hoyIso()), columnas: ["N° de cheque", "Banco / tipo", "Titular", "Concepto", "Fecha de pago", cerr ? "Débito" : "Estado", "Importe"], derecha: [6], filas: filas });
+  return imagenTabla({ titulo: titulo, subtitulo: nombreDia(fechaIso || hoyIso()), columnas: ["N° de cheque", "Banco / tipo", "Titular", "Concepto", "Fecha de pago", cerr ? "Débito" : "Estado", "Importe"], derecha: [6], filas: filas });
 }
 
 // ----- Posición a una fecha (como "posición al 31/12" de un sistema contable) -----
@@ -14654,29 +14654,32 @@ function hojaPosicion(p) {
 
 // ----- Parte del día para WhatsApp -----
 // 1) Resumen del día: la planilla de saldos de Inicio. 2) Rendimientos FCI: el cuadro "Rendimiento
-// del día". 3) Cheques ingresados: los de terceros con fecha de pago ese día (los que se cobran),
-// con su numeración. 4) Detalle de ingresos: los mismos con el registro interno (librador,
-// concepto, destino). No van los endosados, descontados ni los que quedaron sin efecto
-// (anulado, caducado, rechazado, devolución): esa plata no entra ese día.
+// del día". 3) Salida de cheques: los emitidos (propios) debitados ese día, con su numeración,
+// fecha de pago y débito. 4) Detalle de salidas: los mismos con titular y concepto (la misma
+// imagen que "Cheques seleccionados"). Solo cuentan los que tienen Fecha de Débito ese día;
+// los emitidos que ya vencieron y siguen abiertos se avisan arriba para marcarlos.
+function chequesSalidaDia(fechaIso) {
+  return chequesDatos.filter(c => c["Tipo"] === "Emitido" && (debitoDeCheque(c) || {}).iso === fechaIso)
+    .sort((a, b) => soloDigitos(a["N° de Cheque"]).localeCompare(soloDigitos(b["N° de Cheque"])));
+}
+function chequesSalidaPendientes(fechaIso) {
+  return chequesDatos.filter(c => c["Tipo"] === "Emitido" && chequeAbierto(c) && (fechaAOrden(c["Fecha de Pago"] || "") || "9999") <= fechaIso);
+}
 function imagenesParteDia() {
   const fechaIso = planillaFecha || hoyIso();
   const f = isoADma(fechaIso).split("/").join("-");
-  const sinIngreso = ESTADOS_CHEQUE_SIN_EFECTO.concat(["DESCONTADO"]);
-  const recibidos = chequesDatos.filter(c => c["Tipo"] === "De terceros" && fechaAOrden(c["Fecha de Pago"] || "") === fechaIso &&
-      sinIngreso.indexOf(normalizar(c["Estado"] || "").trim()) < 0)
-    .sort((a, b) => soloDigitos(a["N° de Cheque"]).localeCompare(soloDigitos(b["N° de Cheque"])));
-  const total = l => { const t = {}; l.forEach(c => { const m = monedaCheque(c); t[m] = (t[m] || 0) + Math.abs(parseImporte(c["Importe"])); }); return t; };
-  const tot = total(recibidos);
-  const filasTot = (n) => Object.keys(tot).map(m => ({ clase: "total", celdas: ["Total " + (m === "USD" ? "U$D" : "$"), recibidos.length + " cheque(s)"].concat(new Array(n - 3).fill("")).concat([textoImporte(tot[m], m)]) }));
-  const ingresados = () => imagenTabla({ titulo: "Cheques ingresados", subtitulo: nombreDia(fechaIso), columnas: ["N° de cheque", "Banco emisor", "Fecha de pago", "Importe"], derecha: [3],
-    filas: recibidos.length ? recibidos.map(c => [c["N° de Cheque"], c["Banco Emisor"] || c["Banco Aceptante"] || "", c["Fecha de Pago"] || "", textoImporte(Math.abs(parseImporte(c["Importe"])), monedaCheque(c))]).concat(filasTot(4)) : [["—", "No ingresaron cheques", "", ""]] });
-  const detalle = () => imagenTabla({ titulo: "Detalle de ingresos", subtitulo: nombreDia(fechaIso), columnas: ["N° de cheque", "Librador", "Concepto", "Destino", "Fecha de pago", "Importe"], derecha: [5],
-    filas: recibidos.length ? recibidos.map(c => [c["N° de Cheque"], c["Titular"] || "", c["Concepto"] || "", c["Destino"] || c["Persona"] || "", c["Fecha de Pago"] || "", textoImporte(Math.abs(parseImporte(c["Importe"])), monedaCheque(c))]).concat(filasTot(6)) : [["—", "No ingresaron cheques", "", "", "", ""]] });
+  const salidas = chequesSalidaDia(fechaIso);
+  const tot = {};
+  salidas.forEach(c => { const m = monedaCheque(c); tot[m] = (tot[m] || 0) + Math.abs(parseImporte(c["Importe"])); });
+  const filasTot = Object.keys(tot).map(m => ({ clase: "total", celdas: ["Total " + (m === "USD" ? "U$D" : "$"), salidas.length + " cheque(s)", "", "", textoImporte(tot[m], m)] }));
+  const salida = () => imagenTabla({ titulo: "Salida de cheques", subtitulo: nombreDia(fechaIso), columnas: ["N° de cheque", "Banco", "Fecha de pago", "Débito", "Importe"], derecha: [4],
+    filas: salidas.length ? salidas.map(c => [c["N° de Cheque"], c["Banco"] || "", c["Fecha de Pago"] || "", c["Fecha de Débito"] || "", textoImporte(Math.abs(parseImporte(c["Importe"])), monedaCheque(c))]).concat(filasTot) : [["—", "No se debitaron cheques", "", "", ""]] });
+  const detalle = () => imagenCheques(salidas, "Detalle de salidas", fechaIso);
   return [
     { titulo: "1. Resumen del día", nombre: "Resumen del día " + f + ".png", armar: () => dibujarImagenPlanilla(planillaGrupos, fechaIso) },
     { titulo: "2. Rendimientos FCI", nombre: "Rendimientos FCI " + f + ".png", armar: renderRendDiaInicio.imagen || (() => imagenTabla({ titulo: "Rendimientos FCI", subtitulo: nombreDia(fechaIso), columnas: ["FCI"], filas: [["Sin FCI con saldo"]] })) },
-    { titulo: "3. Cheques ingresados", nombre: "Cheques ingresados " + f + ".png", armar: ingresados },
-    { titulo: "4. Detalle de ingresos", nombre: "Detalle de ingresos " + f + ".png", armar: detalle }
+    { titulo: "3. Salida de cheques", nombre: "Salida de cheques " + f + ".png", armar: salida },
+    { titulo: "4. Detalle de salidas", nombre: "Detalle de salidas " + f + ".png", armar: detalle }
   ];
 }
 
@@ -14705,6 +14708,9 @@ function pintarParteWsp() {
   });
   const cambios = (planillaGrupos || []).some(g => g.fci.cambio || g.cuentas.some(x => x.cambio));
   if (cambios) box.prepend(el("p", "hint msg-error", "La planilla tiene cambios sin guardar: las imágenes los incluyen, pero acordate de tocar Guardar saldos."));
+  const pend = chequesSalidaPendientes(planillaFecha || hoyIso());
+  if (pend.length) box.prepend(el("p", "hint msg-error", pend.length + " cheque(s) emitido(s) con fecha de pago vencida siguen abiertos (" +
+    pend.slice(0, 6).map(c => c["N° de Cheque"]).join(", ") + (pend.length > 6 ? "…" : "") + "). Si ya se debitaron, marcalos como Pagado con la fecha de débito para que salgan en las imágenes 3 y 4."));
 }
 $("iniParteWsp").addEventListener("click", abrirParteWsp);
 $("parteWspTodo").addEventListener("click", async () => {
