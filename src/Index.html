@@ -1240,6 +1240,11 @@
   .modal-overlay.is-open { opacity: 1; visibility: visible; transition: opacity .18s; }
   .modal { width: 100%; max-width: 640px; max-height: 90vh; display: flex; flex-direction: column; background: var(--surface); border-radius: 16px; box-shadow: var(--shadow-lg); transform: translateY(8px) scale(.99); transition: transform .2s ease-out; overflow: hidden; }
   .modal-overlay.is-open .modal { transform: none; }
+  /* Gasto manual (Estructura) */
+  .gm-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin-top: 10px; }
+  .gm-grid label { display: flex; flex-direction: column; gap: 4px; margin: 0; font-size: 12.5px; color: var(--muted); }
+  .gm-grid .gm-ancho { grid-column: 1 / -1; }
+  .gm-grid input, .gm-grid select { width: 100%; margin: 0; }
   /* ¿Este movimiento corresponde a…? */
   .par-cont { margin: 0 0 10px; }
   .par-mov { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
@@ -1622,6 +1627,29 @@
   .ex-prev-tabla tr.ex-prev-cero td { color: var(--ex-ink-3); }
   .ex-prev-tabla tfoot td { font-weight: 600; border-top: 1px solid var(--ex-line); }
   .ex-prev-tabla tfoot tr:not(.ex-prev-activo) td { font-weight: 400; color: var(--ex-ink-3); }
+  .ex-esc { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .ex-esc-op { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 12px 14px; border: 1px solid var(--ex-line); border-radius: 12px; background: var(--ex-card); text-align: left; cursor: pointer; color: var(--ex-ink); }
+  .ex-esc-op:hover { border-color: var(--ex-line-2); }
+  .ex-esc-op.activo { border-color: var(--esc); box-shadow: 0 0 0 1px var(--esc); background: color-mix(in srgb, var(--esc) 6%, var(--ex-card)); }
+  .ex-esc-bajo { --esc: var(--ex-pos); } .ex-esc-central { --esc: var(--ex-teal); } .ex-esc-alto { --esc: var(--ex-neg); } .ex-esc-manual { --esc: var(--ex-c6); }
+  .ex-esc-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .ex-esc-top b { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 650; }
+  .ex-esc-top b::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--esc); }
+  .ex-esc-total { font-size: 14px; font-weight: 650; white-space: nowrap; }
+  .ex-esc-base { font-size: 12px; font-weight: 600; color: var(--esc); }
+  .ex-esc-txt { display: block; font-size: 11.5px; line-height: 1.45; color: var(--ex-ink-3); white-space: normal; }
+  .ex-esc-base { display: block; }
+  .ex-prev-manual { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin: -4px 0 12px; }
+  .ex-prev-manual .hint { margin: 0; }
+  .ex-prev-celda { padding: 3px 4px !important; }
+  .ex .ex-prev-inp { width: 100%; min-width: 86px; height: 30px; margin: 0; padding: 0 8px; text-align: right; font: 600 12.5px "Inter", system-ui, sans-serif; font-variant-numeric: tabular-nums; color: var(--ex-ink); background: transparent; border: 1px dashed var(--ex-line-2); border-radius: 7px; }
+  .ex .ex-prev-inp::placeholder { color: var(--ex-ink-3); font-weight: 400; opacity: 1; }
+  .ex .ex-prev-inp:focus { outline: none; border-style: solid; border-color: var(--ex-c6); background: var(--ex-card); }
+  .ex-prev-propio .ex-prev-inp { border-style: solid; border-color: color-mix(in srgb, var(--ex-c6) 45%, transparent); background: color-mix(in srgb, var(--ex-c6) 8%, transparent); }
+  .ex-insp-acc { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+  @media (max-width: 960px) { .ex-esc { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  :root:root:root:root .ex button.ex-esc-op { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; white-space: normal; text-align: left; width: auto; height: auto; min-height: 0; margin: 0; padding: 12px 14px; transform: none; background-image: none; text-transform: none; letter-spacing: normal; font-family: inherit; line-height: 1.3; border: 1px solid var(--ex-line); border-radius: 12px; background: var(--ex-card); color: var(--ex-ink); box-shadow: none; font-weight: 400; font-size: inherit; }
+  :root:root:root:root .ex button.ex-esc-op.activo { border-color: var(--esc); box-shadow: 0 0 0 1px var(--esc); background: color-mix(in srgb, var(--esc) 6%, var(--ex-card)); }
   .ex-prev-nota { margin: 12px 0 0; font-size: 12px; line-height: 1.5; color: var(--ex-ink-3); }
   .ex-tend-cuerpo { display: grid; grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr); gap: 22px; align-items: start; }
   .ex-graf { display: block; width: 100%; height: auto; }
@@ -4469,6 +4497,29 @@
     <div class="modal__head"><h3 id="parTitulo">¿Este movimiento corresponde a…?</h3></div>
     <div class="modal__body" id="parCuerpo"></div>
     <div class="modal__foot par-pie" id="parPie"></div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: GASTO MANUAL (Estructura) ===================== -->
+<div class="modal-overlay" id="modalGastoManual">
+  <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="gmTitulo">
+    <div class="modal__head"><h3 id="gmTitulo">Gasto manual</h3></div>
+    <div class="modal__body">
+      <p class="hint">Un gasto que no está en Movimientos ni en Cheques (por ejemplo, pagado en efectivo por otra persona). Suma en el concepto y el mes que elijas.</p>
+      <div class="gm-grid">
+        <label class="gm-ancho">Concepto<select id="gmConcepto"></select></label>
+        <label>Fecha<input id="gmFecha" type="date"></label>
+        <label>Moneda<select id="gmMoneda"><option value="ARS">Pesos</option><option value="USD">Dólares</option></select></label>
+        <label class="gm-ancho">Importe<input id="gmMonto" type="text" inputmode="decimal" placeholder="0,00"></label>
+        <label class="gm-ancho">Detalle<input id="gmDetalle" type="text" maxlength="120" placeholder="Ej.: Patente pagada en efectivo"></label>
+      </div>
+      <p class="hint" id="gmStatus"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="danger" id="gmBorrar" type="button" hidden>Borrar</button>
+      <button class="secondary" id="gmCancelar" type="button">Cancelar</button>
+      <button id="gmGuardar" type="button">Guardar</button>
+    </div>
   </div>
 </div>
 
@@ -27586,7 +27637,12 @@ function estrNormalizar(e) {
     // Movimientos parecidos que se confirmaron a mano: { "mov:123": "Concepto" }, y los que se
     // contestó que no corresponden a ninguno: { "mov:124": 1 } (no se vuelven a preguntar).
     asignados: e.asignados && typeof e.asignados === "object" && !Array.isArray(e.asignados) ? Object.assign({}, e.asignados) : {},
-    noCorresponde: e.noCorresponde && typeof e.noCorresponde === "object" && !Array.isArray(e.noCorresponde) ? Object.assign({}, e.noCorresponde) : {}
+    noCorresponde: e.noCorresponde && typeof e.noCorresponde === "object" && !Array.isArray(e.noCorresponde) ? Object.assign({}, e.noCorresponde) : {},
+    // Gastos cargados a mano: [{ id, concepto, fecha (aaaa-mm-dd), monto, moneda, detalle }].
+    manuales: (Array.isArray(e.manuales) ? e.manuales : []).filter(g => g && g.id && g.concepto && Number(g.monto) > 0 && /^\d{4}-\d{2}-\d{2}$/.test(String(g.fecha || "")))
+      .map(g => ({ id: String(g.id), concepto: String(g.concepto), fecha: String(g.fecha), monto: Number(g.monto), moneda: g.moneda === "USD" ? "USD" : "ARS", detalle: String(g.detalle || "") })),
+    // Previsión manual: { "Concepto|aaaa-mm": monto } (lo que no está toma el escenario Central).
+    prevManual: e.prevManual && typeof e.prevManual === "object" && !Array.isArray(e.prevManual) ? Object.assign({}, e.prevManual) : {}
   };
   // Versión 1 → 2: Candela ya no está (la reemplaza Julieta) y se suma Francisco.
   if (!(Number(e.version) >= 2)) {
@@ -27759,6 +27815,12 @@ function estrPagos() {
     out.push({ clave: "tj:" + c["ID"], iso: fechaAOrden(c["Vencimiento"]), fecha: fechaAOrden(c["Fecha"] || "") || "", monto: monto, usd: c["Moneda"] === "USD", asignado: concepto, conc: true,
       concepto: c["Descripción"] || "", quien: c["Tarjeta"] || "Tarjeta",
       ref: "Tarjeta " + (c["Tarjeta"] || "") + " · " + (c["Período"] || "") + (c["Cuota"] ? " · cuota " + c["Cuota"] : "") + (c["Vencimiento"] ? " · vence " + c["Vencimiento"] : ""), texto: "" });
+  });
+  // Gastos cargados a mano en la Estructura (pagos que no están en Movimientos ni en Cheques).
+  ((estr && estr.manuales) || []).forEach(g => {
+    if (!g.concepto || !(g.monto > 0) || !g.fecha) return;
+    out.push({ clave: "man:" + g.id, iso: g.fecha, fecha: g.fecha, monto: g.monto, usd: g.moneda === "USD", asignado: g.concepto, conc: true, manual: true,
+      concepto: g.detalle || "Gasto manual", quien: "Carga manual", ref: "Gasto manual", texto: "" });
   });
   out.forEach(p => { p.palabras = normalizar(p.texto).split(/[^A-Z0-9]+/).filter(Boolean); p.mes = String(p.iso || "").substring(0, 7); });
   return out.filter(p => p.iso);
@@ -28419,6 +28481,62 @@ function estrResponderParecido(nombre) {
   if ($("vista-estructura").classList.contains("active")) renderEstructura();
   estrPintarParecido();
 }
+// ----- Gastos manuales -----
+// Un gasto que no pasó por Movimientos ni Cheques: se carga a un concepto con fecha, importe y
+// detalle, y suma en ese mes como cualquier pago (va con la etiqueta "Manual" y no pide conciliar).
+let estrGmEditando = null; // id del gasto que se edita, o null si es nuevo
+function estrAbrirGastoManual(op) {
+  const o = op || {};
+  const g = o.id ? (estr.manuales || []).find(x => x.id === o.id) : null;
+  estrGmEditando = g ? g.id : null;
+  const sel = $("gmConcepto");
+  sel.replaceChildren(new Option("Elegí un concepto…", ""));
+  estrGruposSelector(estr).forEach(gr => {
+    const og = document.createElement("optgroup");
+    og.label = gr.label;
+    gr.idx.forEach(i => og.append(new Option(estr.filas[i].nombre, estr.filas[i].nombre)));
+    sel.append(og);
+  });
+  sel.value = g ? g.concepto : (o.concepto || "");
+  const mes = estrMesSel || hoyIso().substring(0, 7);
+  $("gmFecha").value = g ? g.fecha : (o.fecha || (mes === hoyIso().substring(0, 7) ? hoyIso() : mes + "-01"));
+  $("gmMoneda").value = g ? g.moneda : "ARS";
+  $("gmMonto").value = g ? formatMonto(g.monto) : "";
+  $("gmDetalle").value = g ? g.detalle : "";
+  $("gmTitulo").textContent = g ? "Editar gasto manual" : "Nuevo gasto manual";
+  $("gmBorrar").hidden = !g;
+  setStatus($("gmStatus"), "", "hint");
+  abrirModal("modalGastoManual");
+}
+$("gmCancelar").addEventListener("click", () => cerrarModal("modalGastoManual"));
+$("gmMonto").addEventListener("change", () => { const v = importeEscrito($("gmMonto").value); if (v) $("gmMonto").value = formatMonto(Math.abs(v)); });
+$("gmGuardar").addEventListener("click", () => {
+  const concepto = $("gmConcepto").value, fecha = $("gmFecha").value, v = importeEscrito($("gmMonto").value);
+  if (!concepto) { setStatus($("gmStatus"), "Elegí el concepto.", "hint msg-error"); return; }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha)) { setStatus($("gmStatus"), "Elegí la fecha.", "hint msg-error"); return; }
+  if (!v) { setStatus($("gmStatus"), "Escribí el importe.", "hint msg-error"); return; }
+  const copia = JSON.parse(JSON.stringify(estr));
+  copia.manuales = (copia.manuales || []).filter(x => x.id !== estrGmEditando);
+  const g = { id: estrGmEditando || ("gm" + Date.now().toString(36)), concepto: concepto, fecha: fecha, monto: Math.abs(v), moneda: $("gmMoneda").value, detalle: $("gmDetalle").value.trim() };
+  copia.manuales.push(g);
+  cerrarModal("modalGastoManual");
+  // Se muestra el mes y el concepto del gasto.
+  if (fecha.substring(0, 7) >= copia.meses[0] && fecha.substring(0, 7) <= copia.meses[copia.meses.length - 1]) estrMesSel = fecha.substring(0, 7);
+  const i = copia.filas.findIndex(f => f.nombre === concepto);
+  if (i >= 0) estrPanel = { fila: i };
+  guardarEstructura(copia, (estrGmEditando ? "Gasto manual actualizado en “" : "Gasto manual cargado en “") + concepto + "”.");
+});
+$("gmBorrar").addEventListener("click", async () => {
+  if (!estrGmEditando) return;
+  const g = (estr.manuales || []).find(x => x.id === estrGmEditando);
+  cerrarModal("modalGastoManual");
+  const ok = await confirmar("Borrar gasto manual", "Se borra el gasto manual" + (g ? " de " + fmtImp(g.monto) + " en “" + g.concepto + "”" : "") + ". ¿Seguro?", "Borrar");
+  if (!ok) return;
+  const copia = JSON.parse(JSON.stringify(estr));
+  copia.manuales = (copia.manuales || []).filter(x => x.id !== estrGmEditando);
+  guardarEstructura(copia, "Gasto manual borrado.");
+});
+
 // Después de guardar movimientos o cheques: pregunta por los recién guardados que se parecen a un concepto.
 async function estrPreguntarParecidos(claves) {
   const lista = (claves || []).filter(Boolean);
@@ -28474,6 +28592,11 @@ function estrBarraVistas(e, d) {
     seg.append(b);
   });
   const acc = el("div", "ex-ctrl-acc");
+  const bGm = el("button", "small", "+ Gasto manual");
+  bGm.type = "button";
+  bGm.title = "Cargar un gasto que no está en Movimientos ni en Cheques";
+  bGm.addEventListener("click", () => estrAbrirGastoManual({ concepto: estrPanel && estrPanel.fila != null && estr.filas[estrPanel.fila] ? estr.filas[estrPanel.fila].nombre : "" }));
+  acc.append(bGm);
   const bImp = el("button", "secondary small", "Imprimir");
   bImp.type = "button";
   bImp.title = "Imprimir la tabla anual o guardarla como PDF (hoja A4 apaisada)";
@@ -28849,6 +28972,16 @@ function estrPintarInspector() {
     bc.addEventListener("click", () => mostrarVista("conciliacion"));
     acc.append(bc);
   }
+  if (esFila) {
+    const bg = el("button", "secondary small", "+ Gasto manual");
+    bg.type = "button";
+    bg.title = "Cargar a mano un gasto de " + e.filas[estrPanel.fila].nombre;
+    bg.addEventListener("click", () => {
+      const m = e.meses[j];
+      estrAbrirGastoManual({ concepto: e.filas[estrPanel.fila].nombre, fecha: m === hoyIso().substring(0, 7) ? hoyIso() : m + "-01" });
+    });
+    acc.append(bg);
+  }
   head.append(ht, acc);
   panel.append(head);
 
@@ -28928,11 +29061,12 @@ function estrPintarInspector() {
         const cc = el("td", "ex-insp-conc");
         cc.append(el("b", null, p.concepto || p.quien || "—"), el("small", null, p.quien || "—"));
         const est = el("td");
-        est.append(el("span", "ex-chip " + (p.conc ? "ex-chip-ok" : "ex-chip-neutro"), p.conc ? "Conciliado" : "Sin conciliar"));
-        const q = el("button", "ex-link", "Quitar");
+        est.append(el("span", "ex-chip " + (p.manual ? "ex-chip-warn" : p.conc ? "ex-chip-ok" : "ex-chip-neutro"), p.manual ? "Manual" : p.conc ? "Conciliado" : "Sin conciliar"));
+        const q = el("button", "ex-link", p.manual ? "Editar" : "Quitar");
         q.type = "button";
-        q.title = "No corresponde a " + f.nombre + ": sacarlo de la estructura (no lo borra de Movimientos)";
+        q.title = p.manual ? "Cambiar o borrar este gasto manual" : "No corresponde a " + f.nombre + ": sacarlo de la estructura (no lo borra de Movimientos)";
         q.addEventListener("click", () => {
+          if (p.manual) { estrAbrirGastoManual({ id: p.clave.substring(4) }); return; }
           const copia = JSON.parse(JSON.stringify(estr));
           copia.excluidos = Object.assign({}, copia.excluidos || {});
           copia.excluidos[p.clave] = f.nombre;
@@ -29086,7 +29220,33 @@ function estrTendencia(e, d, j) {
 // del año (6 meses de distancia), acotada entre 0% y 4% mensual; si no hay datos, la del conjunto
 // (mediana). Los escenarios suman −0,75 o +1 punto por mes a todas las tasas. Las cuotas de planes de
 // pago cargadas en Compromisos se suman aparte, como están (no son una estimación).
-const ESTR_PREV_ESC = { bajo: { txt: "Bajo", d: -0.0075 }, central: { txt: "Central", d: 0 }, alto: { txt: "Alto", d: 0.01 } };
+// Manual: lo que carga el usuario mes por mes (estr.prevManual); lo que no carga toma el Central.
+const ESTR_PREV_ESC = { bajo: { txt: "Bajo", d: -0.0075 }, central: { txt: "Central", d: 0 }, alto: { txt: "Alto", d: 0.01 }, manual: { txt: "Manual", d: 0, manual: true } };
+function estrPrevManual(e, central, prox) {
+  const pm = e.prevManual || {};
+  let cargados = 0;
+  const filas = central.filas.map(x => {
+    const nombre = e.filas[x.fila].nombre;
+    let propios = 0;
+    const v = x.v.map((val, k) => {
+      const m = pm[nombre + "|" + prox[k]];
+      if (typeof m === "number" && isFinite(m)) { propios++; return m; }
+      return val;
+    });
+    cargados += propios;
+    return Object.assign({}, x, { v: v, propios: propios, regla: propios ? (propios === prox.length ? "Manual" : "Manual (" + propios + " de " + prox.length + " meses)") : x.regla + " (central)" });
+  });
+  const total = prox.map((m, k) => filas.reduce((a, x) => a + x.v[k], 0) + central.planes[k]);
+  return { filas: filas, planes: central.planes, total: total, tGen: central.tGen, cargados: cargados };
+}
+// Guarda la estructura en segundo plano, en orden, sin volver a dibujar (para cambios chicos).
+function estrGuardarCallado() {
+  const copia = JSON.parse(JSON.stringify(estr));
+  copia.version = ESTR_VERSION;
+  estrParGuardando = estrParGuardando.then(() => runJson("guardarEstructura", { estructura: copia }))
+    .catch(err => toast("No se pudo guardar: " + msgErr(err), "error"));
+  return estrParGuardando;
+}
 let estrPrevEsc = "central";
 function estrPrevision(filas, c, hist, prox, delta, compromisos) {
   const nH = hist.length;
@@ -29150,28 +29310,59 @@ function estrPrevisionCard(e) {
   const eh = Object.assign({}, e, { meses: hist, tc: hist.map(() => 0) });
   const c = estrCalcular(eh);
   const esc = {};
-  Object.keys(ESTR_PREV_ESC).forEach(k => { esc[k] = estrPrevision(e.filas, c, hist, prox, ESTR_PREV_ESC[k].d, compromisosDatos); });
-  const p = esc[estrPrevEsc];
+  ["bajo", "central", "alto"].forEach(k => { esc[k] = estrPrevision(e.filas, c, hist, prox, ESTR_PREV_ESC[k].d, compromisosDatos); });
+  esc.manual = estrPrevManual(e, esc.central, prox);
+  const p = esc[estrPrevEsc] || esc.central;
   const sum = l => l.reduce((a, x) => a + x, 0);
+  const esManual = estrPrevEsc === "manual";
 
   const card = el("div", "ex-card ex-prevision");
   const head = el("div", "ex-card-head");
   const t = el("div");
   t.append(el("h3", null, "Previsión de gastos"),
     el("p", null, mesLargo(prox[0] + "-01") + " a " + mesLargo(prox[prox.length - 1] + "-01") + " · con lo pagado de " + mesLargo(hist[0] + "-01") + " a " + mesLargo(hist[hist.length - 1] + "-01") + "."));
-  const seg = el("div", "ex-seg");
-  seg.setAttribute("role", "group");
-  seg.setAttribute("aria-label", "Escenario");
+  head.append(t);
+  card.append(head);
+
+  // Leyenda de los escenarios (cada tarjeta lo elige): en qué se basa cada cálculo y su total.
+  const tasaGen = estrPct(esc.central.tGen);
+  const ESC_INFO = {
+    bajo: { base: "Aumentos que se frenan", txt: "Cada concepto con su tasa mensual menos 0,75 punto (nunca menos de 0%). Mismo punto de partida que el Central." },
+    central: { base: "Tendencia de cada concepto", txt: "Cada concepto con su propia tasa: compara lo pagado en la primera y la segunda mitad de los últimos 12 meses (entre 0% y 4% mensual; si falta, " + tasaGen + ", la mediana)." },
+    alto: { base: "Aumentos que se aceleran", txt: "Cada concepto con su tasa mensual más 1 punto. Mismo punto de partida que el Central." },
+    manual: { base: "Tu propia previsión", txt: "Lo que cargás vos, concepto por concepto y mes por mes. Lo que dejes vacío toma el Central. " + (esc.manual.cargados ? esc.manual.cargados + " valor(es) cargado(s)." : "Todavía no cargaste ninguno.") }
+  };
+  const ley = el("div", "ex-esc");
+  ley.setAttribute("role", "group");
+  ley.setAttribute("aria-label", "Escenario");
   Object.keys(ESTR_PREV_ESC).forEach(k => {
-    const b = el("button", estrPrevEsc === k ? "activo" : "", ESTR_PREV_ESC[k].txt);
+    const b = el("button", "ex-esc-op ex-esc-" + k + (estrPrevEsc === k ? " activo" : ""));
     b.type = "button";
     b.setAttribute("aria-pressed", estrPrevEsc === k ? "true" : "false");
-    b.title = k === "central" ? "Cada concepto a su tasa" : (k === "bajo" ? "0,75 punto menos por mes en cada tasa" : "1 punto más por mes en cada tasa");
+    const top = el("span", "ex-esc-top");
+    top.append(el("b", null, ESTR_PREV_ESC[k].txt), el("span", "ex-esc-total", estrCorto(sum(esc[k].total))));
+    b.append(top, el("span", "ex-esc-base", ESC_INFO[k].base), el("span", "ex-esc-txt", ESC_INFO[k].txt));
     b.addEventListener("click", () => { if (estrPrevEsc !== k) { estrPrevEsc = k; renderEstructura(); } });
-    seg.append(b);
+    ley.append(b);
   });
-  head.append(t, seg);
-  card.append(head);
+  card.append(ley);
+  if (esManual) {
+    const barra = el("div", "ex-prev-manual");
+    barra.append(el("p", "hint", "Escribí el monto previsto en cada celda (Enter o Tab para pasar a la siguiente). Las celdas vacías muestran en gris el Central y suman ese valor. Se guarda solo y lo ven todos."));
+    if (esc.manual.cargados) {
+      const bl = el("button", "secondary small", "Borrar previsión manual");
+      bl.type = "button";
+      bl.addEventListener("click", async () => {
+        const ok = await confirmar("Borrar previsión manual", "Se borran los " + esc.manual.cargados + " valores cargados a mano y la previsión manual vuelve a ser igual a la Central. ¿Seguro?", "Borrar");
+        if (!ok) return;
+        estr.prevManual = {};
+        estrGuardarCallado();
+        renderEstructura();
+      });
+      barra.append(bl);
+    }
+    card.append(barra);
+  }
 
   const ult3 = sum(hist.slice(-3).map((m, k) => c.sub[hist.length - 3 + k])) / 3;
   const res = el("div", "ex-resumen");
@@ -29214,7 +29405,46 @@ function estrPrevisionCard(e) {
       const tr = el("tr", "estr-fila" + (sum(x.v) > 0 ? "" : " ex-prev-cero"));
       tr.append(el("td", "estr-col-nombre", estrNombreCorto(e.filas[x.fila])), el("td", "ex-prev-regla", x.regla),
         el("td", "num", sum(x.v) > 0 ? estrPct(x.tasa) : "—"), el("td", "num", n0(x.prom3)));
-      x.v.forEach(v => tr.append(el("td", "num", n0(v))));
+      if (esManual) {
+        // Cada mes, un campo: lo cargado a mano o, vacío, el Central en gris.
+        const nombre = e.filas[x.fila].nombre;
+        const central = esc.central.filas.find(y => y.fila === x.fila);
+        prox.forEach((m, k) => {
+          const clave = nombre + "|" + m;
+          const td = el("td", "num ex-prev-celda");
+          const inp = el("input", "ex-prev-inp");
+          inp.type = "text"; inp.inputMode = "decimal";
+          inp.dataset.k = clave;
+          const propio = (e.prevManual || {})[clave];
+          inp.value = typeof propio === "number" ? fmtEntero(propio) : "";
+          inp.placeholder = central && central.v[k] > 0 ? fmtEntero(central.v[k]) : "0";
+          inp.setAttribute("aria-label", nombre + " · " + estrNombreMes(m) + " " + m.substring(0, 4));
+          if (typeof propio === "number") td.classList.add("ex-prev-propio");
+          inp.addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); const todos = [...document.querySelectorAll(".ex-prev-inp")]; const sig = todos[todos.indexOf(inp) + 1]; if (sig) sig.focus(); else inp.blur(); } });
+          inp.addEventListener("change", () => {
+            const txt = inp.value.trim();
+            const val = txt ? importeEscrito(txt) : null;
+            estr.prevManual = Object.assign({}, estr.prevManual || {});
+            if (!txt) delete estr.prevManual[clave];
+            else if (val === null) { inp.value = ""; return; }
+            else estr.prevManual[clave] = Math.max(0, Math.round(val));
+            estrGuardarCallado();
+            // Se vuelve a dibujar con los totales nuevos y el foco donde estaba.
+            setTimeout(() => {
+              const foco = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : "";
+              const wrap = document.querySelector(".ex-prevision .table-wrap");
+              const sx = wrap ? wrap.scrollLeft : 0, sy = window.scrollY;
+              renderEstructura();
+              const w2 = document.querySelector(".ex-prevision .table-wrap");
+              if (w2) w2.scrollLeft = sx;
+              window.scrollTo(0, sy);
+              if (foco) { const n = [...document.querySelectorAll(".ex-prev-inp")].find(z => z.dataset.k === foco); if (n) { n.focus(); n.select(); } }
+            }, 0);
+          });
+          td.append(inp);
+          tr.append(td);
+        });
+      } else x.v.forEach(v => tr.append(el("td", "num", n0(v))));
       tr.append(el("td", "num estr-col-total", n0(sum(x.v))));
       tbody.append(tr);
     });
@@ -29389,8 +29619,13 @@ async function guardarEstructura(nueva, mensaje) {
   // Un concepto renombrado se lleva sus movimientos asignados a mano.
   e.filas.forEach(f => {
     const antes = f.nombreAntes, ahora = f.nombre.trim();
-    if (!antes || !ahora || normalizar(antes) === normalizar(ahora) || !e.asignados) return;
-    Object.keys(e.asignados).forEach(k => { if (normalizar(e.asignados[k]) === normalizar(antes)) e.asignados[k] = ahora; });
+    if (!antes || !ahora || normalizar(antes) === normalizar(ahora)) return;
+    if (e.asignados) Object.keys(e.asignados).forEach(k => { if (normalizar(e.asignados[k]) === normalizar(antes)) e.asignados[k] = ahora; });
+    (e.manuales || []).forEach(g => { if (normalizar(g.concepto) === normalizar(antes)) g.concepto = ahora; });
+    if (e.prevManual) Object.keys(e.prevManual).forEach(k => {
+      const p = k.lastIndexOf("|");
+      if (normalizar(k.substring(0, p)) === normalizar(antes)) { e.prevManual[ahora + k.substring(p)] = e.prevManual[k]; delete e.prevManual[k]; }
+    });
   });
   e.filas = e.filas.filter(f => f.nombre.trim()).map(f => ({ nombre: f.nombre.trim(), tipo: f.tipo, sub: ESTR_SUBS[f.tipo] ? (f.sub || "") : "", buscar: f.buscar.trim() }));
   try {
