@@ -27225,7 +27225,7 @@ const ESTR_V3 = [
   ["Teléfono Ingenieros", "Estructura y Servicios", "telefono ingeniero", ["Teléfono ingenieros"]],
   ["Arreglos Vehículos", "Gastos Eventuales", "arreglo auto, arreglo camioneta, arreglo vehiculo, reparacion auto, reparacion camioneta", []],
   ["Gestoría Automotor", "Gastos Eventuales", "gestoria", []],
-  ["Gastos Andrés", "Gastos Eventuales", "gastos andres", []],
+  ["Gastos Andrés", "Gastos A. Sammartino", "gastos andres", []],
   ["Obra Social Andrés", "Gastos A. Sammartino", "obra social andres", []],
   ["Personal (Internet y Cel)", "Gastos A. Sammartino", "telecom personal, personal internet", []],
   ["Cuota Alimentaria Octi", "Gastos A. Sammartino", "cuota alimentaria", []],
@@ -27234,7 +27234,7 @@ const ESTR_V3 = [
   ["Autos Personales", "Gastos A. Sammartino", "autos personales", []],
   ["Autos Familiares", "Gastos A. Sammartino", "autos familiares", []]
 ];
-const ESTR_VERSION = 5;
+const ESTR_VERSION = 6;
 
 // Versión 4: todo lo de los vehículos en una sola categoría, al final, en tres subcategorías.
 // [nombre, subcategoría, buscar, nombres anteriores que pasan a este concepto]. Los de Personales y
@@ -27402,6 +27402,16 @@ function estrNormalizar(e) {
       const pos = ult >= 0 ? ult + 1 : r.filas.length;
       r.filas.splice(pos, 0, { nombre: d[0], tipo: "Vehículos", sub: d[1], buscar: d[2] });
     });
+  }
+  // Versión 5 → 6: Gastos Andrés pasa de Gastos Eventuales a Gastos A. Sammartino (primero de su grupo).
+  if (!(Number(e.version) >= 6)) {
+    const k = r.filas.findIndex(f => normalizar(f.nombre).trim() === "GASTOS ANDRES" && f.tipo === "Gastos Eventuales");
+    if (k >= 0) {
+      const f = r.filas.splice(k, 1)[0];
+      f.tipo = "Gastos A. Sammartino";
+      const p = r.filas.findIndex(x => x.tipo === "Gastos A. Sammartino");
+      r.filas.splice(p >= 0 ? p : r.filas.length, 0, f);
+    }
   }
   // Subcategoría: solo en las categorías que tienen (si falta, la última: Laborales).
   r.filas.forEach(f => {
