@@ -1774,6 +1774,24 @@
   .ex-ratio b { font-size: 15px; font-weight: 650; color: var(--ex-ink); }
   .ex-ratio .ex-split { margin-top: 4px; }
   .ex-ratio small { font-size: 11.5px; color: var(--ex-ink-3); }
+  .ex-aportes { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border: 1px solid var(--ex-line); border-radius: 12px; background: var(--ex-bg); }
+  .ex-insp .ex-aportes { margin: 0 0 6px; }
+  .ex-aportes-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+  .ex-aportes-head small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--ex-ink-3); }
+  .ex-aporte-modo { flex: none; }
+  .ex-aporte { display: grid; grid-template-columns: 10px minmax(0, 1.3fr) minmax(40px, 1fr) 64px 78px; align-items: center; gap: 10px; width: 100%; padding: 5px 4px; border-radius: 7px; font-size: 12.5px; color: var(--ex-ink); text-align: left; }
+  button.ex-aporte { cursor: pointer; }
+  button.ex-aporte:hover { background: var(--ex-soft); }
+  .ex-aporte-nom { font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ex-aporte-barra { display: block; height: 6px; border-radius: 99px; background: var(--ex-soft); overflow: hidden; }
+  .ex-aporte-barra span { display: block; height: 100%; border-radius: 99px; background: var(--ex-neg); }
+  .ex-aporte.baja .ex-aporte-barra span { background: var(--ex-pos); }
+  .ex-aporte-pct { text-align: right; font-weight: 700; color: var(--ex-neg); white-space: nowrap; }
+  .ex-aporte.baja .ex-aporte-pct { color: var(--ex-pos); }
+  .ex-aporte-monto { text-align: right; font-size: 11.5px; color: var(--ex-ink-3); white-space: nowrap; }
+  @media (max-width: 760px) { .ex-aporte { grid-template-columns: 10px minmax(0, 1fr) 60px 70px; } .ex-aporte-barra { display: none; } }
+  :root:root:root:root .ex button.ex-aporte { height: auto; min-height: 0; margin: 0; padding: 5px 4px; border: 0; border-radius: 7px; background: transparent; box-shadow: none; background-image: none; transform: none; text-transform: none; letter-spacing: normal; font: inherit; font-size: 12.5px; color: var(--ex-ink); display: grid; }
+  :root:root:root:root .ex button.ex-aporte:hover { background: var(--ex-soft); }
   .ex-anual-box { margin: 2px -4px -4px; }
   .ex-anual { display: block; width: 100%; height: auto; }
   .ex-anual-barra { fill: var(--ex-line-2); transition: fill .15s; }
@@ -28185,6 +28203,51 @@ function estrVariacion(act, ant, hayAnterior) {
   s.title = (d >= 0 ? "+ " : "− ") + fmtImp(Math.abs(d)) + " contra el mes anterior (" + fmtImp(ant) + ")";
   return s;
 }
+// ----- Qué explica la variación contra el mes anterior -----
+// Aporte de cada parte (categoría o concepto) a la variación del total: (este mes − el anterior) /
+// total del mes anterior. Son puntos del porcentaje total, así que la suma de los aportes da la
+// variación: "+51,2% vs oct" = Honorarios +40,1% + Vehículos +8,3% + …
+let estrAporteModo = "cat"; // "cat" o "concepto"
+function estrAportes(partes, ant) {
+  return partes.map(p => Object.assign({}, p, { dif: p.act - p.prev, pts: ant ? (p.act - p.prev) / ant : 0 }))
+    .filter(p => Math.abs(p.dif) >= 1).sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif));
+}
+function estrPctSigno(x) { return (x >= 0 ? "+" : "−") + estrPct(Math.abs(x)); }
+function estrCortoSigno(x) { return (x >= 0 ? "+ " : "− ") + estrCorto(Math.abs(x)); }
+// lista: estrAportes; difTotal y ant: del total; max: cuántas partes mostrar (el resto va junto en "Otros").
+function estrNodoAportes(titulo, lista, difTotal, ant, max, extra, alTocar) {
+  const box = el("div", "ex-aportes");
+  const head = el("div", "ex-aportes-head");
+  const ht = el("div");
+  ht.append(el("span", "ex-eyebrow", titulo),
+    el("small", null, "Cuánto suma cada una a la variación total de " + estrPctSigno(difTotal / ant) + " (" + estrCortoSigno(difTotal) + ")."));
+  head.append(ht);
+  if (extra) head.append(extra);
+  box.append(head);
+  if (!lista.length) { box.append(el("p", "ex-vacio", "Sin cambios entre los dos meses.")); return box; }
+  const mostrar = lista.slice(0, max);
+  const resto = lista.slice(max);
+  const maxAbs = Math.max(...lista.map(p => Math.abs(p.pts)), 1e-9);
+  const fila = (p, nombre, color, clic) => {
+    const r = el(clic ? "button" : "div", "ex-aporte" + (p.dif > 0 ? " sube" : " baja"));
+    if (clic) { r.type = "button"; r.addEventListener("click", clic); r.title = "Ver " + nombre; }
+    r.style.setProperty("--cat", color);
+    const barra = el("span", "ex-aporte-barra");
+    const f = el("span");
+    f.style.width = Math.min(100, Math.max(3, Math.abs(p.pts) / maxAbs * 100)) + "%";
+    barra.append(f);
+    r.title = (r.title ? r.title + ": " : "") + estrCorto(p.prev) + " → " + estrCorto(p.act) + (difTotal ? " · " + estrPct(Math.abs(p.dif / difTotal), 0) + " de la diferencia" : "");
+    r.append(el("i", "ex-dot"), el("span", "ex-aporte-nom", nombre), barra, el("b", "ex-aporte-pct", estrPctSigno(p.pts)), el("span", "ex-aporte-monto", estrCortoSigno(p.dif)));
+    return r;
+  };
+  mostrar.forEach(p => box.append(fila(p, p.nombre, p.color, alTocar ? () => alTocar(p) : null)));
+  if (resto.length) {
+    const otros = { dif: resto.reduce((a, p) => a + p.dif, 0), pts: resto.reduce((a, p) => a + p.pts, 0), prev: resto.reduce((a, p) => a + p.prev, 0), act: resto.reduce((a, p) => a + p.act, 0) };
+    if (Math.abs(otros.dif) >= 1) box.append(fila(otros, "Otros " + resto.length, "var(--ex-ink-3)", null));
+  }
+  return box;
+}
+
 // Respaldo de los pagos del mes: conciliados con el banco (o resumen de tarjeta), en parte o sin conciliar.
 function estrRespaldo(pagos) {
   const s = el("span", "ex-chip");
@@ -28685,13 +28748,14 @@ function estrBento(e, d, j) {
   izq.append(el("span", "ex-eyebrow", "Total estructural · " + estrNombreMes(m) + " " + m.substring(0, 4)),
     el("div", "ex-hero-val", tot > 0 ? fmtImp(tot) : "$ 0"));
   const linea = el("div", "ex-hero-linea");
-  if (j > 0 && ant > 0 && tot > 0) {
+  if (j > 0 && ant > 0) {
     const dif = tot - ant, p = dif / ant;
     const pill = el("span", "ex-pill " + (Math.abs(p) < 0.0005 ? "ex-pill-nd" : dif > 0 ? "ex-pill-up" : "ex-pill-down"),
       (Math.abs(p) < 0.0005 ? "= " : dif > 0 ? "+" : "−") + estrPct(Math.abs(p)) + " vs " + mesCorto(e.meses[j - 1] + "-01"));
     pill.title = (dif >= 0 ? "+ " : "− ") + fmtImp(Math.abs(dif)) + " contra " + estrNombreMes(e.meses[j - 1]).toLowerCase() + " (" + fmtImp(ant) + ")";
     linea.append(pill);
-  } else linea.append(el("span", "ex-pill ex-pill-nd", j === 0 ? "Primer mes del período" : "Sin mes anterior para comparar"));
+  } else linea.append(el("span", "ex-pill ex-pill-nd", j === 0 ? "Primer mes del período"
+    : (tot > 0 ? "Sin pagos en " : "Sin pagos ni en este mes ni en ") + estrNombreMes(e.meses[j - 1]).toLowerCase()));
   const usd = [];
   if (e.tc[j] && tot) usd.push("US$ " + fmtEntero(tot / e.tc[j]) + " ROFEX");
   if (c.subUsd[j] > 0) usd.push("+ US$ " + fmtEntero(c.subUsd[j]) + " tarjetas");
@@ -28708,7 +28772,26 @@ function estrBento(e, d, j) {
   split.append(sf, se);
   ratio.append(split, el("small", null, "Fijos " + estrCorto(tot - ev) + " · Eventuales " + estrCorto(ev)));
   top.append(izq, ratio);
-  hero.append(top, estrGraficoAnual(e, d, j));
+  hero.append(top);
+  // Qué explica la variación contra el mes anterior: por categoría o por concepto.
+  if (j > 0 && ant > 0 && Math.abs(tot - ant) >= 1) {
+    const porConcepto = estrAporteModo === "concepto";
+    const partes = porConcepto
+      ? e.filas.map((f, i) => ({ nombre: f.nombre, color: "var(" + ESTR_COLOR[f.tipo] + ")", act: c.filas[i].v[j], prev: c.filas[i].v[j - 1], fila: i }))
+      : d.cats.map(cat => ({ nombre: cat.tipo, color: "var(" + ESTR_COLOR[cat.tipo] + ")", act: cat.v[j], prev: cat.v[j - 1], tipo: cat.tipo }));
+    const cambiar = el("div", "ex-segmini ex-aporte-modo");
+    [["cat", "Por categoría"], ["concepto", "Por concepto"]].forEach(o => {
+      const b = el("button", estrAporteModo === o[0] ? "activo" : "", o[1]);
+      b.type = "button";
+      b.setAttribute("aria-pressed", estrAporteModo === o[0] ? "true" : "false");
+      b.addEventListener("click", () => { if (estrAporteModo !== o[0]) { estrAporteModo = o[0]; renderEstructura(); } });
+      cambiar.append(b);
+    });
+    hero.append(estrNodoAportes("Qué explica " + (tot >= ant ? "el aumento" : "la baja") + " vs " + estrNombreMes(e.meses[j - 1]).toLowerCase(),
+      estrAportes(partes, ant), tot - ant, ant, porConcepto ? 5 : 4, cambiar,
+      p => { if (p.fila != null) estrAbrirPanel({ fila: p.fila }); else { estrFiltroCat = p.tipo; estrFiltroSub = ""; estrPanel = { tipo: p.tipo }; renderEstructura(); } }));
+  }
+  hero.append(estrGraficoAnual(e, d, j));
   g.append(hero);
 
   // Donut: peso de cada categoría en el mes; tocar una filtra la lista.
@@ -29083,6 +29166,12 @@ function estrPintarInspector() {
   if (j > 0 && v[j - 1] > 0) va.append(el("small", null, (v[j] - v[j - 1] >= 0 ? "+ " : "− ") + fmtImp(Math.abs(v[j] - v[j - 1]))));
   st.append(va);
   panel.append(st);
+  // En una categoría o subcategoría: qué conceptos explican la variación.
+  if (!esFila && j > 0 && v[j - 1] > 0 && Math.abs(v[j] - v[j - 1]) >= 1) {
+    panel.append(estrNodoAportes("Qué explica la variación de " + titulo.toLowerCase(),
+      estrAportes(idxP.map(i => ({ nombre: e.filas[i].nombre, color: "var(" + ESTR_COLOR[e.filas[i].tipo] + ")", act: d.c.filas[i].v[j], prev: d.c.filas[i].v[j - 1], fila: i })), v[j - 1]),
+      v[j] - v[j - 1], v[j - 1], 6, null, p => { estrPanel = { fila: p.fila }; estrPintarLista(); estrPintarInspector(); }));
+  }
 
   const sec = el("div", "ex-panel-sec");
   if (esFila) {
