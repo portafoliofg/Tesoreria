@@ -906,6 +906,7 @@
   .rd-pie, .botones-imagen { display: inline-flex; gap: 6px; flex-wrap: wrap; }
   .rd-pie { margin-top: 10px; }
   .parte-wsp { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+  .parte-wsp > p { grid-column: 1 / -1; margin: 0; }
   .parte-item { border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; background: var(--surface-2); }
   .parte-item-cab { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .parte-item img { width: 100%; height: auto; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
@@ -14708,9 +14709,14 @@ function pintarParteWsp() {
   });
   const cambios = (planillaGrupos || []).some(g => g.fci.cambio || g.cuentas.some(x => x.cambio));
   if (cambios) box.prepend(el("p", "hint msg-error", "La planilla tiene cambios sin guardar: las imágenes los incluyen, pero acordate de tocar Guardar saldos."));
-  const pend = chequesSalidaPendientes(planillaFecha || hoyIso());
-  if (pend.length) box.prepend(el("p", "hint msg-error", pend.length + " cheque(s) emitido(s) con fecha de pago vencida siguen abiertos (" +
-    pend.slice(0, 6).map(c => c["N° de Cheque"]).join(", ") + (pend.length > 6 ? "…" : "") + "). Si ya se debitaron, marcalos como Pagado con la fecha de débito para que salgan en las imágenes 3 y 4."));
+  // Solo los de los últimos 10 días: los que pueden haberse debitado hoy (el clearing tarda unos
+  // días). Los más viejos abiertos son de otra revisión y no se listan acá.
+  const diaParte = planillaFecha || hoyIso();
+  const desde = (() => { const p = diaParte.split("-"); const d = new Date(+p[0], +p[1] - 1, +p[2] - 10); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); })();
+  const pend = chequesSalidaPendientes(diaParte).filter(c => fechaAOrden(c["Fecha de Pago"] || "") >= desde)
+    .sort((a, b) => soloDigitos(a["N° de Cheque"]).localeCompare(soloDigitos(b["N° de Cheque"])));
+  if (pend.length) box.prepend(el("p", "hint msg-error", pend.length + " cheque(s) emitido(s) de los últimos 10 días con fecha de pago vencida siguen abiertos (" +
+    pend.slice(0, 8).map(c => c["N° de Cheque"]).join(", ") + (pend.length > 8 ? "…" : "") + "). Si ya se debitaron, marcalos como Pagado con la fecha de débito para que salgan en las imágenes 3 y 4."));
 }
 $("iniParteWsp").addEventListener("click", abrirParteWsp);
 $("parteWspTodo").addEventListener("click", async () => {
