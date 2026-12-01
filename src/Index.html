@@ -27392,14 +27392,16 @@ function estrPagos() {
   });
   // Consumos de tarjeta asignados a un concepto: cuentan en el mes del vencimiento del resumen
   // (cuando se paga). El pago de la tarjeta en sí no se cuenta: su total queda repartido acá.
+  // Se muestran con la fecha del consumo que figura en el resumen (fecha); el mes sigue siendo el
+  // del vencimiento (iso), porque una cuota trae la fecha de la compra original.
   tjConsumos.forEach(c => {
     const concepto = String(c["Concepto"] || "").trim();
     if (!concepto) return;
     const monto = parseImporte(c["Importe"]);
     if (!monto) return;
-    out.push({ clave: "tj:" + c["ID"], iso: fechaAOrden(c["Vencimiento"]), monto: monto, usd: c["Moneda"] === "USD", asignado: concepto, conc: true,
+    out.push({ clave: "tj:" + c["ID"], iso: fechaAOrden(c["Vencimiento"]), fecha: fechaAOrden(c["Fecha"] || "") || "", monto: monto, usd: c["Moneda"] === "USD", asignado: concepto, conc: true,
       concepto: c["Descripción"] || "", quien: c["Tarjeta"] || "Tarjeta",
-      ref: "Tarjeta " + (c["Tarjeta"] || "") + " · " + (c["Período"] || "") + (c["Cuota"] ? " · cuota " + c["Cuota"] : ""), texto: "" });
+      ref: "Tarjeta " + (c["Tarjeta"] || "") + " · " + (c["Período"] || "") + (c["Cuota"] ? " · cuota " + c["Cuota"] : "") + (c["Vencimiento"] ? " · vence " + c["Vencimiento"] : ""), texto: "" });
   });
   out.forEach(p => { p.palabras = normalizar(p.texto).split(/[^A-Z0-9]+/).filter(Boolean); p.mes = String(p.iso || "").substring(0, 7); });
   return out.filter(p => p.iso);
@@ -27532,9 +27534,9 @@ function tarjetaTablaEstructura(e, c) {
           const ch = el("tr");
           [["Fecha", ""], ["Concepto", ""], ["Destinatario", ""], ["Comprobante", ""], ["Importe", "num"], ["", ""]].forEach(h => ch.append(el("th", h[1], h[0])));
           t.append(ch);
-          cf.pagos.slice().sort((a, b) => a.iso.localeCompare(b.iso)).forEach(p => {
+          cf.pagos.slice().sort((a, b) => (a.fecha || a.iso).localeCompare(b.fecha || b.iso)).forEach(p => {
             const r = el("tr");
-            r.append(el("td", "estr-det-fecha", isoADma(p.iso)), el("td", null, p.concepto || "—"), el("td", null, p.quien || "—"), el("td", "estr-det-ref", p.ref),
+            r.append(el("td", "estr-det-fecha", isoADma(p.fecha || p.iso)), el("td", null, p.concepto || "—"), el("td", null, p.quien || "—"), el("td", "estr-det-ref", p.ref),
               el("td", "num", p.usd ? "US$ " + formatMonto(p.monto) : fmtImp(p.monto)));
             // Quitar un pago que no corresponde: deja de contar en la estructura (no se borra de
             // Movimientos ni de Cheques) y queda en "Pagos quitados", donde se puede volver a poner.
@@ -27802,7 +27804,7 @@ function estrSugerencias(e, c) {
     const sel = el("select", "ex-select ex-alerta-sel");
     sel.setAttribute("aria-label", "Volver a poner un pago quitado");
     sel.append(new Option("Volver a poner…", ""));
-    quitados.forEach(p => sel.append(new Option(isoADma(p.iso) + " · " + (p.concepto || p.quien || p.ref) + " · " + fmtImp(p.monto) + (typeof p.deFila === "string" ? " (" + p.deFila + ")" : ""), p.clave)));
+    quitados.forEach(p => sel.append(new Option(isoADma(p.fecha || p.iso) + " · " + (p.concepto || p.quien || p.ref) + " · " + fmtImp(p.monto) + (typeof p.deFila === "string" ? " (" + p.deFila + ")" : ""), p.clave)));
     sel.addEventListener("change", () => {
       if (!sel.value) return;
       const p = quitados.find(x => x.clave === sel.value);
@@ -28246,10 +28248,10 @@ function estrPintarPanel() {
     const f = e.filas[estrPanel.fila];
     sec.append(el("h4", null, "Pagos de " + estrNombreMes(e.meses[j]).toLowerCase()));
     if (!pagosMes.length) sec.append(el("p", "ex-vacio", "Sin pagos este mes."));
-    pagosMes.slice().sort((a, b) => a.iso.localeCompare(b.iso)).forEach(p => {
+    pagosMes.slice().sort((a, b) => (a.fecha || a.iso).localeCompare(b.fecha || b.iso)).forEach(p => {
       const r = el("div", "ex-pago");
       const izq = el("div");
-      izq.append(el("b", null, p.concepto || p.quien || "—"), el("small", null, isoADma(p.iso) + " · " + (p.quien || "—") + " · " + p.ref + (p.conc ? " · conciliado" : "")));
+      izq.append(el("b", null, p.concepto || p.quien || "—"), el("small", null, isoADma(p.fecha || p.iso) + " · " + (p.quien || "—") + " · " + p.ref + (p.conc ? " · conciliado" : "")));
       const der = el("div", "ex-pago-der");
       der.append(el("b", null, p.usd ? "US$ " + formatMonto(p.monto) : fmtImp(p.monto)));
       const q = el("button", "ex-link", "Quitar");

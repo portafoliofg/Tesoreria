@@ -29,13 +29,17 @@ function tjTexto_(n) {
   return (neg ? '-' : '') + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + ',' + p[1];
 }
 
-/** "2026-11-05", "05/11/2026" o "5/11/26" → "05/11/2026" (o "" si no es una fecha). */
+/** "2026-11-05", "05/11/2026", "5/11/26" o "05-Nov-26" → "05/11/2026" (o "" si no es una fecha). */
+const TJ_MESES_ = { ENE: 1, FEB: 2, MAR: 3, ABR: 4, MAY: 5, JUN: 6, JUL: 7, AGO: 8, SET: 9, SEP: 9, OCT: 10, NOV: 11, DIC: 12 };
 function tjFecha_(v) {
   const s = String(v || '').trim();
   let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s);
   if (m) return ('0' + m[3]).slice(-2) + '/' + ('0' + m[2]).slice(-2) + '/' + m[1];
-  m = /^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/.exec(s);
+  m = /^(\d{1,2})[\/\-. ](\d{1,2})[\/\-. ](\d{2,4})$/.exec(s);
   if (m) return ('0' + m[1]).slice(-2) + '/' + ('0' + m[2]).slice(-2) + '/' + (m[3].length === 2 ? '20' + m[3] : m[3]);
+  m = /^(\d{1,2})[\/\-. ]+([A-Za-z]{3})[A-Za-z.]*[\/\-. ]+(\d{2,4})$/.exec(s);
+  const mes = m ? TJ_MESES_[m[2].toUpperCase()] : 0;
+  if (mes) return ('0' + m[1]).slice(-2) + '/' + ('0' + mes).slice(-2) + '/' + (m[3].length === 2 ? '20' + m[3] : m[3]);
   return '';
 }
 
