@@ -1582,6 +1582,11 @@
   .ex-resumen span { font-size: 11.5px; font-weight: 600; color: var(--ex-ink-3); }
   .ex-resumen b { font-size: 17px; font-weight: 650; letter-spacing: -0.02em; color: var(--ex-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ex-resumen small { font-size: 11.5px; color: var(--ex-ink-3); }
+  .ex-prev-tabla .ex-prev-regla { font-size: 11.5px; color: var(--ex-ink-3); white-space: nowrap; }
+  .ex-prev-tabla tr.ex-prev-cero td { color: var(--ex-ink-3); }
+  .ex-prev-tabla tfoot td { font-weight: 600; border-top: 1px solid var(--ex-line); }
+  .ex-prev-tabla tfoot tr:not(.ex-prev-activo) td { font-weight: 400; color: var(--ex-ink-3); }
+  .ex-prev-nota { margin: 12px 0 0; font-size: 12px; line-height: 1.5; color: var(--ex-ink-3); }
   .ex-tend-cuerpo { display: grid; grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr); gap: 22px; align-items: start; }
   .ex-graf { display: block; width: 100%; height: auto; }
   .ex-graf-grilla { stroke: var(--ex-line); stroke-width: 1; }
@@ -27344,7 +27349,8 @@ async function cargarEstructura(forzar) {
       return;
     }
     if (forzar) { transferenciasCargadas = false; chequesCargados = false; }
-    await Promise.all([asegurarTransferencias(), asegurarCheques(), asegurarConsumosTarjeta(forzar)]).catch(() => {});
+    if (forzar) compromisosCargados = false;
+    await Promise.all([asegurarTransferencias(), asegurarCheques(), asegurarConsumosTarjeta(forzar), asegurarCompromisos()]).catch(() => {});
   }
   renderEstructura();
 }
@@ -27699,10 +27705,12 @@ function renderEstructura() {
   estrCache = d;
   const j = estrMesActivo(e, d.hoy);
   const raiz = el("div", "ex");
-  raiz.append(estrBarraControles(e, d, j), estrBarraMeses(e, d, j), estrKpis(e, d, j));
+  raiz.append(estrBarraControles(e, d, j));
+  if (estrModo !== "prevision") raiz.append(estrBarraMeses(e, d, j), estrKpis(e, d, j));
   const sug = estrSugerencias(e, d.c);
   if (sug) raiz.append(sug);
-  if (estrModo === "tendencia") raiz.append(estrTendencia(e, d, j), tarjetaTablaEstructura(e, d.c));
+  if (estrModo === "prevision") raiz.append(estrPrevisionCard(e));
+  else if (estrModo === "tendencia") raiz.append(estrTendencia(e, d, j), tarjetaTablaEstructura(e, d.c));
   else raiz.append(estrDesglose(e, d, j));
   box.replaceChildren(raiz);
   if (estrEditando) box.append(tarjetaEditarEstructura());
@@ -27845,12 +27853,13 @@ function estrBarraControles(e, d, j) {
   inp.setAttribute("aria-label", "Buscar concepto");
   inp.addEventListener("input", () => { estrBusca = inp.value; estrRefrescarDesglose(); });
   busca.append(inp);
-  if (estrModo === "tendencia") busca.hidden = true;
+  if (estrModo !== "desglose") busca.hidden = true;
+  if (estrModo === "prevision") filtros.hidden = true;
 
   const seg = el("div", "ex-seg");
   seg.setAttribute("role", "group");
   seg.setAttribute("aria-label", "Vista");
-  [["desglose", "Desglose mensual"], ["tendencia", "Tendencia anual"]].forEach(o => {
+  [["desglose", "Desglose mensual"], ["tendencia", "Tendencia anual"], ["prevision", "Previsión"]].forEach(o => {
     const b = el("button", estrModo === o[0] ? "activo" : "", o[1]);
     b.type = "button";
     b.setAttribute("aria-pressed", estrModo === o[0] ? "true" : "false");
@@ -28129,6 +28138,174 @@ function estrTendencia(e, d, j) {
   });
   cuerpo.append(graf, peso);
   card.append(cuerpo);
+  return card;
+}
+
+// ----- Previsión de los próximos meses -----
+// Con lo pagado en los 12 meses cerrados anteriores al mes en curso, cada concepto se proyecta según
+// cómo se comportó:
+//  · Ajuste mensual: pagos parejos (desvío de los últimos 6 ≤ 8%, o los últimos 3 casi iguales):
+//    el último pago sube a su tasa. Nuevo (empezó en los últimos 6 meses): igual, desde el último.
+//  · Variable: pagos que cambian mucho (tarjetas, expensas): el promedio de los últimos 6 meses con
+//    pago, actualizado a su tasa desde el centro de esos meses.
+//  · Periódico: pagos que no son todos los meses (seguros, patentes): el promedio de los últimos 6
+//    meses contando los meses sin pago.
+//  · Eventual (categoría Gastos Eventuales): el promedio de los 12 meses, actualizado.
+//  · Sin pagos en los últimos 4 meses: se da por terminado (0).
+// La tasa de cada concepto compara el promedio de los meses con pago de la primera y la segunda mitad
+// del año (6 meses de distancia), acotada entre 0% y 4% mensual; si no hay datos, la del conjunto
+// (mediana). Los escenarios suman −0,75 o +1 punto por mes a todas las tasas. Las cuotas de planes de
+// pago cargadas en Compromisos se suman aparte, como están (no son una estimación).
+const ESTR_PREV_ESC = { bajo: { txt: "Bajo", d: -0.0075 }, central: { txt: "Central", d: 0 }, alto: { txt: "Alto", d: 0.01 } };
+let estrPrevEsc = "central";
+function estrPrevision(filas, c, hist, prox, delta, compromisos) {
+  const nH = hist.length;
+  const tasaDe = v => {
+    const prom = l => { const x = l.filter(y => y > 0); return x.length ? x.reduce((a, y) => a + y, 0) / x.length : 0; };
+    const a = prom(v.slice(0, nH - 6)), b = prom(v.slice(nH - 6));
+    return a > 0 && b > 0 ? Math.min(0.04, Math.max(0, Math.pow(b / a, 1 / 6) - 1)) : null;
+  };
+  const tasas = filas.map((f, i) => tasaDe(c.filas[i].v)).filter(t => t !== null).sort((a, b) => a - b);
+  const tGen = tasas.length ? tasas[Math.floor(tasas.length / 2)] : 0.025;
+  const res = filas.map((f, i) => {
+    const v = c.filas[i].v;
+    const t0 = tasaDe(v), r = Math.max(0, (t0 === null ? tGen : t0) + delta);
+    const ult6 = v.slice(nH - 6), nz6 = ult6.filter(x => x > 0);
+    const ult3 = v.slice(nH - 3);
+    const prom3 = ult3.reduce((a, x) => a + x, 0) / 3;
+    const out = { fila: i, tasa: r, prom3: prom3, v: prox.map(() => 0), regla: "" };
+    const sube = (base, desde) => prox.map((m, k) => base * Math.pow(1 + r, desde + k));
+    if (f.tipo === "Gastos Eventuales") {
+      const prom = v.reduce((a, x) => a + x, 0) / nH;
+      out.regla = prom > 0 ? "Eventual: promedio de 12 meses" : "Sin pagos en 12 meses";
+      if (prom > 0) out.v = sube(prom, nH / 2 + 0.5);
+      return out;
+    }
+    if (!v.slice(nH - 4).some(x => x > 0)) { out.regla = v.some(x => x > 0) ? "Sin pagos en los últimos 4 meses" : "Sin pagos en 12 meses"; return out; }
+    let ultimo = nH - 1; while (!(v[ultimo] > 0)) ultimo--;
+    const cv = l => { const m = l.reduce((a, x) => a + x, 0) / l.length; return Math.sqrt(l.reduce((a, x) => a + (x - m) * (x - m), 0) / l.length) / m; };
+    const prom6 = nz6.reduce((a, x) => a + x, 0) / nz6.length;
+    const desv = nz6.length >= 3 ? cv(nz6) : 0;
+    // Los últimos 3 pagos parejos (desvío ≤ 3%, lo que da subir hasta ~4% por mes) marcan un nivel
+    // nuevo aunque antes fuera distinto (un aumento grande o una baja que se mantuvo).
+    const nz3 = nz6.slice(-3), parejo3 = nz3.length === 3 && cv(nz3) <= 0.03;
+    // Empezó en los últimos 6 meses: el primer pago puede ser de medio mes; vale el último.
+    const nuevo = !v.slice(0, nH - 6).some(x => x > 0);
+    if (nuevo) {
+      out.regla = "Nuevo: último pago";
+      out.v = sube(v[ultimo], nH - ultimo);
+    } else if (nz6.length < 5 && nz6.length >= 2 && !parejo3) {
+      out.regla = "Periódico: promedio de 6 meses (" + nz6.length + " con pago)";
+      out.v = sube(ult6.reduce((a, x) => a + x, 0) / 6, 3.5);
+    } else if (desv > 0.08 && !parejo3) {
+      out.regla = "Variable: promedio de 6 meses";
+      out.v = sube(prom6, 3.5);
+    } else {
+      out.regla = "Ajuste mensual: último pago";
+      out.v = sube(v[ultimo], nH - ultimo);
+    }
+    return out;
+  });
+  // Cuotas de planes de pago pendientes en Compromisos (en pesos), por mes de vencimiento.
+  const planes = prox.map(m => (compromisos || []).filter(x => x["Categoría"] === "Plan de pago" && x["Estado"] !== "Pagado" && x["Moneda"] !== "USD" &&
+    fechaAOrden(x["Fecha de Vencimiento"] || "").substring(0, 7) === m).reduce((a, x) => a + Math.abs(parseImporte(x["Monto"])), 0));
+  const tot = prox.map((m, k) => res.reduce((a, x) => a + x.v[k], 0) + planes[k]);
+  return { filas: res, planes: planes, total: tot, tGen: tGen };
+}
+
+function estrPrevisionCard(e) {
+  const hoy = hoyIso().substring(0, 7);
+  const hist = Array.from({ length: 12 }, (_, i) => sumarMesesIso(hoy + "-01", i - 12).substring(0, 7));
+  const prox = Array.from({ length: 6 }, (_, i) => sumarMesesIso(hoy + "-01", i).substring(0, 7));
+  const eh = Object.assign({}, e, { meses: hist, tc: hist.map(() => 0) });
+  const c = estrCalcular(eh);
+  const esc = {};
+  Object.keys(ESTR_PREV_ESC).forEach(k => { esc[k] = estrPrevision(e.filas, c, hist, prox, ESTR_PREV_ESC[k].d, compromisosDatos); });
+  const p = esc[estrPrevEsc];
+  const sum = l => l.reduce((a, x) => a + x, 0);
+
+  const card = el("div", "ex-card ex-prevision");
+  const head = el("div", "ex-card-head");
+  const t = el("div");
+  t.append(el("h3", null, "Previsión de gastos"),
+    el("p", null, mesLargo(prox[0] + "-01") + " a " + mesLargo(prox[prox.length - 1] + "-01") + " · con lo pagado de " + mesLargo(hist[0] + "-01") + " a " + mesLargo(hist[hist.length - 1] + "-01") + "."));
+  const seg = el("div", "ex-seg");
+  seg.setAttribute("role", "group");
+  seg.setAttribute("aria-label", "Escenario");
+  Object.keys(ESTR_PREV_ESC).forEach(k => {
+    const b = el("button", estrPrevEsc === k ? "activo" : "", ESTR_PREV_ESC[k].txt);
+    b.type = "button";
+    b.setAttribute("aria-pressed", estrPrevEsc === k ? "true" : "false");
+    b.title = k === "central" ? "Cada concepto a su tasa" : (k === "bajo" ? "0,75 punto menos por mes en cada tasa" : "1 punto más por mes en cada tasa");
+    b.addEventListener("click", () => { if (estrPrevEsc !== k) { estrPrevEsc = k; renderEstructura(); } });
+    seg.append(b);
+  });
+  head.append(t, seg);
+  card.append(head);
+
+  const ult3 = sum(hist.slice(-3).map((m, k) => c.sub[hist.length - 3 + k])) / 3;
+  const res = el("div", "ex-resumen");
+  const ent = v => "$ " + fmtEntero(v);
+  [["Total " + prox.length + " meses", ent(sum(p.total)), "Rango " + estrCorto(sum(esc.bajo.total)) + " a " + estrCorto(sum(esc.alto.total))],
+    ["Promedio mensual previsto", ent(sum(p.total) / prox.length), ult3 ? "Últimos 3 meses: " + estrCorto(ult3) + "/mes" : ""],
+    [estrNombreMes(prox[prox.length - 1]) + " " + prox[prox.length - 1].substring(0, 4), ent(p.total[p.total.length - 1]), "Último mes de la previsión"],
+    ["Planes de pago cargados", ent(sum(p.planes)), "Cuotas pendientes en Compromisos"]].forEach(x => {
+    const dd = el("div");
+    dd.append(el("span", null, x[0]), el("b", null, x[1]));
+    if (x[2]) dd.append(el("small", null, x[2]));
+    res.append(dd);
+  });
+  card.append(res);
+
+  const tabla = el("table", "estr-tabla ex-prev-tabla");
+  const cab = el("tr");
+  cab.append(el("th", "estr-col-nombre", "Concepto"), el("th", null, "Cómo se proyecta"), el("th", "num", "Tasa/mes"), el("th", "num", "Prom. últ. 3"));
+  prox.forEach(m => cab.append(el("th", "num", mesCorto(m + "-01", true))));
+  cab.append(el("th", "num estr-col-total", "Total"));
+  const thead = el("thead"); thead.append(cab); tabla.append(thead);
+  const tbody = el("tbody");
+  const n0 = v => v > 0 ? fmtEntero(v) : "—";
+  ESTR_TIPOS.forEach(tipo => {
+    const filas = p.filas.filter(x => e.filas[x.fila].tipo === tipo);
+    if (!filas.length) return;
+    const sub = prox.map((m, k) => sum(filas.map(x => x.v[k])));
+    const trg = el("tr", "estr-grupo");
+    trg.append(el("td", "estr-col-nombre", ESTR_TITULO_TIPO[tipo]), el("td"), el("td"), el("td", "num", n0(sum(filas.map(x => x.prom3)))));
+    sub.forEach(v => trg.append(el("td", "num", n0(v))));
+    trg.append(el("td", "num estr-col-total", n0(sum(sub))));
+    tbody.append(trg);
+    filas.forEach(x => {
+      const tr = el("tr", "estr-fila" + (sum(x.v) > 0 ? "" : " ex-prev-cero"));
+      tr.append(el("td", "estr-col-nombre", e.filas[x.fila].nombre), el("td", "ex-prev-regla", x.regla),
+        el("td", "num", sum(x.v) > 0 ? estrPct(x.tasa) : "—"), el("td", "num", n0(x.prom3)));
+      x.v.forEach(v => tr.append(el("td", "num", n0(v))));
+      tr.append(el("td", "num estr-col-total", n0(sum(x.v))));
+      tbody.append(tr);
+    });
+  });
+  if (sum(p.planes) > 0) {
+    const tr = el("tr", "estr-grupo");
+    tr.append(el("td", "estr-col-nombre", "Planes de pago"), el("td", "ex-prev-regla", "Cuotas cargadas en Compromisos"), el("td"), el("td"));
+    p.planes.forEach(v => tr.append(el("td", "num", n0(v))));
+    tr.append(el("td", "num estr-col-total", n0(sum(p.planes))));
+    tbody.append(tr);
+  }
+  tabla.append(tbody);
+  const tfoot = el("tfoot");
+  Object.keys(ESTR_PREV_ESC).forEach(k => {
+    const tr = el("tr", k === estrPrevEsc ? "ex-prev-activo" : "");
+    tr.append(el("td", "estr-col-nombre", "Total " + ESTR_PREV_ESC[k].txt.toLowerCase()), el("td"), el("td"), el("td", "num", k === "central" ? n0(ult3) : ""));
+    esc[k].total.forEach(v => tr.append(el("td", "num", n0(v))));
+    tr.append(el("td", "num estr-col-total", n0(sum(esc[k].total))));
+    tfoot.append(tr);
+  });
+  tabla.append(tfoot);
+  card.append(envolverTabla(tabla));
+  card.append(el("p", "ex-prev-nota",
+    "Cada concepto se proyecta con lo pagado en los últimos 12 meses cerrados. Ajuste mensual: el último pago sube a la tasa del concepto. " +
+    "Variable: promedio de los últimos 6 meses, actualizado. Periódico: promedio de 6 meses contando los meses sin pago. Eventual: promedio de 12 meses. " +
+    "Sin pagos en los últimos 4 meses: se da por terminado. La tasa compara la primera y la segunda mitad del año (entre 0% y 4% mensual; si falta, " +
+    estrPct(p.tGen) + ", la mediana). No incluye consumos de tarjeta sin asignar, gastos en dólares ni planes de pago nuevos."));
   return card;
 }
 
