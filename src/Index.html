@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://cdnjs.cloudflare.com">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650;700&family=IBM+Plex+Serif:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=Cinzel:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;650;700&family=IBM+Plex+Serif:wght@500;600&family=IBM+Plex+Mono:wght@400;500&family=Cinzel:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&family=Sora:wght@600;700;800&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet">
 <style>
   /* =====================================================================
      ESTÉTICA INSTITUCIONAL MODERNA (banca digital)
@@ -1240,6 +1240,22 @@
   .modal-overlay.is-open { opacity: 1; visibility: visible; transition: opacity .18s; }
   .modal { width: 100%; max-width: 640px; max-height: 90vh; display: flex; flex-direction: column; background: var(--surface); border-radius: 16px; box-shadow: var(--shadow-lg); transform: translateY(8px) scale(.99); transition: transform .2s ease-out; overflow: hidden; }
   .modal-overlay.is-open .modal { transform: none; }
+  /* ¿Este movimiento corresponde a…? */
+  .par-cont { margin: 0 0 10px; }
+  .par-mov { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+  .par-mov > div { min-width: 0; }
+  .par-mov b { display: block; font-size: 15px; color: var(--text); overflow-wrap: anywhere; }
+  .par-mov small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--muted); }
+  .par-monto { font-size: 18px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--text); }
+  .par-prop { margin-top: 14px; }
+  .par-preg { margin: 0; font-size: 16px; color: var(--text); }
+  .par-cat { margin: 4px 0 0; }
+  .par-razones { margin: 10px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
+  .par-razones li { position: relative; margin: 5px 0; padding-left: 20px; }
+  .par-razones li::before { content: "✓"; position: absolute; left: 2px; color: var(--accent); font-weight: 700; }
+  .par-pie { flex-wrap: wrap; gap: 8px; }
+  .par-pie .par-sel { flex: 1 1 200px; min-width: 0; margin: 0; }
+  .par-pie button { margin: 0; }
   .modal.small { max-width: 460px; }
   .modal__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 18px 22px 10px; }
   .modal__head h3 { font-size: 17px; font-weight: 650; }
@@ -1692,6 +1708,166 @@
     .ex-alerta { grid-template-columns: minmax(0, 1fr) auto; }
     .ex-alerta-sel { grid-column: 1 / -1; }
   }
+  /* ===== Estructura: interfaz ejecutiva (vistas, línea de meses, bento, lista + inspector) ===== */
+  .ex { padding: 18px; background: var(--ex-bg); border: 1px solid var(--ex-line); border-radius: 20px; }
+  .ex h3, .ex-hero-val, .ex-dn-val { font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif; }
+  .ex .ex-card, .ex .ex-kpi { box-shadow: none; }
+  .ex-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .ex-vistas { background: var(--ex-card); }
+  .ex-vistas button { display: inline-flex; align-items: center; gap: 7px; }
+  .ex-badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; font-size: 11.5px; font-weight: 700; color: var(--ex-warn); background: var(--ex-warn-bg); }
+  .ex-tl { display: flex; gap: 6px; margin-bottom: 14px; padding: 5px; overflow-x: auto; background: var(--ex-card); border: 1px solid var(--ex-line); border-radius: 99px; scrollbar-width: none; }
+  .ex-tl::-webkit-scrollbar { display: none; }
+  .ex-tl-mes { flex: 1 0 64px; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 7px 6px 8px; border-radius: 99px; color: var(--ex-ink-2); cursor: pointer; }
+  .ex-tl-mes:hover { background: var(--ex-soft); color: var(--ex-ink); }
+  .ex-tl-nom { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .ex-tl-nivel { display: block; width: 60%; height: 3px; border-radius: 99px; background: var(--ex-soft); overflow: hidden; }
+  .ex-tl-nivel span { display: block; height: 100%; border-radius: 99px; background: var(--ex-line-2); }
+  .ex-tl-mes.futuro { opacity: .5; }
+  .ex-tl-mes.hoy .ex-tl-nom::after { content: ""; display: inline-block; width: 5px; height: 5px; margin-left: 4px; border-radius: 50%; background: var(--ex-teal); vertical-align: middle; }
+  .ex-tl-mes.activo { background: var(--ex-ink); color: var(--ex-card); opacity: 1; }
+  .ex-tl-mes.activo .ex-tl-nivel { background: color-mix(in srgb, var(--ex-card) 20%, transparent); }
+  .ex-tl-mes.activo .ex-tl-nivel span { background: var(--ex-pos); }
+  /* Bento */
+  .ex-bento { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; margin-bottom: 14px; }
+  .ex-bento .ex-card { margin-bottom: 0; }
+  .ex-hero { display: flex; flex-direction: column; gap: 10px; }
+  .ex-hero-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; flex-wrap: wrap; }
+  .ex-hero-izq { min-width: 0; }
+  .ex-eyebrow { display: block; font-size: 11.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--ex-ink-3); }
+  .ex-hero-val { margin-top: 6px; font-size: clamp(26px, 2.6vw, 36px); font-weight: 700; letter-spacing: -0.03em; line-height: 1.1; color: var(--ex-ink); white-space: nowrap; }
+  .ex-hero-linea { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
+  .ex-pill { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 99px; font-size: 12.5px; font-weight: 650; white-space: nowrap; }
+  .ex-pill-up { color: var(--ex-neg); background: var(--ex-neg-bg); }
+  .ex-pill-down { color: var(--ex-pos); background: var(--ex-pos-bg); }
+  .ex-pill-nd { color: var(--ex-ink-2); background: var(--ex-soft); }
+  .ex-hero-usd { font-size: 12.5px; color: var(--ex-ink-3); }
+  .ex-ratio { display: flex; flex-direction: column; gap: 4px; min-width: 190px; padding: 10px 12px; border: 1px solid var(--ex-line); border-radius: 12px; }
+  .ex-ratio b { font-size: 15px; font-weight: 650; color: var(--ex-ink); }
+  .ex-ratio .ex-split { margin-top: 4px; }
+  .ex-ratio small { font-size: 11.5px; color: var(--ex-ink-3); }
+  .ex-anual-box { margin: 2px -4px -4px; }
+  .ex-anual { display: block; width: 100%; height: auto; }
+  .ex-anual-barra { fill: var(--ex-line-2); transition: fill .15s; }
+  .ex-graf-mes:hover .ex-anual-barra { fill: color-mix(in srgb, var(--ex-teal) 55%, var(--ex-line-2)); }
+  .ex-graf-mes.activo .ex-anual-barra { fill: var(--ex-teal); }
+  .ex-anual-valor { fill: var(--ex-ink); font: 650 11.5px "Inter", system-ui, sans-serif; }
+  .ex-anual-prom { fill: var(--ex-ink-3); font: 500 10.5px "Inter", system-ui, sans-serif; }
+  .ex-dn-card { display: flex; flex-direction: column; }
+  .ex-dn-cuerpo { display: grid; grid-template-columns: 150px minmax(0, 1fr); align-items: center; gap: 14px; flex: 1; }
+  .ex-dn { width: 150px; height: 150px; }
+  .ex-dn-fondo { fill: none; stroke: var(--ex-soft); stroke-width: 18; }
+  .ex-dn-seg { fill: none; stroke: var(--cat); stroke-width: 18; cursor: pointer; transition: opacity .15s, stroke-width .15s; outline: none; }
+  .ex-dn-seg:hover, .ex-dn-seg:focus-visible { stroke-width: 22; }
+  .ex-dn-seg.apagado { opacity: .22; }
+  .ex-dn-val { fill: var(--ex-ink); font-size: 16px; font-weight: 700; }
+  .ex-dn-sub { fill: var(--ex-ink-3); font: 500 10.5px "Inter", system-ui, sans-serif; }
+  .ex-dn-ley { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .ex-dn-fila { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto auto; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border-radius: 8px; font-size: 12.5px; color: var(--ex-ink); text-align: left; cursor: pointer; }
+  .ex-dn-fila:hover { background: var(--ex-soft); }
+  .ex-dn-fila.activo { background: color-mix(in srgb, var(--cat) 12%, transparent); }
+  .ex-dn-fila.apagado { opacity: .5; }
+  .ex-dn-nom { font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ex-dn-pct { font-weight: 650; color: var(--ex-ink-2); }
+  .ex-dn-monto { min-width: 58px; text-align: right; color: var(--ex-ink-3); }
+  .ex-pill-accion { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 12px; padding: 9px 12px; border-radius: 99px; font-size: 13px; font-weight: 600; color: var(--ex-ink); background: var(--ex-warn-bg); border: 1px solid color-mix(in srgb, var(--ex-warn) 25%, transparent); cursor: pointer; }
+  .ex-pill-accion:hover { border-color: var(--ex-warn); }
+  .ex-pill-accion .ex-flecha { margin-left: auto; color: var(--ex-warn); font-weight: 700; }
+  /* Lista + inspector */
+  .ex-md { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 14px; align-items: start; }
+  .ex-md .ex-card { margin-bottom: 0; }
+  .ex-master { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+  .ex-master .ex-busca { flex: none; }
+  .ex .ex-master .ex-busca input { box-sizing: border-box; }
+  .ex-insp-tabla th { background: transparent; }
+  .ex-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ex-pill-cat { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 99px; border: 1px solid var(--ex-line); background: var(--ex-card); font-size: 12.5px; font-weight: 550; color: var(--ex-ink-2); cursor: pointer; white-space: nowrap; }
+  .ex-pill-cat:hover { border-color: var(--ex-line-2); color: var(--ex-ink); }
+  .ex-pill-cat.activo { background: var(--ex-ink); border-color: var(--ex-ink); color: var(--ex-card); }
+  .ex-subpills { padding: 8px; border-radius: 12px; background: var(--ex-soft); }
+  .ex-pill-sub.activo { background: var(--cat, var(--ex-c3)); border-color: transparent; color: #fff; }
+  .ex-pill-ico svg { display: block; width: 14px; height: 14px; }
+  .ex-rapidos { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ex-chipf { padding: 4px 10px; border-radius: 8px; border: 1px dashed var(--ex-line-2); background: transparent; font-size: 12px; font-weight: 550; color: var(--ex-ink-2); cursor: pointer; }
+  .ex-chipf:hover { color: var(--ex-ink); border-style: solid; }
+  .ex-chipf.activo { border-style: solid; border-color: var(--ex-teal); color: var(--ex-teal); background: color-mix(in srgb, var(--ex-teal) 9%, transparent); }
+  .ex-lista { display: flex; flex-direction: column; max-height: 640px; overflow-y: auto; margin: 0 -6px; padding: 0 6px; }
+  .ex-lista > * { flex-shrink: 0; }
+  .ex-lista-cab { padding: 2px 4px 6px; font-size: 12px; color: var(--ex-ink-3); }
+  .ex-lista-grupo { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 8px; padding: 8px 6px 6px; background: var(--ex-card); font-size: 11px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--ex-ink-3); }
+  .ex-lista-sub { margin-left: auto; letter-spacing: 0; text-transform: none; font-weight: 600; color: var(--ex-ink-2); }
+  .ex-item { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 72px auto; align-items: center; gap: 10px; width: 100%; padding: 9px 10px 9px 14px; border-radius: 10px; border: 1px solid transparent; text-align: left; cursor: pointer; color: var(--ex-ink); }
+  .ex-item::before { content: ""; position: absolute; left: 4px; top: 12px; bottom: 12px; width: 3px; border-radius: 3px; background: var(--cat); opacity: .55; }
+  .ex-item:hover { background: var(--ex-soft); }
+  .ex-item.activo { background: color-mix(in srgb, var(--cat) 9%, var(--ex-card)); border-color: color-mix(in srgb, var(--cat) 35%, transparent); }
+  .ex-item.activo::before { opacity: 1; }
+  .ex-item-nom { min-width: 0; }
+  .ex-item-nom b { display: block; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ex-item-nom small { display: block; font-size: 11.5px; color: var(--ex-ink-3); }
+  .ex-item-der { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  .ex-item-der .ex-var { padding: 1px 7px; font-size: 11px; }
+  .ex-spark { width: 72px; height: 24px; }
+  .ex-spark-linea { fill: none; stroke: var(--cat); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+  .ex-spark-punto { fill: var(--cat); }
+  .ex-spark-vacia { stroke: var(--ex-line); stroke-width: 1.5; stroke-dasharray: 3 3; }
+  .ex-insp { position: sticky; top: 76px; padding: 18px 20px; }
+  .ex-insp-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .ex-insp-head h3 { margin: 8px 0 0; font-size: 21px; font-weight: 700; letter-spacing: -0.02em; color: var(--ex-ink); }
+  .ex-insp-acc button { margin: 0; white-space: nowrap; }
+  .ex-insp .ex-panel-chips { margin: 10px 0 14px; }
+  .ex-insp-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .ex-insp-tabla-wrap { overflow-x: auto; }
+  .ex-insp-tabla { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .ex-insp-tabla th { padding: 6px 8px; text-align: left; font-size: 10.5px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--ex-ink-3); border-bottom: 1px solid var(--ex-line); }
+  .ex-insp-tabla td { padding: 9px 8px; border-bottom: 1px solid var(--ex-line); vertical-align: middle; color: var(--ex-ink); }
+  .ex-insp-tabla .num { text-align: right; font-weight: 600; white-space: nowrap; }
+  .ex-insp-fecha, .ex-insp-ref { white-space: nowrap; color: var(--ex-ink-2) !important; }
+  .ex-insp-conc b { display: block; font-weight: 600; }
+  .ex-insp-conc small { display: block; color: var(--ex-ink-3); }
+  .ex-insp-q { text-align: right; width: 1%; }
+  .ex-pend .ex-sug-cuerpo { max-height: none; padding: 0; border-top: 0; }
+  .estr-tabla td.ex-calor { background: color-mix(in srgb, var(--ex-teal) var(--calor), transparent); }
+  @media (max-width: 1100px) {
+    .ex-bento { grid-template-columns: minmax(0, 1fr); }
+    .ex-insp-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 960px) {
+    .ex-md { grid-template-columns: minmax(0, 1fr); }
+    .ex-insp { position: static; }
+    .ex-lista { max-height: 420px; }
+  }
+  @media (max-width: 760px) {
+    .ex { padding: 10px; border-radius: 14px; }
+    .ex-vistas { width: 100%; overflow-x: auto; }
+    .ex-dn-cuerpo { grid-template-columns: 1fr; justify-items: center; }
+    .ex-dn-ley { width: 100%; }
+    .ex-ratio { min-width: 0; width: 100%; }
+    .ex-item { grid-template-columns: minmax(0, 1fr) auto; }
+    .ex-item .ex-spark { display: none; }
+    .ex-insp { padding: 14px 12px; }
+    .ex-insp-head { flex-direction: column; }
+    .ex-insp-ref { display: none; }
+  }
+  /* Los botones nuevos no toman los estilos generales de los botones del tema. */
+  :root:root:root:root .ex :is(button.ex-tl-mes, button.ex-pill-cat, button.ex-chipf, button.ex-item, button.ex-dn-fila, button.ex-pill-accion) {
+    height: auto; min-height: 0; margin: 0; transform: none; background-image: none; box-shadow: none; text-transform: none; letter-spacing: normal; font-family: inherit; line-height: 1.3; }
+  :root:root:root:root .ex button.ex-tl-mes { padding: 7px 6px 8px; border: 0; border-radius: 99px; background: transparent; color: var(--ex-ink-2); }
+  :root:root:root:root .ex button.ex-tl-mes:hover { background: var(--ex-soft); color: var(--ex-ink); }
+  :root:root:root:root .ex button.ex-tl-mes.activo { background: var(--ex-ink); color: var(--ex-card); }
+  :root:root:root:root .ex button.ex-pill-cat { padding: 5px 11px; border: 1px solid var(--ex-line); border-radius: 99px; background: var(--ex-card); color: var(--ex-ink-2); font-size: 12.5px; font-weight: 550; }
+  :root:root:root:root .ex button.ex-pill-cat.activo { background: var(--ex-ink); border-color: var(--ex-ink); color: var(--ex-card); }
+  :root:root:root:root .ex button.ex-pill-sub.activo { background: var(--ex-c3); border-color: transparent; color: #fff; }
+  :root:root:root:root .ex button.ex-chipf { padding: 4px 10px; border: 1px dashed var(--ex-line-2); border-radius: 8px; background: transparent; color: var(--ex-ink-2); font-size: 12px; font-weight: 550; }
+  :root:root:root:root .ex button.ex-chipf.activo { border-style: solid; border-color: var(--ex-teal); color: var(--ex-teal); background: color-mix(in srgb, var(--ex-teal) 9%, transparent); }
+  :root:root:root:root .ex button.ex-item { padding: 9px 10px 9px 14px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--ex-ink); font-size: inherit; font-weight: inherit; }
+  :root:root:root:root .ex button.ex-item:hover { background: var(--ex-soft); }
+  :root:root:root:root .ex button.ex-item.activo { background: color-mix(in srgb, var(--cat) 9%, var(--ex-card)); border-color: color-mix(in srgb, var(--cat) 35%, transparent); }
+  :root:root:root:root .ex button.ex-dn-fila { padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--ex-ink); font-size: 12.5px; font-weight: 400; }
+  :root:root:root:root .ex button.ex-dn-fila:hover { background: var(--ex-soft); }
+  :root:root:root:root .ex button.ex-dn-fila.activo { background: color-mix(in srgb, var(--cat) 12%, transparent); }
+  :root:root:root:root .ex button.ex-pill-accion { padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--ex-warn) 25%, transparent); border-radius: 99px; background: var(--ex-warn-bg); color: var(--ex-ink); font-size: 13px; font-weight: 600; }
+  :root:root:root:root .ex :is(button.ex-tl-mes, button.ex-pill-cat, button.ex-chipf, button.ex-item, button.ex-dn-fila, button.ex-pill-accion):focus-visible { outline: 2px solid var(--ex-teal); outline-offset: 2px; }
+  :root:root:root:root .ex button.ex-pago-btn { padding: 10px 8px; border-radius: 6px; background: transparent; }
   /* Los estilos generales de los botones (densidad compacta: altura 34px; interfaces libro, tablero y
      bolsillo: bordes; tema relieve: degradé y sombra) no se aplican a las filas y botones de esta vista. */
   :root:root:root:root :is(.ex, .ex-panel-capa) :is(.ex-seg button, button.ex-mes, button.ex-cat-tog, button.ex-icon-btn, button.ex-link, button.ex-conc-fila, button.ex-peso-fila, button.ex-pago-btn, button.ex-sub-cab, button.ex-sub-fila) {
@@ -3091,7 +3267,7 @@
     <div class="page-head">
       <div>
         <h1>Estructura</h1>
-        <p class="sub">Gastos estructurales y mensuales: lo pagado cada mes en las seis categorías, según los movimientos, cheques y tarjetas cargados. Elegí un mes y tocá una categoría o un concepto para ver el detalle.</p>
+        <p class="sub">Gastos estructurales y mensuales: lo pagado cada mes por categoría y concepto, según los movimientos, cheques y tarjetas cargados. Elegí un mes y un concepto para ver su detalle.</p>
       </div>
       <div class="actions" style="margin-top:0">
         <button id="btnRefrescarEstructura" class="secondary" type="button">Actualizar</button>
@@ -4261,6 +4437,15 @@
       <button class="secondary" id="confirmNo" type="button">Cancelar</button>
       <button class="danger" id="confirmSi" type="button">Eliminar</button>
     </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: ¿ESTE MOVIMIENTO CORRESPONDE A…? (Estructura) ===================== -->
+<div class="modal-overlay" id="modalParecido">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="parTitulo">
+    <div class="modal__head"><h3 id="parTitulo">¿Este movimiento corresponde a…?</h3></div>
+    <div class="modal__body" id="parCuerpo"></div>
+    <div class="modal__foot par-pie" id="parPie"></div>
   </div>
 </div>
 
@@ -7565,6 +7750,11 @@ $("btnGuardar").addEventListener("click", async () => {
       .concat(pendientesCheques.filter(r => r.tipoCheque === "Emitido").map(r => ((r.parsed || []).find(p => p.Campo === "Titular") || {}).Valor)));
     transferenciasCargadas = false;
     chequesCargados = false;
+    // Los pagos recién guardados que se parecen a un concepto de la Estructura sin entrar en él.
+    const iTipo = HEADERS_CHEQUES.indexOf("Tipo"), iNum = HEADERS_CHEQUES.indexOf("N° de Cheque");
+    estrPreguntarParecidos(pendientesTransferencias.filter(r => r.numeroInterno).map(r => "mov:" + r.numeroInterno)
+      .concat(pendientesResumen.reduce((a, r) => a.concat((r.movimientos || []).filter(m => m.incluir && m.numeroInterno).map(m => "mov:" + m.numeroInterno)), []))
+      .concat(pendientesCheques.filter(r => !r.duplicado).map(r => filaDesde(r, HEADERS_CHEQUES)).filter(f => f[iTipo] === "Emitido" && f[iNum]).map(f => "cheque:" + f[iNum])));
   } catch (err) {
     setStatus(st, "Error al guardar: " + msgErr(err), "msg-error");
     toast("Error al guardar: " + msgErr(err), "error");
@@ -7760,7 +7950,7 @@ async function guardarEfectivoManual() {
     transferenciasCargadas = false;
     if ($("vista-efectivo").classList.contains("active")) cargarVistaPlanilla("efectivo", true);
     else if ($("vista-transferencias").classList.contains("active")) cargarTransferencias(true);
-    setTimeout(() => cerrarModal("modalManual"), 900);
+    setTimeout(() => { cerrarModal("modalManual"); estrPreguntarParecidos(res.numeros && res.numeros[0] ? ["mov:" + res.numeros[0]] : []); }, 900);
   } catch (err) {
     setStatus(st, "Error al guardar: " + msgErr(err), "hint msg-error");
   } finally {
@@ -8049,7 +8239,9 @@ $("modalManualGuardar").addEventListener("click", async () => {
         transferenciasCargadas = false;
         if ($("vista-transferencias").classList.contains("active")) cargarTransferencias(true);
       }
-      setTimeout(() => cerrarModal("modalManual"), 900);
+      const claveNueva = esCheque ? (tipoCheque === "Emitido" && lookup["N° de Cheque"] ? "cheque:" + lookup["N° de Cheque"] : "")
+        : (res.numeros && res.numeros[0] ? "mov:" + res.numeros[0] : "");
+      setTimeout(() => { cerrarModal("modalManual"); estrPreguntarParecidos([claveNueva]); }, 900);
     } else {
       setStatus(st, "No se guardó: ya existía un registro con esos mismos datos.", "hint msg-error");
     }
@@ -27190,11 +27382,12 @@ function listaEditableEst(etiqueta, actual, porDefecto, clave, maximo, ayuda) {
 // no toma la luz ni la limpieza del galpón). Todo se puede cambiar después en "Editar conceptos".
 // Vehículos va al final y se divide en subcategorías (versión 4, dic. 2026): cada concepto de
 // Vehículos lleva en "sub" si es de los autos personales, familiares o de trabajo.
-const ESTR_TIPOS = ["Alquiler", "Honorarios", "Estructura y Servicios", "Gastos Eventuales", "Gastos A. Sammartino", "Vehículos"];
+// Gastos Eventuales ya no es una categoría (dic. 2026): lo que quedaba ahí pasa a Estructura y Servicios.
+const ESTR_TIPOS = ["Alquiler", "Honorarios", "Estructura y Servicios", "Gastos A. Sammartino", "Vehículos"];
 const ESTR_TITULO_TIPO = { "Alquiler": "Alquiler", "Honorarios": "Honorarios", "Vehículos": "Vehículos", "Estructura y Servicios": "Estructura y Servicios",
   "Gastos Eventuales": "Gastos Eventuales", "Gastos A. Sammartino": "Gastos A. Sammartino" };
 const ESTR_SUBS = { "Vehículos": ["Personales", "Familiares", "Laborales"] };
-const ESTR_TIPO_VIEJO = { "Otros": "Estructura y Servicios" };
+const ESTR_TIPO_VIEJO = { "Otros": "Estructura y Servicios", "Gastos Eventuales": "Estructura y Servicios" };
 const ESTR_V3 = [
   ["Oficina Córdoba", "Alquiler", "alquiler oficina", ["Alquiler oficina", "Comisión oficina"]],
   ["Galpón Bandera", "Alquiler", "alquiler galpon bandera", ["Galpón Bandera"]],
@@ -27366,7 +27559,11 @@ function estrNormalizar(e) {
     tcBna: num(e.tcBna) || base.tcBna,
     tcBnaFecha: String(e.tcBnaFecha || ""),
     // Pagos quitados a mano porque no corresponden: { "mov:123": "Concepto del que se quitó" }.
-    excluidos: e.excluidos && typeof e.excluidos === "object" && !Array.isArray(e.excluidos) ? Object.assign({}, e.excluidos) : {}
+    excluidos: e.excluidos && typeof e.excluidos === "object" && !Array.isArray(e.excluidos) ? Object.assign({}, e.excluidos) : {},
+    // Movimientos parecidos que se confirmaron a mano: { "mov:123": "Concepto" }, y los que se
+    // contestó que no corresponden a ninguno: { "mov:124": 1 } (no se vuelven a preguntar).
+    asignados: e.asignados && typeof e.asignados === "object" && !Array.isArray(e.asignados) ? Object.assign({}, e.asignados) : {},
+    noCorresponde: e.noCorresponde && typeof e.noCorresponde === "object" && !Array.isArray(e.noCorresponde) ? Object.assign({}, e.noCorresponde) : {}
   };
   // Versión 1 → 2: Candela ya no está (la reemplaza Julieta) y se suma Francisco.
   if (!(Number(e.version) >= 2)) {
@@ -27405,7 +27602,8 @@ function estrNormalizar(e) {
   }
   // Versión 5 → 6: Gastos Andrés pasa de Gastos Eventuales a Gastos A. Sammartino (primero de su grupo).
   if (!(Number(e.version) >= 6)) {
-    const k = r.filas.findIndex(f => normalizar(f.nombre).trim() === "GASTOS ANDRES" && f.tipo === "Gastos Eventuales");
+    // (Gastos Eventuales ya llega como Estructura y Servicios: ver ESTR_TIPO_VIEJO.)
+    const k = r.filas.findIndex(f => normalizar(f.nombre).trim() === "GASTOS ANDRES" && (f.tipo === "Gastos Eventuales" || f.tipo === "Estructura y Servicios"));
     if (k >= 0) {
       const f = r.filas.splice(k, 1)[0];
       f.tipo = "Gastos A. Sammartino";
@@ -27553,13 +27751,11 @@ async function asegurarConsumosTarjeta(forzar) {
   tjConsumosCargados = true;
 }
 
-// Reparte los pagos de los meses de la estructura entre las filas. Devuelve por fila los importes
-// de cada mes y sus pagos, los totales y los pagos de alquileres u honorarios que no son de ninguna.
-function estrCalcular(e) {
-  const grupos = e.filas.map(estrGrupos);
-  const filas = e.filas.map(() => ({ v: e.meses.map(() => 0), u: e.meses.map(() => 0), pagos: [] }));
-  const sueltos = [], excluidos = [];
-  const desde = e.meses[0], hasta = e.meses[e.meses.length - 1];
+// Concepto (índice de fila, o −1) de un pago: el que se le asignó a mano (consumos de tarjeta y
+// movimientos confirmados en "¿Este movimiento corresponde a…?") o, si no, el de la búsqueda que pide
+// más palabras. No mira los pagos quitados (eso lo hace quien llama).
+function estrUbicador(e, grupos) {
+  const g = grupos || e.filas.map(estrGrupos);
   const porNombre = {};
   e.filas.forEach((f, i) => { porNombre[normalizar(f.nombre)] = i; });
   // Consumos de tarjeta asignados con el nombre anterior de un concepto (versión 3 → 4).
@@ -27567,14 +27763,29 @@ function estrCalcular(e) {
     const nuevo = porNombre[normalizar(ESTR_RENOMBRES[viejo])];
     if (porNombre[viejo] == null && nuevo != null) porNombre[viejo] = nuevo;
   });
+  return p => {
+    const asig = p.asignado || (e.asignados && e.asignados[p.clave]);
+    if (asig) return porNombre[normalizar(asig)] == null ? -1 : porNombre[normalizar(asig)];
+    let k = -1, mejor = 0;
+    g.forEach((gr, i) => { const s = estrPuntaje(gr, p.palabras); if (s > mejor) { mejor = s; k = i; } });
+    return k;
+  };
+}
+
+// Reparte los pagos de los meses de la estructura entre las filas. Devuelve por fila los importes
+// de cada mes y sus pagos, los totales y los pagos de alquileres u honorarios que no son de ninguna.
+function estrCalcular(e) {
+  const grupos = e.filas.map(estrGrupos);
+  const filas = e.filas.map(() => ({ v: e.meses.map(() => 0), u: e.meses.map(() => 0), pagos: [] }));
+  const sueltos = [], excluidos = [];
+  const desde = e.meses[0], hasta = e.meses[e.meses.length - 1];
+  const ubicar = estrUbicador(e, grupos);
   estrPagos().forEach(p => {
     if (p.mes < desde || p.mes > hasta) return;
     if (e.excluidos && e.excluidos[p.clave]) { excluidos.push(Object.assign({ deFila: e.excluidos[p.clave] }, p)); return; }
-    let k = -1, mejor = 0;
-    if (p.asignado) k = porNombre[normalizar(p.asignado)] == null ? -1 : porNombre[normalizar(p.asignado)];
-    else grupos.forEach((g, i) => { const s = estrPuntaje(g, p.palabras); if (s > mejor) { mejor = s; k = i; } });
+    const k = ubicar(p);
     if (k < 0) {
-      if (!p.asignado && p.palabras.some(w => w.indexOf("ALQUIL") === 0 || w.indexOf("HONORARIO") === 0)) sueltos.push(p);
+      if (!p.asignado && !(e.asignados && e.asignados[p.clave]) && p.palabras.some(w => w.indexOf("ALQUIL") === 0 || w.indexOf("HONORARIO") === 0)) sueltos.push(p);
       return;
     }
     if (p.usd) filas[k].u[e.meses.indexOf(p.mes)] += p.monto;
@@ -27623,7 +27834,7 @@ function tarjetaTablaEstructura(e, c) {
   const card = el("div", "card estr-card ex-tabla-anual");
   const head = el("div", "estr-head");
   const tit = el("div");
-  tit.append(el("h3", null, "Tabla anual por concepto"),
+  tit.append(el("h3", null, "Matriz de 12 meses por concepto"),
     el("p", "estr-sub", e.filas.length + " conceptos · importes en pesos de los movimientos y cheques pagados" + (sinPagos ? " · " + sinPagos + " sin pagos en el período" : "")));
   head.append(tit);
   card.append(head);
@@ -27682,10 +27893,17 @@ function tarjetaTablaEstructura(e, c) {
       b.addEventListener("click", () => { estrAbierta = estrAbierta === clave ? "" : clave; renderEstructura(); });
       tdN.append(b);
       tr.append(tdN);
+      // Mapa de calor: cada celda, más intensa cuanto más cerca del máximo de su concepto.
+      const maxFila = Math.max(0, ...cf.v);
       e.meses.forEach((m, j) => {
         const n = cf.pagos.filter(p => p.mes === m).length;
         const tit = (cf.v[j] > 0 ? "$ " + formatMonto(cf.v[j]) : "") + (cf.u[j] > 0 ? (cf.v[j] > 0 ? " + " : "") + "US$ " + formatMonto(cf.u[j]) : "");
-        tr.append(celdaMonto(cf.v[j], m, "", tit ? tit + " · " + n + " pago(s)" : "", cf.u[j]));
+        const td = celdaMonto(cf.v[j], m, "", tit ? tit + " · " + n + " pago(s)" : "", cf.u[j]);
+        if (cf.v[j] > 0 && maxFila > 0) {
+          td.classList.add("ex-calor");
+          td.style.setProperty("--calor", Math.round(6 + cf.v[j] / maxFila * 30) + "%");
+        }
+        tr.append(td);
       });
       tr.append(celdaMonto(cf.v.reduce((a, x) => a + x, 0), "", "estr-col-total", "", cf.u.reduce((a, x) => a + x, 0)));
       tbody.append(tr);
@@ -27760,28 +27978,28 @@ function tarjetaTablaEstructura(e, c) {
 }
 
 // ===================== Estructura: vista ejecutiva =====================
-// Arriba: año y mes, buscador, modo (Desglose del mes o Tendencia de 12 meses), la barra de meses y
-// cuatro indicadores del mes elegido. En Desglose, las seis categorías con su total, peso y variación;
-// cada una se abre en sus conceptos. Un concepto o categoría abre un panel lateral con los 12 meses.
-// Los importes son los mismos de estrCalcular (no cambia qué se cuenta).
-const ESTR_COLOR = { "Alquiler": "--ex-c1", "Honorarios": "--ex-c2", "Vehículos": "--ex-c3", "Estructura y Servicios": "--ex-c4", "Gastos Eventuales": "--ex-c5", "Gastos A. Sammartino": "--ex-c6" };
+// Arriba: las vistas (Explorador visual, Matriz 12 meses, Pendientes, Previsión) y la línea de los
+// 12 meses. En el Explorador: un bento con el total del mes sobre las barras del año y un donut con
+// el peso de cada categoría; abajo, la lista de conceptos (buscador, categorías, filtros rápidos,
+// tendencia y variación) y a la derecha el inspector del concepto elegido (12 meses, mínimo, máximo,
+// promedio y los movimientos del mes). Los importes son los mismos de estrCalcular.
+const ESTR_COLOR = { "Alquiler": "--ex-c1", "Honorarios": "--ex-c2", "Vehículos": "--ex-c3", "Estructura y Servicios": "--ex-c4", "Gastos A. Sammartino": "--ex-c6" };
 const ESTR_ICONO = {
   "Alquiler": '<path d="M3 21h18"/><path d="M5 21V8l7-5 7 5v13"/><path d="M10 21v-6h4v6"/>',
   "Honorarios": '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/>',
   "Vehículos": '<path d="M3 17v-4l2.2-5.2A2 2 0 0 1 7 6.5h10a2 2 0 0 1 1.8 1.3L21 13v4"/><path d="M3 13h18"/><circle cx="7.5" cy="17.5" r="1.8"/><circle cx="16.5" cy="17.5" r="1.8"/>',
   "Estructura y Servicios": '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
-  "Gastos Eventuales": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5"/><path d="M12 16h.01"/>',
   "Gastos A. Sammartino": '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>'
 };
-const ESTR_SVG_HIST = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg>';
 
 let estrMesSel = "";        // mes elegido (aaaa-mm)
-let estrModo = "desglose";  // "desglose" o "tendencia"
+let estrModo = "explorar";  // "explorar", "matriz", "pendientes" o "prevision"
 let estrBusca = "";
-let estrCatAbiertas = {};   // categoría → abierta
-var estrPanel = null;       // panel lateral: { tipo } o { fila: índice } (var: mostrarVista lo mira antes de llegar acá)
-let estrCache = null;       // último cálculo (para el buscador y el panel)
-let estrDesgloseNodo = null;
+let estrFiltroCat = "";     // categoría elegida en el donut o en las píldoras ("" = todas)
+let estrFiltroSub = "";     // subcategoría de Vehículos
+let estrFiltros = {};       // filtros rápidos: conPagos, sinConciliar, subieron
+var estrPanel = null;       // concepto o categoría del inspector: { fila: i } o { tipo, sub } (var: mostrarVista lo mira antes)
+let estrCache = null;       // último cálculo (para la lista y el inspector)
 
 function estrIcono(tipo) {
   const s = el("span", "ex-ico");
@@ -27815,7 +28033,9 @@ function estrDatos(e) {
     return { tipo: tipo, idx: idx, v: v, u: u, total: v.reduce((a, x) => a + x, 0) };
   });
   const trans = e.meses.map((m, j) => j).filter(j => e.meses[j] <= hoy);
-  return { c: c, hoy: hoy, cats: cats, transcurridos: trans.length ? trans : [0] };
+  const d = { c: c, hoy: hoy, cats: cats, transcurridos: trans.length ? trans : [0] };
+  d.pend = estrPendientes(e, c);
+  return d;
 }
 function estrMesActivo(e, hoy) {
   let j = e.meses.indexOf(estrMesSel);
@@ -27852,12 +28072,12 @@ function estrRespaldo(pagos) {
 }
 // Fijo / Variable / Eventual: la categoría Eventuales es eventual; el resto, fijo si lo pagado en los
 // meses con pagos varía poco (desvío ≤ 20% del promedio), variable si no.
-// Eventuales: la categoría Gastos Eventuales y, en Vehículos, los arreglos y la gestoría (venían de ahí).
+// Eventuales: en Vehículos, los arreglos y la gestoría (venían de la vieja categoría Gastos Eventuales).
 function estrEsEventual(f) {
-  return f.tipo === "Gastos Eventuales" || (f.tipo === "Vehículos" && /^(ARREGLO|REPARACION|GESTOR)/.test(normalizar(f.nombre).trim()));
+  return f.tipo === "Vehículos" && /^(ARREGLO|REPARACION|GESTOR)/.test(normalizar(f.nombre).trim());
 }
 function estrTipoGasto(tipo, valores) {
-  if (tipo && typeof tipo === "object" ? estrEsEventual(tipo) : tipo === "Gastos Eventuales") return "Eventual";
+  if (tipo && typeof tipo === "object" && estrEsEventual(tipo)) return "Eventual";
   const v = valores.filter(x => x > 0);
   if (v.length < 2) return "Fijo";
   const prom = v.reduce((a, x) => a + x, 0) / v.length;
@@ -27865,33 +28085,12 @@ function estrTipoGasto(tipo, valores) {
   return desv / prom <= 0.2 ? "Fijo" : "Variable";
 }
 
-function renderEstructura() {
-  const box = $("estructuraBox");
-  const e = estr;
-  const d = estrDatos(e);
-  estrCache = d;
-  const j = estrMesActivo(e, d.hoy);
-  const raiz = el("div", "ex");
-  raiz.append(estrBarraControles(e, d, j));
-  if (estrModo !== "prevision") raiz.append(estrBarraMeses(e, d, j), estrKpis(e, d, j));
-  const sug = estrSugerencias(e, d.c);
-  if (sug) raiz.append(sug);
-  if (estrModo === "prevision") raiz.append(estrPrevisionCard(e));
-  else if (estrModo === "tendencia") raiz.append(estrTendencia(e, d, j), tarjetaTablaEstructura(e, d.c));
-  else raiz.append(estrDesglose(e, d, j));
-  box.replaceChildren(raiz);
-  if (estrEditando) box.append(tarjetaEditarEstructura());
-  estrPintarPanel();
-  if (estrEditando) { const c2 = box.querySelector(".estr-editar"); if (c2 && c2.scrollIntoView) c2.scrollIntoView({ block: "start", behavior: "smooth" }); }
-}
-
-// ----- Sugerencias de asignación -----
-// Un desplegable cerrado con un aviso por cada destinatario de alquileres u honorarios que no cae en
-// ningún concepto. Cada aviso tiene un selector: sumarlo a un concepto que ya está (se le agrega una
-// opción de búsqueda), crear un concepto nuevo o descartarlo (sus pagos quedan quitados). Al final,
-// los pagos quitados a mano se pueden volver a poner desde otro selector.
-let estrSugAbierta = false;
-function estrSugerencias(e, c) {
+// ----- Pendientes (sugerencias de asignación) -----
+// Un aviso por cada destinatario de alquileres u honorarios que no cae en ningún concepto, con un
+// selector: sumarlo a un concepto que ya está (se le agrega una opción de búsqueda), crear un concepto
+// nuevo o descartarlo (sus pagos quedan quitados). Arriba, los movimientos parecidos a un concepto
+// (se revisan uno por uno); al final, los pagos quitados a mano se pueden volver a poner.
+function estrPendientes(e, c) {
   const grupos = {};
   c.sueltos.forEach(p => {
     const tipo = p.palabras.some(w => w.indexOf("ALQUIL") === 0) ? "Alquiler" : "Honorarios";
@@ -27903,23 +28102,33 @@ function estrSugerencias(e, c) {
   });
   const lista = Object.keys(grupos).map(k => grupos[k]).sort((a, b) => b.total - a.total);
   const quitados = c.excluidos.slice().sort((a, b) => b.iso.localeCompare(a.iso));
-  if (!lista.length && !quitados.length) return null;
-
-  const det = el("details", "ex-sug");
-  det.open = estrSugAbierta;
-  det.addEventListener("toggle", () => { estrSugAbierta = det.open; });
-  const sum = el("summary");
-  const ico = el("span", "ex-sug-ico");
-  ico.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>';
-  const txt = el("span", "ex-sug-txt");
-  txt.append(el("b", null, "Sugerencias de asignación"),
-    el("small", null, lista.length ? lista.length + " destinatario(s) de alquileres u honorarios sin concepto · " + estrCorto(lista.reduce((a, g) => a + g.total, 0)) : "Todo asignado"));
-  sum.append(ico, txt);
-  if (lista.length) sum.append(el("span", "ex-sug-badge", String(lista.length)));
-  sum.append(el("span", "ex-caret", "›"));
-  det.append(sum);
+  const desdeP = e.meses[0], hastaP = e.meses[e.meses.length - 1];
+  const parecidos = estrParecidos(e, p => p.mes >= desdeP && p.mes <= hastaP);
+  return { lista: lista, quitados: quitados, parecidos: parecidos, n: lista.length + parecidos.length };
+}
+function estrPendientesCard(e, d) {
+  const lista = d.pend.lista, quitados = d.pend.quitados, parecidos = d.pend.parecidos;
+  const det = el("div", "ex-card ex-pend");
+  const head = el("div", "ex-card-head");
+  const ht = el("div");
+  ht.append(el("h3", null, "Pendientes de asignar"),
+    el("p", null, [lista.length ? lista.length + " destinatario(s) de alquileres u honorarios sin concepto · " + estrCorto(lista.reduce((a, g) => a + g.total, 0)) : "",
+      parecidos.length ? parecidos.length + " movimiento(s) parecidos a un concepto" : ""].filter(Boolean).join(" · ") || "Todo asignado: no hay nada pendiente en el período."));
+  head.append(ht);
+  det.append(head);
 
   const cuerpo = el("div", "ex-sug-cuerpo");
+  if (parecidos.length) {
+    const fila = el("div", "ex-alerta");
+    const t = el("div", "ex-alerta-txt");
+    t.append(el("b", null, parecidos.length + " movimiento(s) que podrían ir a un concepto"),
+      el("small", null, "No entraron por las palabras de “Buscar”, pero se parecen por destinatario, concepto, monto o categoría."));
+    const b = el("button", "small", "Revisar uno por uno");
+    b.type = "button";
+    b.addEventListener("click", () => estrAbrirParecidos(parecidos));
+    fila.append(t, el("span", "ex-alerta-monto", fmtImp(parecidos.reduce((a, x) => a + x.p.monto, 0))), b);
+    cuerpo.append(fila);
+  }
   lista.forEach(g => {
     const base = g.quien ? g.quien.replace(/\s+/g, " ").trim() : g.concepto;
     const palBase = estrPalabrasDe(base);
@@ -27993,46 +28202,247 @@ function estrSugerencias(e, c) {
   return det;
 }
 
-// ----- Controles: año, mes, buscador, modo y acciones -----
-function estrBarraControles(e, d, j) {
-  const bar = el("div", "ex-controles");
-  const campo = (txt, ctrl) => { const l = el("label", "ex-campo"); l.append(el("span", null, txt), ctrl); return l; };
-  const anios = e.meses.map(x => x.substring(0, 4)).filter((a, i, l) => l.indexOf(a) === i);
-  const selA = el("select", "ex-select");
-  anios.forEach(a => selA.append(new Option(a, a)));
-  selA.value = e.meses[j].substring(0, 4);
-  selA.addEventListener("change", () => {
-    const mm = e.meses[j].substring(5);
-    estrIrMes(e.meses.find(x => x === selA.value + "-" + mm) || e.meses.find(x => x.substring(0, 4) === selA.value));
+// ----- ¿Este movimiento corresponde a…? -----
+// Pagos que no entraron en ningún concepto pero se parecen a uno: se preguntan de a uno en un modal
+// (Sí / No / Corresponde a… con el selector). Se pregunta después de guardar movimientos o cheques
+// (solo por los recién guardados) y desde las sugerencias de la Estructura (los del período).
+// Cada pago se compara con lo que pagó cada concepto en los últimos 12 meses:
+//  · Destinatario (40%): el mismo nombre que en pagos anteriores del concepto, o parte de él (un
+//    apellido que se repite en varios conceptos vale menos).
+//  · Concepto (30%): las palabras del concepto del pago contra las de "Buscar" (cuántas de una opción
+//    tiene) y contra las de los conceptos de sus pagos anteriores.
+//  · Monto (20%): contra la mediana de sus últimos 6 pagos (hasta 3% de diferencia vale todo; 10%, 25%, menos).
+//  · Categoría (10%): palabras que delatan la categoría (seguro, patente, honorarios, alquiler…).
+// Se propone solo si suma 45% o más y coinciden al menos dos de esas cuatro cosas.
+const ESTR_PAL_GENERICAS = {};
+["PAGO", "TRANSFERENCIA", "TRANSF", "VARIO", "CUOTA", "FACTURA", "GASTO", "SRL", "SAS", "SOCIEDAD", "ANONIMA", "BANCO", "CUENTA", "DEBITO", "CREDITO",
+  "CBU", "CUIT", "CUIL", "OTRO", "ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SEPTIEMBRE", "SETIEMBRE", "OCTUBRE",
+  "NOVIEMBRE", "DICIEMBRE", "PERSONAL", "FAMILIAR", "LABORAL", "PERSONALE", "FAMILIARE", "LABORALE"].forEach(w => { ESTR_PAL_GENERICAS[w] = 1; });
+const ESTR_PISTAS = [
+  [["ALQUIL"], f => f.tipo === "Alquiler" || /^COCHERA/.test(normalizar(f.nombre))],
+  [["HONORARI"], f => f.tipo === "Honorarios"],
+  [["SEGUR", "PATENT", "COMBUST", "NAFTA", "GASOIL", "COCHER", "CAMIONET", "AUTO", "VEHICUL", "SERVICE", "CUBIERT", "NEUMAT", "TALLER", "GESTOR", "AMAROK", "HILUX", "TOYOTA"], f => f.tipo === "Vehículos"],
+  [["LUZ", "EPEC", "INTERNET", "TELEF", "CELULAR", "CAJA"], f => f.tipo === "Estructura y Servicios"],
+  [["OBRA", "PREPAGA", "OSDE", "MESADA", "ALIMENT"], f => f.tipo === "Gastos A. Sammartino"]
+];
+function estrPalabrasUtiles(texto) { return estrPalabrasDe(texto).filter(w => !ESTR_PAL_GENERICAS[w] && !/^[0-9]+$/.test(w)); }
+
+/** Pagos parecidos a un concepto. filtro(p): cuáles mirar. Devuelve [{ p, opciones: [{ i, puntos, razones }] }]. */
+function estrParecidos(e, filtro) {
+  const pagos = estrPagos();
+  const ubicar = estrUbicador(e);
+  const hoy = hoyIso().substring(0, 7);
+  const desde = sumarMesesIso(hoy + "-01", -12).substring(0, 7);
+  // Perfil de cada concepto con sus pagos de los últimos 12 meses.
+  const perfiles = e.filas.map(f => ({ nombres: {}, vocab: {}, montos: [], grupos: estrGrupos(f) }));
+  pagos.forEach(p => {
+    if (p.mes < desde || p.usd || (e.excluidos && e.excluidos[p.clave])) return;
+    const k = ubicar(p);
+    if (k < 0) return;
+    const pf = perfiles[k];
+    const nom = estrPalabrasUtiles(p.quien).join(" ");
+    if (nom) pf.nombres[nom] = (pf.nombres[nom] || 0) + 1;
+    estrPalabrasUtiles(p.concepto).forEach(w => { pf.vocab[w] = 1; });
+    pf.montos.push({ iso: p.iso, monto: p.monto });
   });
-  const selM = el("select", "ex-select");
-  e.meses.filter(x => x.substring(0, 4) === selA.value).forEach(x => selM.append(new Option(estrNombreMes(x), x)));
-  selM.value = e.meses[j];
-  selM.addEventListener("change", () => estrIrMes(selM.value));
-  const filtros = el("div", "ex-ctrl-grupo");
-  filtros.append(campo("Año", selA), campo("Mes", selM));
+  e.filas.forEach((f, i) => estrPalabrasUtiles(f.nombre).forEach(w => { perfiles[i].vocab[w] = 1; }));
+  // En cuántos conceptos aparece cada palabra de los nombres (un apellido repetido pesa menos).
+  const df = {};
+  perfiles.forEach(pf => {
+    const vistas = {};
+    Object.keys(pf.nombres).forEach(n => n.split(" ").forEach(w => { vistas[w] = 1; }));
+    Object.keys(vistas).forEach(w => { df[w] = (df[w] || 0) + 1; });
+  });
+  perfiles.forEach(pf => {
+    const m = pf.montos.sort((a, b) => b.iso.localeCompare(a.iso)).slice(0, 6).map(x => x.monto).sort((a, b) => a - b);
+    pf.mediana = m.length ? (m.length % 2 ? m[(m.length - 1) / 2] : (m[m.length / 2 - 1] + m[m.length / 2]) / 2) : 0;
+  });
 
-  const busca = el("label", "ex-busca");
-  busca.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
-  const inp = el("input");
-  inp.type = "search"; inp.placeholder = "Buscar concepto…"; inp.value = estrBusca;
-  inp.setAttribute("aria-label", "Buscar concepto");
-  inp.addEventListener("input", () => { estrBusca = inp.value; estrRefrescarDesglose(); });
-  busca.append(inp);
-  if (estrModo !== "desglose") busca.hidden = true;
-  if (estrModo === "prevision") filtros.hidden = true;
+  const out = [];
+  pagos.forEach(p => {
+    if (p.asignado || p.usd || !filtro(p)) return;
+    if ((e.excluidos && e.excluidos[p.clave]) || (e.noCorresponde && e.noCorresponde[p.clave]) || ubicar(p) >= 0) return;
+    const pNom = estrPalabrasUtiles(p.quien), pCon = estrPalabrasUtiles(p.concepto);
+    const pTodas = normalizar(p.texto).split(/[^A-Z0-9]+/).filter(Boolean);
+    const opciones = [];
+    e.filas.forEach((f, i) => {
+      const pf = perfiles[i];
+      const razones = [];
+      // Destinatario.
+      let sNom = 0, nomVisto = "";
+      if (pNom.length) {
+        const jn = pNom.join(" ");
+        Object.keys(pf.nombres).forEach(n => {
+          if (n === jn) { sNom = 1; nomVisto = n; return; }
+          const nw = n.split(" ");
+          const comunes = pNom.filter(w => w.length >= 4 && nw.indexOf(w) >= 0);
+          if (!comunes.length) return;
+          const peso = comunes.reduce((a, w) => a + (df[w] > 2 ? 0.5 : 1), 0);
+          const s = Math.min(0.85, 0.85 * peso / Math.min(pNom.length, nw.length));
+          if (s > sNom) { sNom = s; nomVisto = n; }
+        });
+      }
+      if (sNom >= 0.6) razones.push(sNom === 1 ? "Mismo destinatario que pagos anteriores (" + p.quien + ")" : "Destinatario parecido a pagos anteriores (" + nomVisto.toLowerCase() + ")");
+      // Concepto.
+      let sTxt = 0, txtVisto = "";
+      if (pCon.length) {
+        pf.grupos.forEach(g => {
+          const n = g.filter(x => pCon.some(w => w.indexOf(x) === 0)).length;
+          if (g.length >= 2 && n && n / g.length > sTxt) { sTxt = n / g.length; txtVisto = g.join(" ").toLowerCase(); }
+        });
+        const enVocab = pCon.filter(w => pf.vocab[w]).length / pCon.length;
+        if (enVocab > sTxt) { sTxt = enVocab; txtVisto = pCon.filter(w => pf.vocab[w]).join(" ").toLowerCase(); }
+      }
+      if (sTxt >= 0.5) razones.push("Concepto parecido (" + txtVisto + ")");
+      // Monto.
+      let sMon = 0;
+      if (pf.mediana > 0) {
+        const r = Math.abs(p.monto - pf.mediana) / pf.mediana;
+        sMon = r <= 0.03 ? 1 : r <= 0.10 ? 0.75 : r <= 0.25 ? 0.4 : 0;
+      }
+      if (sMon >= 0.75) razones.push("Monto parecido al habitual (" + fmtImp(pf.mediana) + ")");
+      // Categoría.
+      const sCat = ESTR_PISTAS.some(x => x[1](f) && pTodas.some(w => x[0].some(k => w.indexOf(k) === 0))) ? 1 : 0;
+      if (sCat) razones.push("Palabras de " + f.tipo + (f.sub ? " · " + f.sub : ""));
+      const puntos = 0.4 * sNom + 0.3 * sTxt + 0.2 * sMon + 0.1 * sCat;
+      const senales = (sNom >= 0.6 ? 1 : 0) + (sTxt >= 0.5 ? 1 : 0) + (sMon >= 0.75 ? 1 : 0) + sCat;
+      if (puntos >= 0.3) opciones.push({ i: i, puntos: puntos, razones: razones, ok: puntos >= 0.45 && senales >= 2 });
+    });
+    opciones.sort((a, b) => b.puntos - a.puntos);
+    if (opciones.length && opciones[0].ok) out.push({ p: p, opciones: opciones.slice(0, 4) });
+  });
+  return out.sort((a, b) => (a.p.iso || "").localeCompare(b.p.iso || ""));
+}
 
-  const seg = el("div", "ex-seg");
+// Cola de preguntas: una por pago. Cada respuesta se guarda en la Estructura al momento.
+let estrParCola = [], estrParGuardando = Promise.resolve(), estrParHechos = 0;
+function estrAbrirParecidos(lista) {
+  estrParCola = lista.slice();
+  estrParHechos = 0;
+  estrPintarParecido();
+  abrirModal("modalParecido");
+}
+function estrPintarParecido() {
+  const x = estrParCola[0];
+  if (!x) { cerrarModal("modalParecido"); return; }
+  const e = estr, p = x.p, op = x.opciones[0], f = e.filas[op.i];
+  const cuerpo = $("parCuerpo");
+  cuerpo.replaceChildren();
+  cuerpo.append(el("p", "hint par-cont", (estrParHechos + 1) + " de " + (estrParHechos + estrParCola.length) + " · no entró en ningún concepto de la Estructura, pero se parece a uno."));
+  const mov = el("div", "par-mov");
+  const izq = el("div");
+  izq.append(el("b", null, p.concepto || "(sin concepto)"), el("small", null, (p.quien || "Sin destinatario") + " · " + isoADma(p.fecha || p.iso) + " · " + p.ref));
+  mov.append(izq, el("span", "par-monto", fmtImp(p.monto)));
+  cuerpo.append(mov);
+  const prop = el("div", "par-prop");
+  const t = el("p", "par-preg");
+  t.append(document.createTextNode("¿Corresponde a "), el("b", null, f.nombre), document.createTextNode("?"));
+  prop.append(t, el("p", "hint par-cat", (ESTR_TITULO_TIPO[f.tipo] || f.tipo) + (f.sub ? " · " + f.sub : "") + " · coincidencia " + Math.round(op.puntos * 100) + "%"));
+  const ul = el("ul", "par-razones");
+  op.razones.forEach(r => ul.append(el("li", null, r)));
+  prop.append(ul);
+  cuerpo.append(prop);
+
+  const pie = $("parPie");
+  pie.replaceChildren();
+  const luego = el("button", "secondary", "Más tarde");
+  luego.type = "button";
+  luego.title = "Cerrar sin contestar (se vuelve a ver en las sugerencias de la Estructura)";
+  luego.addEventListener("click", () => cerrarModal("modalParecido"));
+  const sel = el("select", "par-sel");
+  sel.setAttribute("aria-label", "Corresponde a otro concepto");
+  sel.append(new Option("Corresponde a…", ""));
+  if (x.opciones.length > 1) {
+    const og = document.createElement("optgroup");
+    og.label = "Otros parecidos";
+    x.opciones.slice(1).forEach(o => og.append(new Option(e.filas[o.i].nombre + " (" + Math.round(o.puntos * 100) + "%)", "f:" + o.i)));
+    sel.append(og);
+  }
+  estrGruposSelector(e).forEach(gr => {
+    const og = document.createElement("optgroup");
+    og.label = gr.label;
+    gr.idx.forEach(i => og.append(new Option(e.filas[i].nombre, "f:" + i)));
+    sel.append(og);
+  });
+  sel.addEventListener("change", () => { if (sel.value) estrResponderParecido(e.filas[parseInt(sel.value.substring(2), 10)].nombre); });
+  const no = el("button", "secondary", "No");
+  no.type = "button";
+  no.title = "No corresponde a ningún concepto (no se vuelve a preguntar)";
+  no.addEventListener("click", () => estrResponderParecido(null));
+  const si = el("button", null, "Sí");
+  si.type = "button";
+  si.addEventListener("click", () => estrResponderParecido(f.nombre));
+  pie.append(luego, sel, no, si);
+  setTimeout(() => si.focus(), 60);
+}
+// nombre: concepto al que corresponde, o null si no corresponde a ninguno.
+function estrResponderParecido(nombre) {
+  const x = estrParCola.shift();
+  if (!x) return;
+  estrParHechos++;
+  const clave = x.p.clave;
+  // Se aplica enseguida en la estructura en memoria y se guarda en orden, sin esperar.
+  estr.asignados = Object.assign({}, estr.asignados || {});
+  estr.noCorresponde = Object.assign({}, estr.noCorresponde || {});
+  if (nombre) { estr.asignados[clave] = nombre; delete estr.noCorresponde[clave]; }
+  else { estr.noCorresponde[clave] = 1; delete estr.asignados[clave]; }
+  const copia = JSON.parse(JSON.stringify(estr));
+  copia.version = ESTR_VERSION;
+  estrParGuardando = estrParGuardando.then(() => runJson("guardarEstructura", { estructura: copia }))
+    .then(() => { if (nombre) toast(x.p.ref + " → " + nombre + ".", "ok"); })
+    .catch(err => toast("No se pudo guardar la respuesta: " + msgErr(err), "error"));
+  if ($("vista-estructura").classList.contains("active")) renderEstructura();
+  estrPintarParecido();
+}
+// Después de guardar movimientos o cheques: pregunta por los recién guardados que se parecen a un concepto.
+async function estrPreguntarParecidos(claves) {
+  const lista = (claves || []).filter(Boolean);
+  if (!lista.length) return;
+  try {
+    await asegurarEstructuraCargada();
+    await Promise.all([asegurarTransferencias(), asegurarCheques(), asegurarConsumosTarjeta(false)]);
+    const parecidos = estrParecidos(estr, p => lista.indexOf(p.clave) >= 0);
+    if (parecidos.length) estrAbrirParecidos(parecidos);
+  } catch (err) { /* sin estructura o sin datos: no se pregunta */ }
+}
+
+// ----- Vista: las vistas arriba, la línea de meses y el contenido de cada una -----
+function renderEstructura() {
+  const box = $("estructuraBox");
+  const e = estr;
+  const d = estrDatos(e);
+  estrCache = d;
+  const j = estrMesActivo(e, d.hoy);
+  if (estrModo === "desglose") estrModo = "explorar";
+  if (estrModo === "tendencia") estrModo = "matriz";
+  const raiz = el("div", "ex");
+  raiz.append(estrBarraVistas(e, d));
+  if (estrModo === "explorar" || estrModo === "matriz") raiz.append(estrLineaMeses(e, d, j));
+  if (estrModo === "explorar") raiz.append(estrBento(e, d, j), estrExplorador());
+  else if (estrModo === "matriz") raiz.append(estrTendencia(e, d, j), tarjetaTablaEstructura(e, d.c));
+  else if (estrModo === "pendientes") raiz.append(estrPendientesCard(e, d));
+  else raiz.append(estrPrevisionCard(e));
+  box.replaceChildren(raiz);
+  if (estrModo === "explorar") { estrPintarLista(); estrPintarInspector(); }
+  if (estrEditando) box.append(tarjetaEditarEstructura());
+  if (estrEditando) { const c2 = box.querySelector(".estr-editar"); if (c2 && c2.scrollIntoView) c2.scrollIntoView({ block: "start", behavior: "smooth" }); }
+}
+
+// Vistas (Explorador visual, Matriz 12 meses, Pendientes con su cantidad, Previsión) y acciones.
+function estrBarraVistas(e, d) {
+  const bar = el("div", "ex-top");
+  const seg = el("div", "ex-seg ex-vistas");
   seg.setAttribute("role", "group");
   seg.setAttribute("aria-label", "Vista");
-  [["desglose", "Desglose mensual"], ["tendencia", "Tendencia anual"], ["prevision", "Previsión"]].forEach(o => {
-    const b = el("button", estrModo === o[0] ? "activo" : "", o[1]);
+  [["explorar", "Explorador visual"], ["matriz", "Matriz 12 meses"], ["pendientes", "Pendientes"], ["prevision", "Previsión"]].forEach(o => {
+    const b = el("button", estrModo === o[0] ? "activo" : "");
     b.type = "button";
     b.setAttribute("aria-pressed", estrModo === o[0] ? "true" : "false");
+    b.append(document.createTextNode(o[1]));
+    if (o[0] === "pendientes" && d.pend.n) b.append(el("span", "ex-badge", String(d.pend.n)));
     b.addEventListener("click", () => { if (estrModo !== o[0]) { estrModo = o[0]; renderEstructura(); } });
     seg.append(b);
   });
-
   const acc = el("div", "ex-ctrl-acc");
   const bImp = el("button", "secondary small", "Imprimir");
   bImp.type = "button";
@@ -28040,237 +28450,494 @@ function estrBarraControles(e, d, j) {
   bImp.addEventListener("click", () => imprimir(reporteEstructuraNodo()));
   const bEd = el("button", "secondary small", "Editar conceptos");
   bEd.type = "button";
-  bEd.addEventListener("click", () => { estrEditando = JSON.parse(JSON.stringify(estr)); renderEstructura(); });
+  bEd.addEventListener("click", () => {
+    estrEditando = JSON.parse(JSON.stringify(estr));
+    estrEditando.filas.forEach(f => { f.nombreAntes = f.nombre; });
+    renderEstructura();
+  });
   acc.append(bImp, bEd);
-
-  bar.append(filtros, busca, seg, acc);
+  bar.append(seg, acc);
   return bar;
 }
 
-// ----- Barra de los 12 meses (con el total de cada uno) -----
-function estrBarraMeses(e, d, j) {
-  const wrap = el("div", "ex-meses");
+// Línea de los 12 meses en píldoras, con una barrita de cuánto se gastó en cada uno.
+function estrLineaMeses(e, d, j) {
+  const wrap = el("div", "ex-tl");
   wrap.setAttribute("role", "group");
   wrap.setAttribute("aria-label", "Meses del período " + mesLargo(e.meses[0] + "-01") + " a " + mesLargo(e.meses[e.meses.length - 1] + "-01"));
   const max = Math.max(1, ...d.c.sub);
   e.meses.forEach((x, k) => {
-    const b = el("button", "ex-mes" + (k === j ? " activo" : "") + (x > d.hoy ? " futuro" : "") + (x === d.hoy ? " hoy" : ""));
+    const b = el("button", "ex-tl-mes" + (k === j ? " activo" : "") + (x > d.hoy ? " futuro" : "") + (x === d.hoy ? " hoy" : ""));
     b.type = "button";
     b.setAttribute("aria-pressed", k === j ? "true" : "false");
     b.title = estrNombreMes(x) + " " + x.substring(0, 4) + ": " + (d.c.sub[k] > 0 ? fmtImp(d.c.sub[k]) : "sin pagos") + (x === d.hoy ? " (mes en curso)" : "");
-    const barra = el("span", "ex-mes-barra");
-    const fill = el("span");
-    fill.style.height = (d.c.sub[k] > 0 ? Math.max(4, Math.round(d.c.sub[k] / max * 100)) : 0) + "%";
-    barra.append(fill);
-    b.append(barra, el("span", "ex-mes-nom", mesCorto(x + "-01")), el("span", "ex-mes-anio", "'" + x.substring(2, 4)));
+    const nivel = el("span", "ex-tl-nivel");
+    const f = el("span");
+    f.style.width = (d.c.sub[k] > 0 ? Math.max(8, Math.round(d.c.sub[k] / max * 100)) : 0) + "%";
+    nivel.append(f);
+    b.append(el("span", "ex-tl-nom", mesCorto(x + "-01") + " '" + x.substring(2, 4)), nivel);
     b.addEventListener("click", () => estrIrMes(x));
     wrap.append(b);
   });
   return wrap;
 }
 
-// ----- Indicadores del mes -----
-function estrKpis(e, d, j) {
-  const c = d.c, m = e.meses[j];
-  const tot = c.sub[j], ant = j > 0 ? c.sub[j - 1] : 0;
+// ----- Bento: total del mes sobre las barras del año (60%) y donut por categoría (40%) -----
+function estrBento(e, d, j) {
+  const c = d.c, m = e.meses[j], tot = c.sub[j], ant = j > 0 ? c.sub[j - 1] : 0;
+  const g = el("div", "ex-bento");
+
+  const hero = el("section", "ex-card ex-hero");
+  const top = el("div", "ex-hero-top");
+  const izq = el("div", "ex-hero-izq");
+  izq.append(el("span", "ex-eyebrow", "Total estructural · " + estrNombreMes(m) + " " + m.substring(0, 4)),
+    el("div", "ex-hero-val", tot > 0 ? fmtImp(tot) : "$ 0"));
+  const linea = el("div", "ex-hero-linea");
+  if (j > 0 && ant > 0 && tot > 0) {
+    const dif = tot - ant, p = dif / ant;
+    const pill = el("span", "ex-pill " + (Math.abs(p) < 0.0005 ? "ex-pill-nd" : dif > 0 ? "ex-pill-up" : "ex-pill-down"),
+      (Math.abs(p) < 0.0005 ? "= " : dif > 0 ? "+" : "−") + estrPct(Math.abs(p)) + " vs " + mesCorto(e.meses[j - 1] + "-01"));
+    pill.title = (dif >= 0 ? "+ " : "− ") + fmtImp(Math.abs(dif)) + " contra " + estrNombreMes(e.meses[j - 1]).toLowerCase() + " (" + fmtImp(ant) + ")";
+    linea.append(pill);
+  } else linea.append(el("span", "ex-pill ex-pill-nd", j === 0 ? "Primer mes del período" : "Sin mes anterior para comparar"));
+  const usd = [];
+  if (e.tc[j] && tot) usd.push("US$ " + fmtEntero(tot / e.tc[j]) + " ROFEX");
+  if (c.subUsd[j] > 0) usd.push("+ US$ " + fmtEntero(c.subUsd[j]) + " tarjetas");
+  if (usd.length) linea.append(el("span", "ex-hero-usd", usd.join(" · ")));
+  izq.append(linea);
+  // Fijos vs. eventuales (arreglos y gestoría de Vehículos).
   const ev = e.filas.reduce((a, f, i) => a + (estrEsEventual(f) ? c.filas[i].v[j] : 0), 0);
-  const fijo = tot - ev;
-  const box = el("div", "ex-kpis");
-  const kpi = label => { const k = el("div", "ex-kpi"); k.append(el("div", "ex-kpi-label", label)); box.append(k); return k; };
-
-  const k1 = kpi("Total mensual estructural");
-  k1.append(el("div", "ex-kpi-val", tot > 0 ? fmtImp(tot) : "$ 0"),
-    el("div", "ex-kpi-sub", estrNombreMes(m) + " " + m.substring(0, 4) + (e.tc[j] && tot ? " · US$ " + fmtEntero(tot / e.tc[j]) + " ROFEX" : "") +
-      (c.subUsd[j] > 0 ? " · + US$ " + fmtEntero(c.subUsd[j]) + " tarjetas" : "")));
-
-  const k2 = kpi("Fijos / estructurales vs. eventuales");
-  const pf = tot ? fijo / tot : 0;
-  k2.append(el("div", "ex-kpi-val", tot ? estrPct(pf, 0) + " · " + estrPct(1 - pf, 0) : "—"));
+  const pf = tot ? (tot - ev) / tot : 0;
+  const ratio = el("div", "ex-ratio");
+  ratio.append(el("span", "ex-eyebrow", "Fijos vs. eventuales"), el("b", null, tot ? estrPct(pf, 0) + " · " + estrPct(1 - pf, 0) : "—"));
   const split = el("div", "ex-split");
   const sf = el("span", "ex-split-fijo"), se = el("span", "ex-split-ev");
   sf.style.width = (pf * 100) + "%"; se.style.width = (tot ? (1 - pf) * 100 : 0) + "%";
   split.append(sf, se);
-  const ley = el("div", "ex-kpi-sub ex-ley");
-  ley.append(el("span", "ex-dot ex-dot-fijo"), document.createTextNode("Fijos " + estrCorto(fijo)), el("span", "ex-dot ex-dot-ev"), document.createTextNode("Eventuales " + estrCorto(ev)));
-  k2.append(split, ley);
+  ratio.append(split, el("small", null, "Fijos " + estrCorto(tot - ev) + " · Eventuales " + estrCorto(ev)));
+  top.append(izq, ratio);
+  hero.append(top, estrGraficoAnual(e, d, j));
+  g.append(hero);
 
-  const k3 = kpi("Variación vs. mes anterior");
-  if (j === 0) k3.append(el("div", "ex-kpi-val ex-nd", "—"), el("div", "ex-kpi-sub", "Primer mes del período"));
-  else if (!ant) k3.append(el("div", "ex-kpi-val ex-nd", "—"), el("div", "ex-kpi-sub", "Sin pagos en " + estrNombreMes(e.meses[j - 1]).toLowerCase()));
-  else {
-    const dif = tot - ant, p = dif / ant;
-    k3.append(el("div", "ex-kpi-val " + (dif > 0 ? "ex-up" : dif < 0 ? "ex-down" : ""), (dif > 0 ? "▲ +" : dif < 0 ? "▼ −" : "") + estrPct(Math.abs(p))),
-      el("div", "ex-kpi-sub", (dif >= 0 ? "+ " : "− ") + fmtImp(Math.abs(dif)) + " · " + mesCorto(e.meses[j - 1] + "-01") + " " + estrCorto(ant)));
+  // Donut: peso de cada categoría en el mes; tocar una filtra la lista.
+  const dn = el("section", "ex-card ex-dn-card");
+  const dh = el("div", "ex-card-head");
+  const dt = el("div");
+  dt.append(el("h3", null, "Composición de " + estrNombreMes(m).toLowerCase()), el("p", null, "Tocá una categoría para filtrar la lista."));
+  dh.append(dt);
+  dn.append(dh);
+  const cuerpo = el("div", "ex-dn-cuerpo");
+  const R = 62, C = 2 * Math.PI * R;
+  const svg = estrSvg("svg", { viewBox: "0 0 160 160", class: "ex-dn", role: "img", "aria-label": "Composición por categoría de " + estrNombreMes(m) });
+  svg.append(estrSvg("circle", { cx: 80, cy: 80, r: R, class: "ex-dn-fondo" }));
+  let acum = 0;
+  d.cats.filter(cat => cat.v[j] > 0).forEach(cat => {
+    const largo = cat.v[j] / tot * C;
+    const s = estrSvg("circle", { cx: 80, cy: 80, r: R, class: "ex-dn-seg" + (estrFiltroCat && estrFiltroCat !== cat.tipo ? " apagado" : ""),
+      "stroke-dasharray": Math.max(0, largo - (largo > 4 ? 2 : 0)) + " " + C, "stroke-dashoffset": -acum, transform: "rotate(-90 80 80)", tabindex: "0", role: "button" });
+    s.style.setProperty("--cat", "var(" + ESTR_COLOR[cat.tipo] + ")");
+    const tt = estrSvg("title");
+    tt.textContent = cat.tipo + ": " + fmtImp(cat.v[j]) + " (" + estrPct(cat.v[j] / tot) + ")";
+    s.append(tt);
+    const filtrar = () => estrFiltrarCat(cat.tipo);
+    s.addEventListener("click", filtrar);
+    s.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); filtrar(); } });
+    svg.append(s);
+    acum += largo;
+  });
+  const t1 = estrSvg("text", { x: 80, y: 78, "text-anchor": "middle", class: "ex-dn-val" });
+  t1.textContent = tot > 0 ? estrCorto(tot) : "—";
+  const t2 = estrSvg("text", { x: 80, y: 97, "text-anchor": "middle", class: "ex-dn-sub" });
+  t2.textContent = estrFiltroCat ? estrPct(((d.cats.find(x => x.tipo === estrFiltroCat) || { v: [] }).v[j] || 0) / (tot || 1)) + " " + estrFiltroCat.split(" ")[0].toLowerCase() : "en el mes";
+  svg.append(t1, t2);
+  const ley = el("div", "ex-dn-ley");
+  d.cats.slice().sort((a, b) => b.v[j] - a.v[j]).forEach(cat => {
+    const r = el("button", "ex-dn-fila" + (estrFiltroCat === cat.tipo ? " activo" : "") + (estrFiltroCat && estrFiltroCat !== cat.tipo ? " apagado" : ""));
+    r.type = "button";
+    r.style.setProperty("--cat", "var(" + ESTR_COLOR[cat.tipo] + ")");
+    r.setAttribute("aria-pressed", estrFiltroCat === cat.tipo ? "true" : "false");
+    r.append(el("i", "ex-dot"), el("span", "ex-dn-nom", cat.tipo), el("span", "ex-dn-pct", tot ? estrPct(cat.v[j] / tot) : "—"), el("span", "ex-dn-monto", cat.v[j] > 0 ? estrCorto(cat.v[j]) : "—"));
+    r.addEventListener("click", () => estrFiltrarCat(cat.tipo));
+    ley.append(r);
+  });
+  cuerpo.append(svg, ley);
+  dn.append(cuerpo);
+  if (d.pend.n) {
+    const pa = el("button", "ex-pill-accion");
+    pa.type = "button";
+    pa.append(el("span", "ex-badge", String(d.pend.n)), document.createTextNode(d.pend.n === 1 ? "pendiente sin asignar · Resolver" : "pendientes sin asignar · Resolver"), el("span", "ex-flecha", "→"));
+    pa.addEventListener("click", () => { estrModo = "pendientes"; renderEstructura(); });
+    dn.append(pa);
   }
+  g.append(dn);
+  return g;
+}
+function estrFiltrarCat(tipo) {
+  estrFiltroCat = estrFiltroCat === tipo ? "" : tipo;
+  estrFiltroSub = "";
+  if (estrFiltroCat && !(estrPanel && estrPanel.fila != null && estr.filas[estrPanel.fila] && estr.filas[estrPanel.fila].tipo === estrFiltroCat)) estrPanel = { tipo: estrFiltroCat };
+  if (!estrFiltroCat && estrPanel && estrPanel.tipo) estrPanel = null;
+  renderEstructura();
+}
 
-  const k4 = kpi("Categoría de mayor peso");
-  const lider = d.cats.slice().sort((a, b) => b.v[j] - a.v[j])[0];
-  if (tot > 0 && lider && lider.v[j] > 0) {
-    const v = el("div", "ex-kpi-val ex-kpi-cat");
-    v.style.setProperty("--cat", "var(" + ESTR_COLOR[lider.tipo] + ")");
-    v.append(el("span", "ex-dot"), document.createTextNode(lider.tipo));
-    const bar = el("div", "ex-share-barra ex-kpi-barra");
-    bar.style.setProperty("--cat", "var(" + ESTR_COLOR[lider.tipo] + ")");
-    const f = el("span"); f.style.width = (lider.v[j] / tot * 100) + "%"; bar.append(f);
-    k4.append(v, bar, el("div", "ex-kpi-sub", estrPct(lider.v[j] / tot) + " del total · " + fmtImp(lider.v[j])));
-  } else k4.append(el("div", "ex-kpi-val ex-nd", "—"), el("div", "ex-kpi-sub", "Sin pagos en el mes"));
+// Barras de los 12 meses con la línea del promedio; tocar una barra cambia el mes.
+function estrGraficoAnual(e, d, j) {
+  const v = d.c.sub;
+  const W = 640, H = 168, B = 24, T = 22;
+  const max = Math.max(1, ...v);
+  const trans = d.transcurridos.map(k => v[k]);
+  const prom = trans.reduce((a, x) => a + x, 0) / trans.length;
+  const svg = estrSvg("svg", { viewBox: "0 0 " + W + " " + H, class: "ex-anual", role: "img", "aria-label": "Total por mes del período" });
+  const ancho = W / e.meses.length;
+  e.meses.forEach((m, k) => {
+    const g = estrSvg("g", { class: "ex-graf-mes" + (k === j ? " activo" : "") + (m > d.hoy ? " futuro" : ""), tabindex: "0", role: "button" });
+    const tt = estrSvg("title");
+    tt.textContent = estrNombreMes(m) + " " + m.substring(0, 4) + ": " + (v[k] > 0 ? fmtImp(v[k]) : "sin pagos");
+    g.append(tt, estrSvg("rect", { x: ancho * k + 2, y: 0, width: ancho - 4, height: H - B + 4, rx: 8, class: "ex-graf-fondo" }));
+    const h = v[k] / max * (H - B - T);
+    if (h > 0) g.append(estrSvg("rect", { x: ancho * k + ancho * 0.22, y: H - B - h, width: ancho * 0.56, height: h, rx: 5, class: "ex-anual-barra" }));
+    if (k === j && v[k] > 0) {
+      const tv = estrSvg("text", { x: ancho * k + ancho / 2, y: Math.max(12, H - B - h - 7), "text-anchor": "middle", class: "ex-anual-valor" });
+      tv.textContent = estrCorto(v[k]).replace("$ ", "");
+      g.append(tv);
+    }
+    const tx = estrSvg("text", { x: ancho * k + ancho / 2, y: H - 6, "text-anchor": "middle", class: "ex-graf-mesnom" });
+    tx.textContent = mesCorto(m + "-01");
+    g.append(tx);
+    const ir = () => estrIrMes(m);
+    g.addEventListener("click", ir);
+    g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ir(); } });
+    svg.append(g);
+  });
+  if (prom > 0) {
+    const yp = H - B - prom / max * (H - B - T);
+    svg.append(estrSvg("line", { x1: 0, x2: W, y1: yp, y2: yp, class: "ex-graf-prom" }));
+    const tp = estrSvg("text", { x: W - 4, y: yp - 5, "text-anchor": "end", class: "ex-anual-prom" });
+    tp.textContent = "Prom. " + estrCorto(prom);
+    svg.append(tp);
+  }
+  const box = el("div", "ex-anual-box");
+  box.append(svg);
   return box;
 }
 
-// ----- Desglose del mes: las seis categorías -----
-function estrRefrescarDesglose() {
-  if (!estrCache || !estrDesgloseNodo || !estrDesgloseNodo.isConnected) return;
-  const viejo = estrDesgloseNodo;
-  viejo.replaceWith(estrDesglose(estr, estrCache, estrMesActivo(estr, estrCache.hoy)));
-}
-function estrDesglose(e, d, j) {
-  const card = el("div", "ex-card ex-desglose");
-  const head = el("div", "ex-card-head");
-  const t = el("div");
-  t.append(el("h3", null, "Desglose de " + estrNombreMes(e.meses[j]).toLowerCase() + " " + e.meses[j].substring(0, 4)),
-    el("p", null, "Tocá una categoría para ver sus conceptos, o un concepto para ver sus 12 meses."));
-  const todas = el("button", "ex-link", ESTR_TIPOS.every(x => estrCatAbiertas[x]) ? "Contraer todo" : "Expandir todo");
-  todas.type = "button";
-  todas.addEventListener("click", () => {
-    const abrir = !ESTR_TIPOS.every(x => estrCatAbiertas[x]);
-    ESTR_TIPOS.forEach(x => { estrCatAbiertas[x] = abrir; });
-    estrRefrescarDesglose();
-  });
-  head.append(t, todas);
-  card.append(head);
-  const cab = el("div", "ex-cat-titulos");
-  ["Categoría", "Mes", "Participación", "vs. mes ant.", ""].forEach(x => cab.append(el("span", null, x)));
-  card.append(cab);
-
-  const q = normalizar(estrBusca.trim()).trim();
-  const tot = d.c.sub[j];
-  let algo = false;
-  d.cats.forEach(cat => {
-    const todaLaCat = !q || normalizar(cat.tipo).indexOf(q) >= 0;
-    const idx = todaLaCat ? cat.idx : cat.idx.filter(i => normalizar(e.filas[i].nombre).indexOf(q) >= 0 || (e.filas[i].sub && normalizar(e.filas[i].sub).indexOf(q) >= 0));
-    if (q && !idx.length) return;
-    algo = true;
-    const abierta = q ? true : !!estrCatAbiertas[cat.tipo];
-    const blk = el("div", "ex-cat" + (abierta ? " abierta" : ""));
-    blk.style.setProperty("--cat", "var(" + ESTR_COLOR[cat.tipo] + ")");
-    const fila = el("div", "ex-cat-cab");
-    const tog = el("button", "ex-cat-tog");
-    tog.type = "button";
-    tog.setAttribute("aria-expanded", abierta ? "true" : "false");
-    const conPagos = cat.idx.filter(i => d.c.filas[i].pagos.some(p => p.mes === e.meses[j])).length;
-    const nom = el("span", "ex-cat-nom");
-    nom.append(el("b", null, cat.tipo), el("small", null, (ESTR_SUBS[cat.tipo] ? ESTR_SUBS[cat.tipo].length + " subcategorías · " : "") +
-      cat.idx.length + " concepto" + (cat.idx.length === 1 ? "" : "s") + " · " + conPagos + " con pagos"));
-    tog.append(el("span", "ex-caret", "›"), estrIcono(cat.tipo), nom);
-    tog.addEventListener("click", () => { estrCatAbiertas[cat.tipo] = !abierta; estrRefrescarDesglose(); });
-    const monto = el("span", "ex-cat-monto" + (cat.v[j] > 0 ? "" : " ex-nd"), cat.v[j] > 0 ? fmtImp(cat.v[j]) : "—");
-    if (cat.u[j] > 0) monto.append(el("small", null, "+ US$ " + fmtEntero(cat.u[j])));
-    const share = el("span", "ex-share");
-    const barra = el("span", "ex-share-barra");
-    const f = el("span"); f.style.width = (tot ? cat.v[j] / tot * 100 : 0) + "%";
-    barra.append(f);
-    share.append(barra, el("span", "ex-share-pct", tot ? estrPct(cat.v[j] / tot) : "—"));
-    const hist = el("button", "ex-icon-btn");
-    hist.type = "button";
-    hist.title = "Ver historial 12 meses de " + cat.tipo;
-    hist.setAttribute("aria-label", hist.title);
-    hist.innerHTML = ESTR_SVG_HIST;
-    hist.addEventListener("click", () => estrAbrirPanel({ tipo: cat.tipo }));
-    fila.append(tog, monto, share, estrVariacion(cat.v[j], j > 0 ? cat.v[j - 1] : 0, j > 0), hist);
-    blk.append(fila);
-    if (abierta) blk.append(ESTR_SUBS[cat.tipo] ? estrTarjetasSub(e, d, j, cat, idx, todaLaCat) : estrListaConceptos(e, d, j, idx));
-    card.append(blk);
-  });
-  if (!algo) card.append(el("p", "ex-vacio", "Ningún concepto coincide con “" + estrBusca.trim() + "”."));
-  estrDesgloseNodo = card;
-  return card;
-}
-
-function estrListaConceptos(e, d, j, idx) {
-  const lista = el("div", "ex-conc");
-  const cab = el("div", "ex-conc-fila ex-conc-cab");
-  ["Concepto", estrNombreMes(e.meses[j]), j > 0 ? estrNombreMes(e.meses[j - 1]) : "Mes anterior", "Variación", "Respaldo"].forEach(x => cab.append(el("span", null, x)));
-  lista.append(cab);
-  idx.forEach(i => {
-    const f = e.filas[i], cf = d.c.filas[i];
-    const pagos = cf.pagos.filter(p => p.mes === e.meses[j]);
-    const b = el("button", "ex-conc-fila");
-    b.type = "button";
-    b.title = "Ver los 12 meses de " + f.nombre;
-    const nom = el("span", "ex-conc-nom");
-    nom.append(el("b", null, f.nombre), el("small", null, cf.pagos.length ? estrTipoGasto(f, d.transcurridos.map(k => cf.v[k])) : "Sin pagos en el período"));
-    const act = el("span", "ex-num" + (cf.v[j] > 0 ? "" : " ex-nd"), cf.v[j] > 0 ? fmtImp(cf.v[j]) : "—");
-    act.dataset.et = estrNombreMes(e.meses[j]);
-    if (cf.u[j] > 0) act.append(el("small", null, "+ US$ " + formatMonto(cf.u[j])));
-    const vAnt = j > 0 ? cf.v[j - 1] : 0;
-    const ant = el("span", "ex-num ex-ant" + (vAnt > 0 ? "" : " ex-nd"), j > 0 ? (vAnt > 0 ? fmtImp(vAnt) : "—") : "—");
-    ant.dataset.et = j > 0 ? estrNombreMes(e.meses[j - 1]) : "Mes anterior";
-    const va = estrVariacion(cf.v[j], vAnt, j > 0);
-    const res = estrRespaldo(pagos);
-    b.append(nom, act, ant, va, res);
-    b.addEventListener("click", () => estrAbrirPanel({ fila: i }));
-    lista.append(b);
-  });
-  return lista;
-}
-
-// ----- Vehículos: una tarjeta por subcategoría -----
-// Personales, Familiares y Laborales, cada una con lo pagado en el mes, su parte de Vehículos, la
-// variación contra el mes anterior y sus conceptos. La cabecera abre el panel de 12 meses de la
-// subcategoría; cada concepto, el suyo. Al buscar, solo las tarjetas con conceptos que coinciden.
+// ----- Explorador: lista de conceptos (40%) e inspector del elegido (60%) -----
+let estrListaNodo = null, estrInspNodo = null;
 const ESTR_SUB_ICONO = {
   "Personales": '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
   "Familiares": '<circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.6"/><path d="M15.6 14.3A5 5 0 0 1 21 19"/>',
   "Laborales": '<path d="M2 6h11v10H2z"/><path d="M13 9h4.5L21 12.5V16h-8z"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>'
 };
 function estrSumaMeses(d, ii, campo) { return d.c.sub.map((x, k) => ii.reduce((a, i) => a + d.c.filas[i][campo][k], 0)); }
-function estrTarjetasSub(e, d, j, cat, idx, todas) {
-  const grid = el("div", "ex-subs");
-  estrPartes(e, cat.tipo, cat.idx).forEach(pt => {
-    const visibles = todas ? pt.idx : pt.idx.filter(i => idx.indexOf(i) >= 0);
-    if (!todas && !visibles.length) return;
-    const v = estrSumaMeses(d, pt.idx, "v"), u = estrSumaMeses(d, pt.idx, "u");
-    const tarjeta = el("section", "ex-sub");
-    const cab = el("button", "ex-sub-cab");
-    cab.type = "button";
-    cab.title = "Ver historial 12 meses de " + cat.tipo + " · " + pt.sub;
-    const top = el("span", "ex-sub-top");
-    const ico = el("span", "ex-ico");
-    ico.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ESTR_SUB_ICONO[pt.sub] || "") + "</svg>";
-    const nom = el("span", "ex-cat-nom");
-    const conPagos = pt.idx.filter(i => d.c.filas[i].pagos.some(p => p.mes === e.meses[j])).length;
-    nom.append(el("b", null, pt.sub), el("small", null, pt.idx.length + " concepto" + (pt.idx.length === 1 ? "" : "s") + " · " + conPagos + " con pagos"));
-    top.append(ico, nom, estrVariacion(v[j], j > 0 ? v[j - 1] : 0, j > 0));
-    const monto = el("span", "ex-sub-monto" + (v[j] > 0 ? "" : " ex-nd"), v[j] > 0 ? fmtImp(v[j]) : "—");
-    if (u[j] > 0) monto.append(el("small", null, "+ US$ " + fmtEntero(u[j])));
-    const share = el("span", "ex-share ex-sub-share");
-    const barra = el("span", "ex-share-barra");
-    const f = el("span"); f.style.width = (cat.v[j] ? v[j] / cat.v[j] * 100 : 0) + "%";
-    barra.append(f);
-    share.append(barra, el("span", "ex-share-pct", cat.v[j] ? estrPct(v[j] / cat.v[j]) : "—"));
-    cab.append(top, monto, share);
-    cab.addEventListener("click", () => estrAbrirPanel({ tipo: cat.tipo, sub: pt.sub }));
-    tarjeta.append(cab);
 
-    const lista = el("div", "ex-sub-lista");
-    visibles.forEach(i => {
-      const fi = e.filas[i], cf = d.c.filas[i];
-      const b = el("button", "ex-sub-fila");
-      b.type = "button";
-      b.title = "Ver los 12 meses de " + fi.nombre;
-      const n = el("span", "ex-conc-nom");
-      n.append(el("b", null, estrNombreCorto(fi)), el("small", null, cf.pagos.length ? estrTipoGasto(fi, d.transcurridos.map(k => cf.v[k])) : "Sin pagos en el período"));
-      const act = el("span", "ex-num" + (cf.v[j] > 0 ? "" : " ex-nd"), cf.v[j] > 0 ? fmtImp(cf.v[j]) : "—");
-      if (cf.u[j] > 0) act.append(el("small", null, "+ US$ " + formatMonto(cf.u[j])));
-      b.append(n, act);
-      b.addEventListener("click", () => estrAbrirPanel({ fila: i }));
-      lista.append(b);
-    });
-    if (!pt.idx.length) lista.append(el("p", "ex-vacio", "Sin conceptos. Agregalos en “Editar conceptos”."));
-    tarjeta.append(lista);
-    grid.append(tarjeta);
+function estrExplorador() {
+  const e = estr;
+  const g = el("div", "ex-md");
+  const master = el("section", "ex-card ex-master");
+  const busca = el("label", "ex-busca");
+  busca.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+  const inp = el("input");
+  inp.type = "search"; inp.placeholder = "Buscar concepto…"; inp.value = estrBusca;
+  inp.setAttribute("aria-label", "Buscar concepto");
+  inp.addEventListener("input", () => { estrBusca = inp.value; estrPintarLista(); });
+  busca.append(inp);
+  master.append(busca);
+
+  // Categorías y, en Vehículos, la flota.
+  const pills = el("div", "ex-pills");
+  [""].concat(ESTR_TIPOS).forEach(t => {
+    const b = el("button", "ex-pill-cat" + (estrFiltroCat === t ? " activo" : ""));
+    b.type = "button";
+    b.setAttribute("aria-pressed", estrFiltroCat === t ? "true" : "false");
+    if (t) { b.style.setProperty("--cat", "var(" + ESTR_COLOR[t] + ")"); b.append(el("i", "ex-dot")); }
+    b.append(document.createTextNode(t || "Todas"));
+    b.addEventListener("click", () => { if (estrFiltroCat !== t) estrFiltrarCat(t || estrFiltroCat); });
+    pills.append(b);
   });
-  return grid;
+  master.append(pills);
+  if (ESTR_SUBS[estrFiltroCat]) {
+    const sp = el("div", "ex-pills ex-subpills");
+    [""].concat(ESTR_SUBS[estrFiltroCat]).forEach(s => {
+      const b = el("button", "ex-pill-cat ex-pill-sub" + (estrFiltroSub === s ? " activo" : ""));
+      b.type = "button";
+      b.setAttribute("aria-pressed", estrFiltroSub === s ? "true" : "false");
+      if (s) { const ic = el("span", "ex-pill-ico"); ic.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ESTR_SUB_ICONO[s] + "</svg>"; b.append(ic); }
+      b.append(document.createTextNode(s || "Toda la flota"));
+      b.addEventListener("click", () => { estrFiltroSub = s; estrPanel = { tipo: estrFiltroCat, sub: s }; renderEstructura(); });
+      sp.append(b);
+    });
+    master.append(sp);
+  }
+  // Filtros rápidos.
+  const rap = el("div", "ex-rapidos");
+  [["conPagos", "Con pagos"], ["sinConciliar", "Sin conciliar"], ["subieron", "Subieron >10%"]].forEach(o => {
+    const b = el("button", "ex-chipf" + (estrFiltros[o[0]] ? " activo" : ""), o[1]);
+    b.type = "button";
+    b.setAttribute("aria-pressed", estrFiltros[o[0]] ? "true" : "false");
+    b.addEventListener("click", () => {
+      estrFiltros[o[0]] = !estrFiltros[o[0]];
+      b.classList.toggle("activo", !!estrFiltros[o[0]]);
+      b.setAttribute("aria-pressed", estrFiltros[o[0]] ? "true" : "false");
+      estrPintarLista();
+    });
+    rap.append(b);
+  });
+  master.append(rap);
+  estrListaNodo = el("div", "ex-lista");
+  master.append(estrListaNodo);
+
+  estrInspNodo = el("section", "ex-card ex-insp");
+  estrInspNodo.setAttribute("aria-live", "polite");
+  g.append(master, estrInspNodo);
+  return g;
+}
+
+// Conceptos que pasan la categoría, la búsqueda y los filtros rápidos (en el orden de la estructura).
+function estrFilasVisibles(e, d, j) {
+  const q = normalizar(estrBusca.trim()).trim();
+  return e.filas.map((f, i) => i).filter(i => {
+    const f = e.filas[i], cf = d.c.filas[i];
+    if (estrFiltroCat && f.tipo !== estrFiltroCat) return false;
+    if (estrFiltroSub && f.sub !== estrFiltroSub) return false;
+    if (q && [f.nombre, f.tipo, f.sub].every(x => normalizar(x || "").indexOf(q) < 0)) return false;
+    if (estrFiltros.conPagos && !(cf.v[j] > 0 || cf.u[j] > 0)) return false;
+    if (estrFiltros.sinConciliar && !cf.pagos.some(p => p.mes === e.meses[j] && !p.conc)) return false;
+    if (estrFiltros.subieron && !(j > 0 && cf.v[j - 1] > 0 && cf.v[j] / cf.v[j - 1] - 1 > 0.10)) return false;
+    return true;
+  });
+}
+
+// Mini línea de los meses transcurridos, con un punto en el mes activo.
+function estrSpark(v, d, j) {
+  const W = 72, H = 24;
+  const n = Math.max(...d.transcurridos) + 1;
+  const vals = v.slice(0, n);
+  const max = Math.max(1, ...vals);
+  const x = k => n > 1 ? 2 + k * (W - 4) / (n - 1) : W / 2;
+  const y = val => H - 3 - val / max * (H - 6);
+  const svg = estrSvg("svg", { viewBox: "0 0 " + W + " " + H, class: "ex-spark", "aria-hidden": "true" });
+  if (vals.some(z => z > 0)) {
+    svg.append(estrSvg("polyline", { points: vals.map((val, k) => x(k) + "," + y(val)).join(" "), class: "ex-spark-linea" }));
+    if (j < n) svg.append(estrSvg("circle", { cx: x(j), cy: y(vals[j] || 0), r: 2.4, class: "ex-spark-punto" }));
+  } else svg.append(estrSvg("line", { x1: 2, x2: W - 2, y1: H - 3, y2: H - 3, class: "ex-spark-vacia" }));
+  return svg;
+}
+
+function estrPintarLista() {
+  const nodo = estrListaNodo;
+  if (!nodo || !nodo.isConnected || !estrCache) return;
+  const e = estr, d = estrCache, j = estrMesActivo(e, d.hoy);
+  const vis = estrFilasVisibles(e, d, j);
+  nodo.replaceChildren();
+  const totVis = vis.reduce((a, i) => a + d.c.filas[i].v[j], 0);
+  nodo.append(el("div", "ex-lista-cab", vis.length + " concepto" + (vis.length === 1 ? "" : "s") + " · " + estrNombreMes(e.meses[j]).toLowerCase() + " " + fmtImp(totVis)));
+  estrGruposSelector(e).forEach(gr => {
+    const idx = gr.idx.filter(i => vis.indexOf(i) >= 0);
+    if (!idx.length) return;
+    const cab = el("div", "ex-lista-grupo");
+    cab.style.setProperty("--cat", "var(" + ESTR_COLOR[gr.tipo] + ")");
+    cab.append(el("i", "ex-dot"), el("span", null, gr.label), el("span", "ex-lista-sub", estrCorto(idx.reduce((a, i) => a + d.c.filas[i].v[j], 0))));
+    nodo.append(cab);
+    idx.forEach(i => {
+      const f = e.filas[i], cf = d.c.filas[i];
+      const activo = estrPanel && estrPanel.fila === i;
+      const b = el("button", "ex-item" + (activo ? " activo" : ""));
+      b.type = "button";
+      b.style.setProperty("--cat", "var(" + ESTR_COLOR[f.tipo] + ")");
+      b.setAttribute("aria-pressed", activo ? "true" : "false");
+      const nom = el("span", "ex-item-nom");
+      nom.append(el("b", null, estrNombreCorto(f)), el("small", null, cf.pagos.length ? estrTipoGasto(f, d.transcurridos.map(k => cf.v[k])) : "Sin pagos en el período"));
+      const der = el("span", "ex-item-der");
+      const monto = el("span", "ex-num" + (cf.v[j] > 0 ? "" : " ex-nd"), cf.v[j] > 0 ? fmtImp(cf.v[j]) : "—");
+      if (cf.u[j] > 0) monto.append(el("small", null, "+ US$ " + formatMonto(cf.u[j])));
+      der.append(monto, estrVariacion(cf.v[j], j > 0 ? cf.v[j - 1] : 0, j > 0));
+      b.append(nom, estrSpark(cf.v, d, j), der);
+      b.addEventListener("click", () => {
+        estrPanel = { fila: i };
+        estrPintarLista();
+        estrPintarInspector();
+        if (window.matchMedia && window.matchMedia("(max-width: 960px)").matches && estrInspNodo && estrInspNodo.scrollIntoView) estrInspNodo.scrollIntoView({ block: "start", behavior: "smooth" });
+      });
+      nodo.append(b);
+    });
+  });
+  if (!vis.length) nodo.append(el("p", "ex-vacio", estrBusca.trim() ? "Ningún concepto coincide con “" + estrBusca.trim() + "”." : "Ningún concepto pasa los filtros elegidos."));
+}
+
+// ----- Inspector: 12 meses de un concepto (o de una categoría o subcategoría) y sus pagos del mes -----
+function estrAbrirPanel(p) {
+  estrPanel = p;
+  if (p && p.tipo) { estrFiltroCat = p.tipo; estrFiltroSub = p.sub || ""; }
+  estrModo = "explorar";
+  renderEstructura();
+}
+function estrCerrarPanel() { estrPanel = null; }
+
+function estrPintarInspector() {
+  const nodo = estrInspNodo;
+  if (!nodo || !nodo.isConnected || !estrCache) return;
+  const e = estr, d = estrCache, j = estrMesActivo(e, d.hoy);
+  // Sin elección (o con una que ya no está): el concepto con más gasto del mes entre los visibles.
+  if (!estrPanel || (estrPanel.fila != null && !e.filas[estrPanel.fila]) || (estrPanel.tipo && ESTR_TIPOS.indexOf(estrPanel.tipo) < 0)) {
+    const vis = estrFilasVisibles(e, d, j);
+    if (estrFiltroCat) estrPanel = { tipo: estrFiltroCat, sub: estrFiltroSub };
+    else if (vis.length) estrPanel = { fila: vis.slice().sort((a, b) => d.c.filas[b].v[j] - d.c.filas[a].v[j])[0] };
+    else { nodo.replaceChildren(el("p", "ex-vacio", "Elegí un concepto de la lista para ver sus 12 meses.")); return; }
+  }
+  const esFila = estrPanel.fila != null;
+  const tipo = esFila ? e.filas[estrPanel.fila].tipo : estrPanel.tipo;
+  const cat = d.cats.find(x => x.tipo === tipo);
+  const subP = !esFila && estrPanel.sub ? estrPanel.sub : "";
+  const idxP = subP ? cat.idx.filter(i => e.filas[i].sub === subP) : cat.idx;
+  const v = esFila ? d.c.filas[estrPanel.fila].v : (subP ? estrSumaMeses(d, idxP, "v") : cat.v);
+  const u = esFila ? d.c.filas[estrPanel.fila].u : (subP ? estrSumaMeses(d, idxP, "u") : cat.u);
+  const titulo = esFila ? e.filas[estrPanel.fila].nombre : (subP ? tipo + " " + subP.toLowerCase() : tipo);
+  const pagosMes = (esFila ? d.c.filas[estrPanel.fila].pagos : idxP.reduce((a, i) => a.concat(d.c.filas[i].pagos), [])).filter(p => p.mes === e.meses[j]);
+
+  const panel = el("div", "ex-insp-cuerpo");
+  panel.style.setProperty("--cat", "var(" + ESTR_COLOR[tipo] + ")");
+  nodo.style.setProperty("--cat", "var(" + ESTR_COLOR[tipo] + ")");
+  const head = el("div", "ex-insp-head");
+  const ht = el("div");
+  const crumb = el("span", "ex-panel-cat");
+  const subF = esFila ? e.filas[estrPanel.fila].sub : "";
+  crumb.append(estrIcono(tipo), document.createTextNode(esFila ? tipo + (subF ? " · " + subF : "") : (subP ? "Subcategoría de " + tipo : "Categoría")));
+  ht.append(crumb, el("h3", null, titulo));
+  const acc = el("div", "ex-insp-acc");
+  const sinConc = pagosMes.filter(p => !p.conc).length;
+  if (sinConc) {
+    const bc = el("button", "small", "Conciliar " + sinConc + " pago" + (sinConc === 1 ? "" : "s"));
+    bc.type = "button";
+    bc.title = "Ir a Conciliación para cruzar los pagos del mes con el banco";
+    bc.addEventListener("click", () => mostrarVista("conciliacion"));
+    acc.append(bc);
+  }
+  head.append(ht, acc);
+  panel.append(head);
+
+  const chips = el("div", "ex-panel-chips");
+  const tg = estrTipoGasto(esFila ? e.filas[estrPanel.fila] : tipo, d.transcurridos.map(k => v[k]));
+  if (v.some(x => x > 0) || u.some(x => x > 0)) chips.append(el("span", "ex-chip " + (tg === "Eventual" ? "ex-chip-warn" : tg === "Fijo" ? "ex-chip-ok" : "ex-chip-neutro"), tg));
+  chips.append(estrRespaldo(pagosMes));
+  panel.append(chips);
+
+  // Barras de 12 meses con el promedio (tocar una barra cambia el mes de toda la vista).
+  const W = 560, H = 170, B = 22, T = 10;
+  const max = Math.max(1, ...v);
+  const trans = d.transcurridos.map(k => v[k]);
+  const prom = trans.reduce((a, x) => a + x, 0) / trans.length;
+  const svg = estrSvg("svg", { viewBox: "0 0 " + W + " " + H, class: "ex-graf ex-graf-panel", role: "img", "aria-label": "Evolución de " + titulo });
+  const ancho = W / e.meses.length;
+  e.meses.forEach((m, k) => {
+    const g = estrSvg("g", { class: "ex-graf-mes" + (k === j ? " activo" : "") + (m > d.hoy ? " futuro" : ""), tabindex: "0", role: "button" });
+    const tt = estrSvg("title");
+    tt.textContent = estrNombreMes(m) + " " + m.substring(0, 4) + ": " + (v[k] > 0 ? fmtImp(v[k]) : "sin pagos");
+    g.append(tt, estrSvg("rect", { x: ancho * k + 2, y: 0, width: ancho - 4, height: H - B + 2, rx: 6, class: "ex-graf-fondo" }));
+    const h = v[k] / max * (H - B - T);
+    if (h > 0) g.append(estrSvg("rect", { x: ancho * k + ancho * 0.2, y: H - B - h, width: ancho * 0.6, height: h, rx: 4, class: "ex-graf-barra" }));
+    const tx = estrSvg("text", { x: ancho * k + ancho / 2, y: H - 6, "text-anchor": "middle", class: "ex-graf-mesnom" });
+    tx.textContent = mesCorto(m + "-01");
+    g.append(tx);
+    const ir = () => estrIrMes(m);
+    g.addEventListener("click", ir);
+    g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ir(); } });
+    svg.append(g);
+  });
+  if (prom > 0) {
+    const yp = H - B - prom / max * (H - B - T);
+    svg.append(estrSvg("line", { x1: 0, x2: W, y1: yp, y2: yp, class: "ex-graf-prom" }));
+  }
+  const graf = el("div", "ex-panel-graf");
+  graf.append(svg);
+  const nav = el("div", "ex-panel-nav");
+  const flecha = (txt, k, lbl) => {
+    const b = el("button", "ex-icon-btn", txt);
+    b.type = "button"; b.disabled = k < 0 || k >= e.meses.length; b.setAttribute("aria-label", lbl);
+    b.addEventListener("click", () => estrIrMes(e.meses[k]));
+    return b;
+  };
+  nav.append(flecha("‹", j - 1, "Mes anterior"), el("b", null, estrNombreMes(e.meses[j]) + " " + e.meses[j].substring(0, 4) + (prom > 0 ? " · promedio " + estrCorto(prom) : "")), flecha("›", j + 1, "Mes siguiente"));
+  graf.append(nav);
+  panel.append(graf);
+
+  // Mes activo, promedio, mínimo y máximo; la variación abajo.
+  const st = el("div", "ex-panel-stats ex-insp-stats");
+  const dato = (lbl, val, extra) => { const x = el("div"); x.append(el("span", null, lbl), el("b", null, val)); if (extra) x.append(extra); st.append(x); };
+  dato("Mes activo", v[j] > 0 ? fmtImp(v[j]) : "—", u[j] > 0 ? el("small", null, "+ US$ " + formatMonto(u[j])) : el("small", null, estrNombreMes(e.meses[j])));
+  dato("Promedio mensual", prom > 0 ? fmtImp(prom) : "—", el("small", null, trans.length + " mes(es) transcurrido(s)"));
+  const minK = d.transcurridos.reduce((a, k) => (v[k] < v[a] ? k : a), d.transcurridos[0]);
+  const maxK = d.transcurridos.reduce((a, k) => (v[k] > v[a] ? k : a), d.transcurridos[0]);
+  dato("Mínimo", v[minK] > 0 ? fmtImp(v[minK]) : "$ 0", el("small", null, estrNombreMes(e.meses[minK])));
+  dato("Máximo", v[maxK] > 0 ? fmtImp(v[maxK]) : "—", el("small", null, estrNombreMes(e.meses[maxK])));
+  const va = el("div", "ex-panel-var");
+  va.append(el("span", null, "Variación vs. mes anterior"), estrVariacion(v[j], j > 0 ? v[j - 1] : 0, j > 0));
+  if (j > 0 && v[j - 1] > 0) va.append(el("small", null, (v[j] - v[j - 1] >= 0 ? "+ " : "− ") + fmtImp(Math.abs(v[j] - v[j - 1]))));
+  st.append(va);
+  panel.append(st);
+
+  const sec = el("div", "ex-panel-sec");
+  if (esFila) {
+    const f = e.filas[estrPanel.fila];
+    sec.append(el("h4", null, "Movimientos de " + estrNombreMes(e.meses[j]).toLowerCase()));
+    if (!pagosMes.length) sec.append(el("p", "ex-vacio", "Sin pagos este mes."));
+    else {
+      const t = el("table", "ex-insp-tabla");
+      const ch = el("tr");
+      [["Fecha", ""], ["Concepto", ""], ["Comprobante", ""], ["Estado", ""], ["Importe", "num"], ["", ""]].forEach(h => ch.append(el("th", h[1], h[0])));
+      const thead = el("thead"); thead.append(ch); t.append(thead);
+      const tb = el("tbody");
+      pagosMes.slice().sort((a, b) => (a.fecha || a.iso).localeCompare(b.fecha || b.iso)).forEach(p => {
+        const r = el("tr");
+        const cc = el("td", "ex-insp-conc");
+        cc.append(el("b", null, p.concepto || p.quien || "—"), el("small", null, p.quien || "—"));
+        const est = el("td");
+        est.append(el("span", "ex-chip " + (p.conc ? "ex-chip-ok" : "ex-chip-neutro"), p.conc ? "Conciliado" : "Sin conciliar"));
+        const q = el("button", "ex-link", "Quitar");
+        q.type = "button";
+        q.title = "No corresponde a " + f.nombre + ": sacarlo de la estructura (no lo borra de Movimientos)";
+        q.addEventListener("click", () => {
+          const copia = JSON.parse(JSON.stringify(estr));
+          copia.excluidos = Object.assign({}, copia.excluidos || {});
+          copia.excluidos[p.clave] = f.nombre;
+          guardarEstructura(copia, p.ref + " quitado de “" + f.nombre + "”.");
+        });
+        const tq = el("td", "ex-insp-q"); tq.append(q);
+        r.append(el("td", "ex-insp-fecha", isoADma(p.fecha || p.iso)), cc, el("td", "ex-insp-ref", p.ref), est,
+          el("td", "num", p.usd ? "US$ " + formatMonto(p.monto) : fmtImp(p.monto)), tq);
+        tb.append(r);
+      });
+      t.append(tb);
+      const w = el("div", "ex-insp-tabla-wrap"); w.append(t);
+      sec.append(w);
+    }
+    const notas = el("ul", "ex-notas");
+    notas.append(el("li", null, "Se busca en los movimientos por: " + (estrGrupos(f).map(g => g.join(" ").toLowerCase()).join(" o ") || "—") + "."),
+      el("li", null, "Tipo de gasto: " + tg + (tg === "Eventual" ? " (gasto eventual: no se repite todos los meses)." : tg === "Fijo" ? " (lo pagado cada mes varía poco)." : " (lo pagado cambia de un mes a otro).")),
+      el("li", null, "Respaldo: “Conciliado” si los pagos del mes ya están conciliados con el banco o vienen de un resumen de tarjeta."));
+    sec.append(notas);
+  } else {
+    sec.append(el("h4", null, "Conceptos en " + estrNombreMes(e.meses[j]).toLowerCase()));
+    const tot = v[j];
+    idxP.slice().sort((a, b) => d.c.filas[b].v[j] - d.c.filas[a].v[j]).forEach(i => {
+      const vi = d.c.filas[i].v[j];
+      const r = el("button", "ex-pago ex-pago-btn");
+      r.type = "button";
+      const izq = el("div");
+      izq.append(el("b", null, e.filas[i].nombre));
+      if (!subP && e.filas[i].sub) izq.append(el("small", null, e.filas[i].sub));
+      const barra = el("span", "ex-share-barra");
+      const fl = el("span"); fl.style.width = (tot ? vi / tot * 100 : 0) + "%";
+      barra.append(fl);
+      izq.append(barra);
+      const der = el("div", "ex-pago-der");
+      der.append(el("b", vi > 0 ? null : "ex-nd", vi > 0 ? fmtImp(vi) : "—"), el("small", null, tot && vi ? estrPct(vi / tot) : ""));
+      r.append(izq, der);
+      r.addEventListener("click", () => { estrPanel = { fila: i }; estrPintarLista(); estrPintarInspector(); });
+      sec.append(r);
+    });
+  }
+  panel.append(sec);
+  nodo.replaceChildren(panel);
 }
 
 // ----- Tendencia: 12 meses por categoría y peso de cada una -----
@@ -28329,7 +28996,7 @@ function estrTendencia(e, d, j) {
     const tx = estrSvg("text", { x: L + ancho * k + ancho / 2, y: H - 10, "text-anchor": "middle", class: "ex-graf-mesnom" });
     tx.textContent = mesCorto(m + "-01");
     g.append(tx);
-    const ir = () => { estrMesSel = m; estrModo = "desglose"; renderEstructura(); };
+    const ir = () => { estrMesSel = m; estrModo = "explorar"; renderEstructura(); };
     g.addEventListener("click", ir);
     g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ir(); } });
     svg.append(g);
@@ -28376,7 +29043,7 @@ function estrTendencia(e, d, j) {
 //    pago, actualizado a su tasa desde el centro de esos meses.
 //  · Periódico: pagos que no son todos los meses (seguros, patentes): el promedio de los últimos 6
 //    meses contando los meses sin pago.
-//  · Eventual (categoría Gastos Eventuales): el promedio de los 12 meses, actualizado.
+//  · Eventual (arreglos y gestoría de Vehículos): el promedio de los 12 meses, actualizado.
 //  · Sin pagos en los últimos 4 meses: se da por terminado (0).
 // La tasa de cada concepto compara el promedio de los meses con pago de la primera y la segunda mitad
 // del año (6 meses de distancia), acotada entre 0% y 4% mensual; si no hay datos, la del conjunto
@@ -28542,177 +29209,6 @@ function estrPrevisionCard(e) {
   return card;
 }
 
-// ----- Panel lateral: historial de 12 meses de un concepto o una categoría -----
-function estrAbrirPanel(p) { estrPanel = p; estrPintarPanel(); }
-function estrCerrarPanel() {
-  estrPanel = null;
-  const x = document.getElementById("exPanel");
-  if (x) x.remove();
-  document.body.classList.remove("ex-sin-scroll");
-}
-document.addEventListener("keydown", ev => { if (ev.key === "Escape" && estrPanel) estrCerrarPanel(); });
-
-function estrPintarPanel() {
-  let capa = document.getElementById("exPanel");
-  const e = estr, d = estrCache;
-  if (!estrPanel || !e || !d || !$("vista-estructura").classList.contains("active")) { if (capa) capa.remove(); document.body.classList.remove("ex-sin-scroll"); return; }
-  const esFila = estrPanel.fila != null;
-  if (esFila && !e.filas[estrPanel.fila]) { estrCerrarPanel(); return; }
-  const j = estrMesActivo(e, d.hoy);
-  const tipo = esFila ? e.filas[estrPanel.fila].tipo : estrPanel.tipo;
-  const cat = d.cats.find(x => x.tipo === tipo);
-  // Subcategoría (Vehículos · Personales…): sus conceptos y la suma de ellos.
-  const subP = !esFila && estrPanel.sub ? estrPanel.sub : "";
-  const idxP = subP ? cat.idx.filter(i => e.filas[i].sub === subP) : cat.idx;
-  const v = esFila ? d.c.filas[estrPanel.fila].v : (subP ? estrSumaMeses(d, idxP, "v") : cat.v);
-  const u = esFila ? d.c.filas[estrPanel.fila].u : (subP ? estrSumaMeses(d, idxP, "u") : cat.u);
-  const titulo = esFila ? e.filas[estrPanel.fila].nombre : (subP ? tipo + " " + subP.toLowerCase() : tipo);
-  const pagosMes = (esFila ? d.c.filas[estrPanel.fila].pagos : idxP.reduce((a, i) => a.concat(d.c.filas[i].pagos), [])).filter(p => p.mes === e.meses[j]);
-
-  if (!capa) {
-    capa = el("div", "ex-panel-capa");
-    capa.id = "exPanel";
-    capa.addEventListener("click", ev => { if (ev.target === capa) estrCerrarPanel(); });
-    document.body.append(capa);
-  }
-  const scroll = capa.querySelector(".ex-panel") ? capa.querySelector(".ex-panel").scrollTop : 0;
-  document.body.classList.add("ex-sin-scroll");
-  const panel = el("aside", "ex-panel");
-  panel.setAttribute("role", "dialog");
-  panel.setAttribute("aria-label", "Historial de " + titulo);
-  panel.style.setProperty("--cat", "var(" + ESTR_COLOR[tipo] + ")");
-
-  const head = el("div", "ex-panel-head");
-  const ht = el("div");
-  const crumb = el("span", "ex-panel-cat");
-  const subF = esFila ? e.filas[estrPanel.fila].sub : "";
-  crumb.append(estrIcono(tipo), document.createTextNode(esFila ? tipo + (subF ? " · " + subF : "") : (subP ? "Subcategoría" : "Categoría")));
-  ht.append(crumb, el("h3", null, titulo));
-  const cerrar = el("button", "ex-icon-btn");
-  cerrar.type = "button";
-  cerrar.setAttribute("aria-label", "Cerrar");
-  cerrar.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
-  cerrar.addEventListener("click", estrCerrarPanel);
-  head.append(ht, cerrar);
-  panel.append(head);
-
-  const chips = el("div", "ex-panel-chips");
-  const tg = estrTipoGasto(esFila ? e.filas[estrPanel.fila] : tipo, d.transcurridos.map(k => v[k]));
-  if (v.some(x => x > 0) || u.some(x => x > 0)) chips.append(el("span", "ex-chip " + (tg === "Eventual" ? "ex-chip-warn" : tg === "Fijo" ? "ex-chip-ok" : "ex-chip-neutro"), tg));
-  chips.append(estrRespaldo(pagosMes));
-  panel.append(chips);
-
-  // Evolución de los 12 meses (tocar una barra cambia el mes de toda la vista).
-  const W = 380, H = 150, B = 22, T = 8;
-  const max = Math.max(1, ...v);
-  const trans = d.transcurridos.map(k => v[k]);
-  const prom = trans.reduce((a, x) => a + x, 0) / trans.length;
-  const svg = estrSvg("svg", { viewBox: "0 0 " + W + " " + H, class: "ex-graf ex-graf-panel", role: "img", "aria-label": "Evolución de " + titulo });
-  const ancho = W / e.meses.length;
-  e.meses.forEach((m, k) => {
-    const g = estrSvg("g", { class: "ex-graf-mes" + (k === j ? " activo" : "") + (m > d.hoy ? " futuro" : ""), tabindex: "0", role: "button" });
-    const tt = estrSvg("title");
-    tt.textContent = estrNombreMes(m) + " " + m.substring(0, 4) + ": " + (v[k] > 0 ? fmtImp(v[k]) : "sin pagos");
-    g.append(tt, estrSvg("rect", { x: ancho * k, y: 0, width: ancho, height: H - B, class: "ex-graf-fondo" }));
-    const h = v[k] / max * (H - B - T);
-    if (h > 0) g.append(estrSvg("rect", { x: ancho * k + ancho * 0.18, y: H - B - h, width: ancho * 0.64, height: h, rx: 2, class: "ex-graf-barra" }));
-    const tx = estrSvg("text", { x: ancho * k + ancho / 2, y: H - 6, "text-anchor": "middle", class: "ex-graf-mesnom" });
-    tx.textContent = mesCorto(m + "-01").charAt(0);
-    g.append(tx);
-    const ir = () => estrIrMes(m);
-    g.addEventListener("click", ir);
-    g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ir(); } });
-    svg.append(g);
-  });
-  if (prom > 0) {
-    const yp = H - B - prom / max * (H - B - T);
-    svg.append(estrSvg("line", { x1: 0, x2: W, y1: yp, y2: yp, class: "ex-graf-prom" }));
-  }
-  const graf = el("div", "ex-panel-graf");
-  graf.append(svg);
-  const nav = el("div", "ex-panel-nav");
-  const flecha = (txt, k, lbl) => {
-    const b = el("button", "ex-icon-btn", txt);
-    b.type = "button"; b.disabled = k < 0 || k >= e.meses.length; b.setAttribute("aria-label", lbl);
-    b.addEventListener("click", () => estrIrMes(e.meses[k]));
-    return b;
-  };
-  nav.append(flecha("‹", j - 1, "Mes anterior"), el("b", null, estrNombreMes(e.meses[j]) + " " + e.meses[j].substring(0, 4)), flecha("›", j + 1, "Mes siguiente"));
-  graf.append(nav);
-  panel.append(graf);
-
-  // Números del concepto: mes activo, promedio, mínimo, máximo y variación.
-  const st = el("div", "ex-panel-stats");
-  const dato = (lbl, val, extra) => { const x = el("div"); x.append(el("span", null, lbl), el("b", null, val)); if (extra) x.append(extra); st.append(x); };
-  dato("Mes activo", v[j] > 0 ? fmtImp(v[j]) : "—", u[j] > 0 ? el("small", null, "+ US$ " + formatMonto(u[j])) : null);
-  dato("Promedio mensual", prom > 0 ? fmtImp(prom) : "—", el("small", null, trans.length + " mes(es) transcurrido(s)"));
-  const minK = d.transcurridos.reduce((a, k) => (v[k] < v[a] ? k : a), d.transcurridos[0]);
-  const maxK = d.transcurridos.reduce((a, k) => (v[k] > v[a] ? k : a), d.transcurridos[0]);
-  dato("Mínimo", v[minK] > 0 ? fmtImp(v[minK]) : "$ 0", el("small", null, estrNombreMes(e.meses[minK])));
-  dato("Máximo", v[maxK] > 0 ? fmtImp(v[maxK]) : "—", el("small", null, estrNombreMes(e.meses[maxK])));
-  const va = el("div", "ex-panel-var");
-  va.append(el("span", null, "Variación vs. mes anterior"), estrVariacion(v[j], j > 0 ? v[j - 1] : 0, j > 0));
-  if (j > 0 && v[j - 1] > 0) va.append(el("small", null, (v[j] - v[j - 1] >= 0 ? "+ " : "− ") + fmtImp(Math.abs(v[j] - v[j - 1]))));
-  st.append(va);
-  panel.append(st);
-
-  // Detalle del mes: pagos (concepto) o conceptos (categoría).
-  const sec = el("div", "ex-panel-sec");
-  if (esFila) {
-    const f = e.filas[estrPanel.fila];
-    sec.append(el("h4", null, "Pagos de " + estrNombreMes(e.meses[j]).toLowerCase()));
-    if (!pagosMes.length) sec.append(el("p", "ex-vacio", "Sin pagos este mes."));
-    pagosMes.slice().sort((a, b) => (a.fecha || a.iso).localeCompare(b.fecha || b.iso)).forEach(p => {
-      const r = el("div", "ex-pago");
-      const izq = el("div");
-      izq.append(el("b", null, p.concepto || p.quien || "—"), el("small", null, isoADma(p.fecha || p.iso) + " · " + (p.quien || "—") + " · " + p.ref + (p.conc ? " · conciliado" : "")));
-      const der = el("div", "ex-pago-der");
-      der.append(el("b", null, p.usd ? "US$ " + formatMonto(p.monto) : fmtImp(p.monto)));
-      const q = el("button", "ex-link", "Quitar");
-      q.type = "button";
-      q.title = "No corresponde a " + f.nombre + ": sacarlo de la estructura (no lo borra de Movimientos)";
-      q.addEventListener("click", () => {
-        const copia = JSON.parse(JSON.stringify(estr));
-        copia.excluidos = Object.assign({}, copia.excluidos || {});
-        copia.excluidos[p.clave] = f.nombre;
-        guardarEstructura(copia, p.ref + " quitado de “" + f.nombre + "”.");
-      });
-      der.append(q);
-      r.append(izq, der);
-      sec.append(r);
-    });
-    sec.append(el("h4", null, "Notas"));
-    const notas = el("ul", "ex-notas");
-    notas.append(el("li", null, "Se busca en los movimientos por: " + (estrGrupos(f).map(g => g.join(" ").toLowerCase()).join(" o ") || "—") + "."),
-      el("li", null, "Tipo de gasto: " + tg + (tg === "Eventual" ? " (gasto eventual: no se repite todos los meses)." : tg === "Fijo" ? " (lo pagado cada mes varía poco)." : " (lo pagado cambia de un mes a otro).")),
-      el("li", null, "Respaldo: “Conciliado” si los pagos del mes ya están conciliados con el banco o vienen de un resumen de tarjeta."));
-    sec.append(notas);
-  } else {
-    sec.append(el("h4", null, "Conceptos en " + estrNombreMes(e.meses[j]).toLowerCase()));
-    const tot = v[j];
-    idxP.slice().sort((a, b) => d.c.filas[b].v[j] - d.c.filas[a].v[j]).forEach(i => {
-      const vi = d.c.filas[i].v[j];
-      const r = el("button", "ex-pago ex-pago-btn");
-      r.type = "button";
-      const izq = el("div");
-      izq.append(el("b", null, e.filas[i].nombre));
-      if (!subP && e.filas[i].sub) izq.append(el("small", null, e.filas[i].sub));
-      const barra = el("span", "ex-share-barra");
-      const fl = el("span"); fl.style.width = (tot ? vi / tot * 100 : 0) + "%";
-      barra.append(fl);
-      izq.append(barra);
-      const der = el("div", "ex-pago-der");
-      der.append(el("b", vi > 0 ? null : "ex-nd", vi > 0 ? fmtImp(vi) : "—"), el("small", null, tot && vi ? estrPct(vi / tot) : ""));
-      r.append(izq, der);
-      r.addEventListener("click", () => estrAbrirPanel({ fila: i }));
-      sec.append(r);
-    });
-  }
-  panel.append(sec);
-  capa.replaceChildren(panel);
-  panel.scrollTop = scroll;
-}
-
 // ----- Versión para imprimir -----
 // La misma tabla en una hoja A4 apaisada, siempre clara: encabezado de la empresa, los totales del
 // período, los conceptos por grupo con su subtotal, el total mensual, el TC ROFEX y el total en
@@ -28853,6 +29349,12 @@ async function guardarEstructura(nueva, mensaje) {
   const e = nueva || estrEditando;
   if (!e) return;
   e.version = ESTR_VERSION;
+  // Un concepto renombrado se lleva sus movimientos asignados a mano.
+  e.filas.forEach(f => {
+    const antes = f.nombreAntes, ahora = f.nombre.trim();
+    if (!antes || !ahora || normalizar(antes) === normalizar(ahora) || !e.asignados) return;
+    Object.keys(e.asignados).forEach(k => { if (normalizar(e.asignados[k]) === normalizar(antes)) e.asignados[k] = ahora; });
+  });
   e.filas = e.filas.filter(f => f.nombre.trim()).map(f => ({ nombre: f.nombre.trim(), tipo: f.tipo, sub: ESTR_SUBS[f.tipo] ? (f.sub || "") : "", buscar: f.buscar.trim() }));
   try {
     await runJson("guardarEstructura", { estructura: e });
