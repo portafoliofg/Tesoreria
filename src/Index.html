@@ -27234,7 +27234,7 @@ const ESTR_V3 = [
   ["Autos Personales", "Gastos A. Sammartino", "autos personales", []],
   ["Autos Familiares", "Gastos A. Sammartino", "autos familiares", []]
 ];
-const ESTR_VERSION = 4;
+const ESTR_VERSION = 5;
 
 // Versión 4: todo lo de los vehículos en una sola categoría, al final, en tres subcategorías.
 // [nombre, subcategoría, buscar, nombres anteriores que pasan a este concepto]. Los de Personales y
@@ -27244,14 +27244,17 @@ const ESTR_VEH_V4 = [
   ["Seguro personal", "Personales", "seguro auto personal", []],
   ["Patente personal", "Personales", "patente auto personal, patente personal", []],
   ["Mantenimiento personal", "Personales", "mantenimiento auto personal, service auto personal", []],
+  ["Cochera personal", "Personales", "cochera personal", []],
   ["Combustible familiar", "Familiares", "autos familiares, combustible familiar", ["Autos Familiares"]],
   ["Seguro familiar", "Familiares", "seguro auto familiar", []],
   ["Patente familiar", "Familiares", "patente auto familiar, patente familiar", []],
   ["Mantenimiento familiar", "Familiares", "mantenimiento auto familiar, service auto familiar", []],
+  ["Cochera familiar", "Familiares", "cochera familiar", []],
   ["Combustible laboral", "Laborales", "combustible movilidad", ["Combustible Movilidad"]],
   ["Seguro laboral", "Laborales", "seguro auto, seguro camioneta, seguro amarok, seguro vehiculo", ["Seguros"]],
   ["Patente laboral", "Laborales", "patente auto, patente camioneta, impuesto automotor", ["Impuestos"]],
   ["Mantenimiento laboral", "Laborales", "mantenimiento auto, mantenimiento camioneta, service auto, service camioneta, service amarok", ["Mantenimiento"]],
+  ["Cochera laboral", "Laborales", "cochera", []],
   ["Arreglos laborales", "Laborales", "arreglo auto, arreglo camioneta, arreglo vehiculo, reparacion auto, reparacion camioneta", ["Arreglos Vehículos"]],
   ["Gestoría automotor", "Laborales", "gestoria", ["Gestoría Automotor"]]
 ];
@@ -27389,6 +27392,15 @@ function estrNormalizar(e) {
     Object.keys(r.reglasTarjeta).forEach(k => {
       const nuevo = ESTR_RENOMBRES[normalizar(r.reglasTarjeta[k]).trim()];
       if (nuevo && !existe(r.reglasTarjeta[k])) r.reglasTarjeta[k] = nuevo;
+    });
+  }
+  // Versión 4 → 5: una cochera en cada subcategoría de Vehículos (al final de la suya), si no está.
+  if (Number(e.version) === 4) {
+    ESTR_VEH_V4.filter(d => /^Cochera /.test(d[0])).forEach(d => {
+      if (r.filas.some(f => normalizar(f.nombre) === normalizar(d[0]))) return;
+      const ult = r.filas.map(f => f.tipo === "Vehículos" && f.sub === d[1]).lastIndexOf(true);
+      const pos = ult >= 0 ? ult + 1 : r.filas.length;
+      r.filas.splice(pos, 0, { nombre: d[0], tipo: "Vehículos", sub: d[1], buscar: d[2] });
     });
   }
   // Subcategoría: solo en las categorías que tienen (si falta, la última: Laborales).
