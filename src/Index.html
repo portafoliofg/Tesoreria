@@ -1433,6 +1433,8 @@
   .estr-tabla tr.estr-grupo td { background: var(--surface-2); font-weight: 600; color: var(--text); border-top: 1px solid var(--border-strong); }
   .estr-tabla tr.estr-grupo td.estr-col-nombre { background: var(--surface-2); text-transform: uppercase; font-size: 11px; letter-spacing: .06em; color: var(--muted);
     box-shadow: inset 3px 0 0 var(--accent), 1px 0 0 var(--border); }
+  .estr-tabla tr.estr-subgrupo td { font-weight: 600; font-size: 0.92em; color: var(--muted); }
+  .estr-tabla tr.estr-subgrupo td.estr-col-nombre { padding-left: 14px; font-style: italic; box-shadow: inset 3px 0 0 rgba(var(--accent-rgb), .35), 1px 0 0 var(--border); }
   .estr-tabla tr.estr-fila:hover td { background: var(--surface-2); }
   .estr-tabla tr.estr-fila:hover td.estr-col-nombre, .estr-tabla tr.estr-fila.abierta td.estr-col-nombre { background: var(--surface-2); }
   .estr-tabla tr.estr-fila.abierta td { background: rgba(var(--accent-rgb), .05); }
@@ -1568,6 +1570,24 @@
   .ex-conc-cab:hover { box-shadow: none; }
   .ex-conc-nom { min-width: 0; }
   .ex-conc-nom b { display: block; font-size: 13.5px; font-weight: 550; color: var(--ex-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* Vehículos: una tarjeta por subcategoría (Personales, Familiares, Laborales) */
+  .ex-subs { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; padding: 8px 12px 14px 54px; background: var(--ex-bg); }
+  .ex-sub { display: flex; flex-direction: column; min-width: 0; background: var(--ex-card); border: 1px solid var(--ex-line); border-radius: 12px; overflow: hidden; }
+  .ex-sub-cab { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--ex-line); transition: background .15s; }
+  .ex-sub-cab:hover { background: var(--ex-bg); }
+  .ex-sub-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .ex-sub-top .ex-cat-nom { flex: 1; }
+  .ex-sub-monto { font-size: 19px; font-weight: 650; letter-spacing: -0.02em; color: var(--ex-ink); white-space: nowrap; }
+  .ex-sub-monto small { display: inline; margin-left: 6px; font-size: 11.5px; font-weight: 500; color: var(--ex-teal); }
+  .ex-sub-share { justify-content: flex-start; }
+  .ex-sub-share .ex-share-barra { max-width: none; }
+  .ex-sub-lista { display: flex; flex-direction: column; padding: 4px 6px 6px; }
+  .ex-sub-fila { all: unset; box-sizing: border-box; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px; border-radius: 8px; }
+  .ex-sub-fila + .ex-sub-fila { border-top: 1px solid var(--ex-line); }
+  .ex-sub-fila:hover { background: var(--ex-bg); }
+  .ex-sub-fila .ex-num { text-align: right; }
+  .ex-sub .ex-vacio { margin: 10px 8px; }
+  .ex-sub-cab:focus-visible, .ex-sub-fila:focus-visible { outline: 2px solid var(--ex-teal); outline-offset: -2px; }
   .ex-num { font-size: 13.5px; font-weight: 600; white-space: nowrap; color: var(--ex-ink); }
   .ex-num.ex-ant { font-weight: 500; color: var(--ex-ink-2); }
   .ex-chip { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
@@ -1674,8 +1694,10 @@
   }
   /* Los estilos generales de los botones (densidad compacta: altura 34px; interfaces libro, tablero y
      bolsillo: bordes; tema relieve: degradé y sombra) no se aplican a las filas y botones de esta vista. */
-  :root:root:root:root :is(.ex, .ex-panel-capa) :is(.ex-seg button, button.ex-mes, button.ex-cat-tog, button.ex-icon-btn, button.ex-link, button.ex-conc-fila, button.ex-peso-fila, button.ex-pago-btn) {
+  :root:root:root:root :is(.ex, .ex-panel-capa) :is(.ex-seg button, button.ex-mes, button.ex-cat-tog, button.ex-icon-btn, button.ex-link, button.ex-conc-fila, button.ex-peso-fila, button.ex-pago-btn, button.ex-sub-cab, button.ex-sub-fila) {
     height: auto; min-height: 0; transform: none; background-image: none; box-shadow: none; text-transform: none; letter-spacing: normal; }
+  :root:root:root:root .ex button.ex-sub-cab { padding: 12px 14px; border-radius: 0; }
+  :root:root:root:root .ex button.ex-sub-fila { padding: 8px; border-radius: 8px; }
   :root:root:root:root .ex .ex-seg button { padding: 6px 13px; border-radius: 7px; }
   :root:root:root:root .ex .ex-seg button.activo { box-shadow: var(--ex-shadow); }
   :root:root:root:root .ex button.ex-mes { padding: 8px 4px 7px; border-radius: 10px; }
@@ -1711,6 +1733,8 @@
     .ex-share-pct { flex-shrink: 0; }
     .ex-cat-nom small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .ex-conc { padding: 2px 6px 10px; }
+    .ex-subs { grid-template-columns: 1fr; padding: 6px 6px 10px; }
+    .ex-sub-fila .ex-num::before { display: none; }
     .ex-conc-cab { display: none; }
     .ex-conc-fila { grid-template-columns: 1fr 1fr; row-gap: 8px; }
     .ex-conc-fila > .ex-conc-nom { grid-column: 1 / -1; }
@@ -1731,6 +1755,8 @@
   .rep-estr-tabla th:first-child, .rep-estr-tabla td:first-child { white-space: nowrap; }
   .rep-estr-tabla td.rep-guion { color: #a3acb9; }
   .rep-estr-tabla tr.rep-estr-grupo td { text-transform: uppercase; letter-spacing: .04em; font-size: 8.5px; color: #1c4a2c; border-top: 1px solid #cdd5e0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .rep-estr-tabla tr.rep-estr-subgrupo td { font-weight: 600; font-style: italic; color: #3a4558; }
+  .rep-estr-tabla tr.rep-estr-subgrupo td:first-child { padding-left: 10px; }
   .rep-estr-tabla tr.rep-estr-tc td { color: #5a6577; }
   .rep-estr-tabla tr { page-break-inside: avoid; }
   /* Estadísticas: cuadros por ingeniero y Combustible Bandera */
@@ -18189,11 +18215,11 @@ let tjRev = null;
 const TJ_CONOCIDOS = [
   [["OSDE", "SWISS MEDICAL", "GALENO", "OMINT", "MEDIFE", "SANCOR SALUD", "OBRA SOCIAL", "PREPAGA"], "Obra Social Andrés"],
   [["PERSONAL", "TELECOM", "FLOW", "FIBERTEL", "CLARO", "MOVISTAR"], "Personal (Internet y Cel)"],
-  [["FEDERACION PATRONAL", "SAN CRISTOBAL", "LA SEGUNDA", "MERCANTIL ANDINA", "SANCOR SEGUROS", "RIVADAVIA", "ZURICH", "ALLIANZ", "LA CAJA", "RIO URUGUAY", "SEGURO"], "Seguros"],
-  [["MERCANTIL", "MERAND", "FEDERACION PAT"], "Seguros"],
-  [["PATENTE", "RENTAS", "IMPUESTO AUTOMOTOR", "MUNICIPALI"], "Impuestos"],
-  [["YPF", "APPYPF", "SHELL", "AXION", "PUMA ENERGY", "COMBUST", "LUBEN", "LUBRIC"], "Autos Personales"],
-  [["GESTORIA", "REGISTRO AUTOMOTOR", "DNRPA"], "Gestoría Automotor"]
+  [["FEDERACION PATRONAL", "SAN CRISTOBAL", "LA SEGUNDA", "MERCANTIL ANDINA", "SANCOR SEGUROS", "RIVADAVIA", "ZURICH", "ALLIANZ", "LA CAJA", "RIO URUGUAY", "SEGURO"], "Seguro laboral"],
+  [["MERCANTIL", "MERAND", "FEDERACION PAT"], "Seguro laboral"],
+  [["PATENTE", "RENTAS", "IMPUESTO AUTOMOTOR", "MUNICIPALI"], "Patente laboral"],
+  [["YPF", "APPYPF", "SHELL", "AXION", "PUMA ENERGY", "COMBUST", "LUBEN", "LUBRIC"], "Combustible personal"],
+  [["GESTORIA", "REGISTRO AUTOMOTOR", "DNRPA"], "Gestoría automotor"]
 ];
 function tjClave(desc) {
   return normalizar(desc).replace(/[^A-Z ]+/g, " ").split(" ").filter(w => w.length >= 3).slice(0, 3).join(" ");
@@ -18325,12 +18351,13 @@ function pintarRevisionTarjeta() {
     const s = el("select");
     s.setAttribute("aria-label", "Concepto de " + c.descripcion);
     s.append(new Option("— Sin asignar", ""));
-    ESTR_TIPOS.forEach(tipo => {
+    estrGruposSelector(estr).forEach(gr => {
       const og = document.createElement("optgroup");
-      og.label = ESTR_TITULO_TIPO[tipo];
-      estr.filas.filter(f => f.tipo === tipo).forEach(f => og.append(new Option(f.nombre, f.nombre)));
-      if (og.children.length) s.append(og);
+      og.label = gr.label;
+      gr.idx.forEach(i => og.append(new Option(estr.filas[i].nombre, estr.filas[i].nombre)));
+      s.append(og);
     });
+    c.concepto = estrNombreActual(c.concepto);
     s.value = conceptos.indexOf(c.concepto) >= 0 ? c.concepto : "";
     s.addEventListener("change", () => { c.concepto = s.value; tr.classList.toggle("tj-sin", !s.value); totalesRevisionTarjeta(); });
     const td = el("td"); td.append(s); tr.append(td);
@@ -18421,6 +18448,7 @@ function tjLoteLeer(texto) {
     if (!r.consumos.length) errores.push("Línea " + r.linea + ": el resumen " + r.tarjeta + " " + r.periodo + " no tiene consumos.");
     r.consumos.forEach(c => {
       if (!c.concepto) return;
+      c.concepto = estrNombreActual(c.concepto);
       const ok = conceptos.find(n => normalizar(n) === normalizar(c.concepto));
       if (ok) c.concepto = ok; else errores.push(r.tarjeta + " " + r.periodo + ": el concepto \"" + c.concepto + "\" no está en la Estructura.");
     });
@@ -27160,9 +27188,12 @@ function listaEditableEst(etiqueta, actual, porDefecto, clave, maximo, ayuda) {
 // [nombre, categoría, buscar, nombres de filas anteriores que pasan a esta (se suma lo que buscaban)].
 // La búsqueda pide varias palabras para no confundir conceptos parecidos ("alquiler galpon bandera"
 // no toma la luz ni la limpieza del galpón). Todo se puede cambiar después en "Editar conceptos".
-const ESTR_TIPOS = ["Alquiler", "Honorarios", "Vehículos", "Estructura y Servicios", "Gastos Eventuales", "Gastos A. Sammartino"];
+// Vehículos va al final y se divide en subcategorías (versión 4, dic. 2026): cada concepto de
+// Vehículos lleva en "sub" si es de los autos personales, familiares o de trabajo.
+const ESTR_TIPOS = ["Alquiler", "Honorarios", "Estructura y Servicios", "Gastos Eventuales", "Gastos A. Sammartino", "Vehículos"];
 const ESTR_TITULO_TIPO = { "Alquiler": "Alquiler", "Honorarios": "Honorarios", "Vehículos": "Vehículos", "Estructura y Servicios": "Estructura y Servicios",
   "Gastos Eventuales": "Gastos Eventuales", "Gastos A. Sammartino": "Gastos A. Sammartino" };
+const ESTR_SUBS = { "Vehículos": ["Personales", "Familiares", "Laborales"] };
 const ESTR_TIPO_VIEJO = { "Otros": "Estructura y Servicios" };
 const ESTR_V3 = [
   ["Oficina Córdoba", "Alquiler", "alquiler oficina", ["Alquiler oficina", "Comisión oficina"]],
@@ -27203,7 +27234,72 @@ const ESTR_V3 = [
   ["Autos Personales", "Gastos A. Sammartino", "autos personales", []],
   ["Autos Familiares", "Gastos A. Sammartino", "autos familiares", []]
 ];
-const ESTR_VERSION = 3;
+const ESTR_VERSION = 4;
+
+// Versión 4: todo lo de los vehículos en una sola categoría, al final, en tres subcategorías.
+// [nombre, subcategoría, buscar, nombres anteriores que pasan a este concepto]. Los de Personales y
+// Familiares piden una palabra más ("seguro auto personal") para ganarle al de Laborales ("seguro auto").
+const ESTR_VEH_V4 = [
+  ["Combustible personal", "Personales", "autos personales, combustible personal", ["Autos Personales"]],
+  ["Seguro personal", "Personales", "seguro auto personal", []],
+  ["Patente personal", "Personales", "patente auto personal, patente personal", []],
+  ["Mantenimiento personal", "Personales", "mantenimiento auto personal, service auto personal", []],
+  ["Combustible familiar", "Familiares", "autos familiares, combustible familiar", ["Autos Familiares"]],
+  ["Seguro familiar", "Familiares", "seguro auto familiar", []],
+  ["Patente familiar", "Familiares", "patente auto familiar, patente familiar", []],
+  ["Mantenimiento familiar", "Familiares", "mantenimiento auto familiar, service auto familiar", []],
+  ["Combustible laboral", "Laborales", "combustible movilidad", ["Combustible Movilidad"]],
+  ["Seguro laboral", "Laborales", "seguro auto, seguro camioneta, seguro amarok, seguro vehiculo", ["Seguros"]],
+  ["Patente laboral", "Laborales", "patente auto, patente camioneta, impuesto automotor", ["Impuestos"]],
+  ["Mantenimiento laboral", "Laborales", "mantenimiento auto, mantenimiento camioneta, service auto, service camioneta, service amarok", ["Mantenimiento"]],
+  ["Arreglos laborales", "Laborales", "arreglo auto, arreglo camioneta, arreglo vehiculo, reparacion auto, reparacion camioneta", ["Arreglos Vehículos"]],
+  ["Gestoría automotor", "Laborales", "gestoria", ["Gestoría Automotor"]]
+];
+// Nombres que solo se toman como de vehículos si ya estaban en la categoría Vehículos.
+const ESTR_V4_GENERICOS = { SEGUROS: 1, MANTENIMIENTO: 1, IMPUESTOS: 1 };
+// Nombre anterior (normalizado) → nombre nuevo: los consumos de tarjeta guardan el concepto por su nombre.
+const ESTR_RENOMBRES = {};
+ESTR_VEH_V4.forEach(d => d[3].forEach(n => { ESTR_RENOMBRES[n.toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g, "")] = d[0]; }));
+function estrNombreActual(n) {
+  const t = String(n || "");
+  if (!t || (estr && estr.filas.some(f => normalizar(f.nombre) === normalizar(t)))) return t;
+  return ESTR_RENOMBRES[normalizar(t).trim()] || t;
+}
+
+/**
+ * Pasa una lista de filas de la versión 3 a la 4: los conceptos de vehículos (estén en Vehículos,
+ * Estructura y Servicios, Gastos Eventuales o Gastos A. Sammartino) se renombran y pasan a Vehículos con
+ * su subcategoría, sin perder lo que buscaban; los que faltan se agregan; los demás de Vehículos van a Laborales.
+ */
+function estrMigrarV4(filas) {
+  const out = filas.map(f => Object.assign({}, f));
+  const veh = [];
+  ESTR_VEH_V4.forEach(d => {
+    const nombres = [d[0]].concat(d[3]).map(n => normalizar(n).trim());
+    const k = out.findIndex(f => {
+      const n = normalizar(f.nombre).trim();
+      return nombres.indexOf(n) >= 0 && (!ESTR_V4_GENERICOS[n] || f.tipo === "Vehículos");
+    });
+    const opciones = [];
+    const sumar = txt => String(txt || "").split(",").forEach(o => { const t = o.trim().toLowerCase().replace(/\s+/g, " "); if (t && opciones.indexOf(t) < 0) opciones.push(t); });
+    if (k >= 0) {
+      const f = out.splice(k, 1)[0];
+      // Sin "Buscar" se buscaba por el nombre: como el nombre cambia, pasa a ser una opción.
+      sumar(String(f.buscar || "").trim() ? f.buscar : f.nombre);
+    }
+    sumar(d[2]);
+    veh.push({ nombre: d[0], tipo: "Vehículos", sub: d[1], buscar: opciones.join(", ") });
+  });
+  // Otros conceptos que ya estaban en Vehículos: a Laborales, después de los de la grilla.
+  for (let i = out.length - 1; i >= 0; i--) {
+    if (out[i].tipo !== "Vehículos") continue;
+    const f = out.splice(i, 1)[0];
+    f.sub = ESTR_SUBS["Vehículos"].indexOf(f.sub) >= 0 ? f.sub : "Laborales";
+    const ult = veh.map(x => x.sub).lastIndexOf(f.sub);
+    veh.splice(ult + 1, 0, f);
+  }
+  return out.concat(veh);
+}
 
 /**
  * Pasa una lista de filas anterior a la grilla de la versión 3: cada concepto nuevo toma lo que
@@ -27234,14 +27330,12 @@ function estrMigrarV3(viejas) {
   return nueva;
 }
 
-// Filas iniciales (hasta que se guarde una lista): la grilla de la versión 3 tal cual.
-const ESTR_INICIAL_FILAS = ESTR_V3.map(d => [d[0], d[1], d[2]]);
-
+// Filas iniciales (hasta que se guarde una lista): la grilla de la versión 3 con los vehículos de la 4.
 function estrInicial() {
   const r = {
     version: ESTR_VERSION,
     meses: Array.from({ length: 12 }, (_, i) => sumarMesesIso("2026-05-01", i).substring(0, 7)),
-    filas: ESTR_INICIAL_FILAS.map(f => ({ nombre: f[0], tipo: f[1], buscar: f[2] || "" })),
+    filas: estrMigrarV4(ESTR_V3.map(d => ({ nombre: d[0], tipo: d[1], buscar: d[2] || "" }))),
     tc: [1382, 1408.50, 1435.50, 1462.50, 1490, 1515.50, 1540, 1580, 1580, 1650, 1680, 1695],
     tcBna: 1349,
     tcBnaFecha: "2026-04-17",
@@ -27264,7 +27358,7 @@ function estrNormalizar(e) {
   const r = {
     version: ESTR_VERSION,
     meses: e.meses.map(String),
-    filas: e.filas.map(f => ({ nombre: String(f.nombre || ""), tipo: ESTR_TIPOS.indexOf(f.tipo) >= 0 ? f.tipo : (ESTR_TIPO_VIEJO[f.tipo] || String(f.tipo || "")), buscar: String(f.buscar || "") })),
+    filas: e.filas.map(f => ({ nombre: String(f.nombre || ""), tipo: ESTR_TIPOS.indexOf(f.tipo) >= 0 ? f.tipo : (ESTR_TIPO_VIEJO[f.tipo] || String(f.tipo || "")), sub: String(f.sub || ""), buscar: String(f.buscar || "") })),
     tc: Array.from({ length: n }, (_, i) => num(Array.isArray(e.tc) ? e.tc[i] : 0)),
     tcBna: num(e.tcBna) || base.tcBna,
     tcBnaFecha: String(e.tcBnaFecha || ""),
@@ -27288,6 +27382,20 @@ function estrNormalizar(e) {
   r.filas.forEach(f => { if (ESTR_TIPOS.indexOf(f.tipo) < 0) f.tipo = "Estructura y Servicios"; });
   // Reglas aprendidas para los consumos de tarjeta: { "palabras del comercio": "Concepto" }.
   r.reglasTarjeta = e.reglasTarjeta && typeof e.reglasTarjeta === "object" && !Array.isArray(e.reglasTarjeta) ? Object.assign({}, e.reglasTarjeta) : {};
+  // Versión 3 → 4: Vehículos al final, en Personales, Familiares y Laborales (con los nombres nuevos).
+  if (!(Number(e.version) >= 4)) {
+    r.filas = estrMigrarV4(r.filas);
+    const existe = n => r.filas.some(f => normalizar(f.nombre) === normalizar(n));
+    Object.keys(r.reglasTarjeta).forEach(k => {
+      const nuevo = ESTR_RENOMBRES[normalizar(r.reglasTarjeta[k]).trim()];
+      if (nuevo && !existe(r.reglasTarjeta[k])) r.reglasTarjeta[k] = nuevo;
+    });
+  }
+  // Subcategoría: solo en las categorías que tienen (si falta, la última: Laborales).
+  r.filas.forEach(f => {
+    const subs = ESTR_SUBS[f.tipo];
+    f.sub = !subs ? "" : (subs.indexOf(f.sub) >= 0 ? f.sub : subs[subs.length - 1]);
+  });
   estrUnirPersonas(r);
   return r;
 }
@@ -27432,6 +27540,11 @@ function estrCalcular(e) {
   const desde = e.meses[0], hasta = e.meses[e.meses.length - 1];
   const porNombre = {};
   e.filas.forEach((f, i) => { porNombre[normalizar(f.nombre)] = i; });
+  // Consumos de tarjeta asignados con el nombre anterior de un concepto (versión 3 → 4).
+  Object.keys(ESTR_RENOMBRES).forEach(viejo => {
+    const nuevo = porNombre[normalizar(ESTR_RENOMBRES[viejo])];
+    if (porNombre[viejo] == null && nuevo != null) porNombre[viejo] = nuevo;
+  });
   estrPagos().forEach(p => {
     if (p.mes < desde || p.mes > hasta) return;
     if (e.excluidos && e.excluidos[p.clave]) { excluidos.push(Object.assign({ deFila: e.excluidos[p.clave] }, p)); return; }
@@ -27457,6 +27570,28 @@ function estrCalcular(e) {
 
 function fmtEntero(n) {
   return new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 }).format(Math.round(n));
+}
+
+// Partes de una categoría: Vehículos en sus subcategorías (con sus conceptos de idx); las demás, una sola parte.
+function estrPartes(e, tipo, idx) {
+  const subs = ESTR_SUBS[tipo];
+  if (!subs) return [{ sub: "", idx: idx }];
+  return subs.map(s => ({ sub: s, idx: idx.filter(i => e.filas[i].sub === s) }));
+}
+// Nombre sin la subcategoría al final ("Seguro personal" → "Seguro"), para mostrarlo debajo de ella.
+function estrNombreCorto(f) {
+  if (!f.sub) return f.nombre;
+  const n = f.nombre.replace(/\s+(personal(es)?|familiar(es)?|laboral(es)?)$/i, "").trim();
+  return n && n !== f.nombre ? n : f.nombre;
+}
+// Grupos para los selectores de concepto: una categoría por grupo y Vehículos en sus subcategorías.
+function estrGruposSelector(e) {
+  const out = [];
+  ESTR_TIPOS.forEach(tipo => {
+    const idx = e.filas.map((f, i) => i).filter(i => e.filas[i].tipo === tipo);
+    estrPartes(e, tipo, idx).forEach(pt => { if (pt.idx.length) out.push({ tipo: tipo, label: ESTR_TITULO_TIPO[tipo] + (pt.sub ? " · " + pt.sub : ""), idx: pt.idx }); });
+  });
+  return out;
 }
 
 // Tabla anual completa (concepto × 12 meses), con el detalle de pagos de cada fila. Va en el modo Tendencia.
@@ -27498,16 +27633,21 @@ function tarjetaTablaEstructura(e, c) {
   ESTR_TIPOS.forEach(tipo => {
     const idx = e.filas.map((f, i) => i).filter(i => e.filas[i].tipo === tipo);
     if (!idx.length) return;
-    // Encabezado del grupo con su subtotal por mes.
-    const sub = e.meses.map((m, j) => idx.reduce((a, i) => a + c.filas[i].v[j], 0));
-    const subU = e.meses.map((m, j) => idx.reduce((a, i) => a + c.filas[i].u[j], 0));
-    const trg = el("tr", "estr-grupo");
-    trg.append(el("td", "estr-col-nombre", ESTR_TITULO_TIPO[tipo]));
-    sub.forEach((v, j) => trg.append(celdaMonto(v, e.meses[j], "", "", subU[j])));
-    trg.append(celdaMonto(sub.reduce((a, x) => a + x, 0), "", "estr-col-total", "", subU.reduce((a, x) => a + x, 0)));
-    tbody.append(trg);
+    // Encabezado del grupo (y de cada subcategoría) con su subtotal por mes.
+    const cabecera = (titulo, ii, cls) => {
+      const sub = e.meses.map((m, j) => ii.reduce((a, i) => a + c.filas[i].v[j], 0));
+      const subU = e.meses.map((m, j) => ii.reduce((a, i) => a + c.filas[i].u[j], 0));
+      const trg = el("tr", cls);
+      trg.append(el("td", "estr-col-nombre", titulo));
+      sub.forEach((v, j) => trg.append(celdaMonto(v, e.meses[j], "", "", subU[j])));
+      trg.append(celdaMonto(sub.reduce((a, x) => a + x, 0), "", "estr-col-total", "", subU.reduce((a, x) => a + x, 0)));
+      tbody.append(trg);
+    };
+    cabecera(ESTR_TITULO_TIPO[tipo], idx, "estr-grupo");
 
-    idx.forEach(i => {
+    estrPartes(e, tipo, idx).forEach(pt => {
+    if (pt.sub) { if (!pt.idx.length) return; cabecera(pt.sub, pt.idx, "estr-subgrupo"); }
+    pt.idx.forEach(i => {
       const f = e.filas[i], cf = c.filas[i];
       const clave = String(i) + "|" + f.nombre;
       const tr = el("tr", "estr-fila" + (estrAbierta === clave ? " abierta" : ""));
@@ -27515,7 +27655,7 @@ function tarjetaTablaEstructura(e, c) {
       const b = el("button", "estr-nombre-btn");
       b.type = "button";
       b.setAttribute("aria-expanded", estrAbierta === clave ? "true" : "false");
-      b.append(el("span", "estr-caret", "›"), el("span", null, f.nombre));
+      b.append(el("span", "estr-caret", "›"), el("span", null, estrNombreCorto(f)));
       b.title = cf.pagos.length ? cf.pagos.length + " pago(s). Tocá para ver el detalle." : "Sin pagos en el período. Se busca por: " + (estrGrupos(f).map(g => g.join(" ")).join(" o ") || "—");
       b.addEventListener("click", () => { estrAbierta = estrAbierta === clave ? "" : clave; renderEstructura(); });
       tdN.append(b);
@@ -27565,6 +27705,7 @@ function tarjetaTablaEstructura(e, c) {
         trd.append(td);
         tbody.append(trd);
       }
+    });
     });
   });
 
@@ -27689,8 +27830,12 @@ function estrRespaldo(pagos) {
 }
 // Fijo / Variable / Eventual: la categoría Eventuales es eventual; el resto, fijo si lo pagado en los
 // meses con pagos varía poco (desvío ≤ 20% del promedio), variable si no.
+// Eventuales: la categoría Gastos Eventuales y, en Vehículos, los arreglos y la gestoría (venían de ahí).
+function estrEsEventual(f) {
+  return f.tipo === "Gastos Eventuales" || (f.tipo === "Vehículos" && /^(ARREGLO|REPARACION|GESTOR)/.test(normalizar(f.nombre).trim()));
+}
 function estrTipoGasto(tipo, valores) {
-  if (tipo === "Gastos Eventuales") return "Eventual";
+  if (tipo && typeof tipo === "object" ? estrEsEventual(tipo) : tipo === "Gastos Eventuales") return "Eventual";
   const v = valores.filter(x => x > 0);
   if (v.length < 2) return "Fijo";
   const prom = v.reduce((a, x) => a + x, 0) / v.length;
@@ -27766,13 +27911,12 @@ function estrSugerencias(e, c) {
     sel.setAttribute("aria-label", "Asignar los pagos de " + base);
     sel.append(new Option("Asignar a…", ""));
     const parecido = i => estrPalabrasDe(e.filas[i].nombre).some(w => w.length >= 4 && palBase.some(x => x.length >= 4 && w.indexOf(x.slice(0, 4)) === 0));
-    const orden = [g.tipo].concat(ESTR_TIPOS.filter(x => x !== g.tipo));
-    orden.forEach(tipo => {
-      const idx = e.filas.map((f, i) => i).filter(i => e.filas[i].tipo === tipo);
-      if (!idx.length) return;
+    const grupos = estrGruposSelector(e);
+    grupos.filter(x => x.tipo === g.tipo).concat(grupos.filter(x => x.tipo !== g.tipo)).forEach(gr => {
+      const idx = gr.idx.slice();
       idx.sort((a, b) => (parecido(b) ? 1 : 0) - (parecido(a) ? 1 : 0));
       const og = document.createElement("optgroup");
-      og.label = tipo;
+      og.label = gr.label;
       idx.forEach(i => og.append(new Option(e.filas[i].nombre + (parecido(i) ? " (parecido)" : ""), "f:" + i)));
       sel.append(og);
     });
@@ -27907,7 +28051,7 @@ function estrBarraMeses(e, d, j) {
 function estrKpis(e, d, j) {
   const c = d.c, m = e.meses[j];
   const tot = c.sub[j], ant = j > 0 ? c.sub[j - 1] : 0;
-  const ev = d.cats.find(x => x.tipo === "Gastos Eventuales").v[j];
+  const ev = e.filas.reduce((a, f, i) => a + (estrEsEventual(f) ? c.filas[i].v[j] : 0), 0);
   const fijo = tot - ev;
   const box = el("div", "ex-kpis");
   const kpi = label => { const k = el("div", "ex-kpi"); k.append(el("div", "ex-kpi-label", label)); box.append(k); return k; };
@@ -27981,7 +28125,7 @@ function estrDesglose(e, d, j) {
   let algo = false;
   d.cats.forEach(cat => {
     const todaLaCat = !q || normalizar(cat.tipo).indexOf(q) >= 0;
-    const idx = todaLaCat ? cat.idx : cat.idx.filter(i => normalizar(e.filas[i].nombre).indexOf(q) >= 0);
+    const idx = todaLaCat ? cat.idx : cat.idx.filter(i => normalizar(e.filas[i].nombre).indexOf(q) >= 0 || (e.filas[i].sub && normalizar(e.filas[i].sub).indexOf(q) >= 0));
     if (q && !idx.length) return;
     algo = true;
     const abierta = q ? true : !!estrCatAbiertas[cat.tipo];
@@ -27993,7 +28137,8 @@ function estrDesglose(e, d, j) {
     tog.setAttribute("aria-expanded", abierta ? "true" : "false");
     const conPagos = cat.idx.filter(i => d.c.filas[i].pagos.some(p => p.mes === e.meses[j])).length;
     const nom = el("span", "ex-cat-nom");
-    nom.append(el("b", null, cat.tipo), el("small", null, cat.idx.length + " concepto" + (cat.idx.length === 1 ? "" : "s") + " · " + conPagos + " con pagos"));
+    nom.append(el("b", null, cat.tipo), el("small", null, (ESTR_SUBS[cat.tipo] ? ESTR_SUBS[cat.tipo].length + " subcategorías · " : "") +
+      cat.idx.length + " concepto" + (cat.idx.length === 1 ? "" : "s") + " · " + conPagos + " con pagos"));
     tog.append(el("span", "ex-caret", "›"), estrIcono(cat.tipo), nom);
     tog.addEventListener("click", () => { estrCatAbiertas[cat.tipo] = !abierta; estrRefrescarDesglose(); });
     const monto = el("span", "ex-cat-monto" + (cat.v[j] > 0 ? "" : " ex-nd"), cat.v[j] > 0 ? fmtImp(cat.v[j]) : "—");
@@ -28011,7 +28156,7 @@ function estrDesglose(e, d, j) {
     hist.addEventListener("click", () => estrAbrirPanel({ tipo: cat.tipo }));
     fila.append(tog, monto, share, estrVariacion(cat.v[j], j > 0 ? cat.v[j - 1] : 0, j > 0), hist);
     blk.append(fila);
-    if (abierta) blk.append(estrListaConceptos(e, d, j, idx));
+    if (abierta) blk.append(ESTR_SUBS[cat.tipo] ? estrTarjetasSub(e, d, j, cat, idx, todaLaCat) : estrListaConceptos(e, d, j, idx));
     card.append(blk);
   });
   if (!algo) card.append(el("p", "ex-vacio", "Ningún concepto coincide con “" + estrBusca.trim() + "”."));
@@ -28031,7 +28176,7 @@ function estrListaConceptos(e, d, j, idx) {
     b.type = "button";
     b.title = "Ver los 12 meses de " + f.nombre;
     const nom = el("span", "ex-conc-nom");
-    nom.append(el("b", null, f.nombre), el("small", null, cf.pagos.length ? estrTipoGasto(f.tipo, d.transcurridos.map(k => cf.v[k])) : "Sin pagos en el período"));
+    nom.append(el("b", null, f.nombre), el("small", null, cf.pagos.length ? estrTipoGasto(f, d.transcurridos.map(k => cf.v[k])) : "Sin pagos en el período"));
     const act = el("span", "ex-num" + (cf.v[j] > 0 ? "" : " ex-nd"), cf.v[j] > 0 ? fmtImp(cf.v[j]) : "—");
     act.dataset.et = estrNombreMes(e.meses[j]);
     if (cf.u[j] > 0) act.append(el("small", null, "+ US$ " + formatMonto(cf.u[j])));
@@ -28045,6 +28190,65 @@ function estrListaConceptos(e, d, j, idx) {
     lista.append(b);
   });
   return lista;
+}
+
+// ----- Vehículos: una tarjeta por subcategoría -----
+// Personales, Familiares y Laborales, cada una con lo pagado en el mes, su parte de Vehículos, la
+// variación contra el mes anterior y sus conceptos. La cabecera abre el panel de 12 meses de la
+// subcategoría; cada concepto, el suyo. Al buscar, solo las tarjetas con conceptos que coinciden.
+const ESTR_SUB_ICONO = {
+  "Personales": '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  "Familiares": '<circle cx="9" cy="8" r="3.2"/><path d="M3 20a6 6 0 0 1 12 0"/><circle cx="17" cy="9" r="2.6"/><path d="M15.6 14.3A5 5 0 0 1 21 19"/>',
+  "Laborales": '<path d="M2 6h11v10H2z"/><path d="M13 9h4.5L21 12.5V16h-8z"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>'
+};
+function estrSumaMeses(d, ii, campo) { return d.c.sub.map((x, k) => ii.reduce((a, i) => a + d.c.filas[i][campo][k], 0)); }
+function estrTarjetasSub(e, d, j, cat, idx, todas) {
+  const grid = el("div", "ex-subs");
+  estrPartes(e, cat.tipo, cat.idx).forEach(pt => {
+    const visibles = todas ? pt.idx : pt.idx.filter(i => idx.indexOf(i) >= 0);
+    if (!todas && !visibles.length) return;
+    const v = estrSumaMeses(d, pt.idx, "v"), u = estrSumaMeses(d, pt.idx, "u");
+    const tarjeta = el("section", "ex-sub");
+    const cab = el("button", "ex-sub-cab");
+    cab.type = "button";
+    cab.title = "Ver historial 12 meses de " + cat.tipo + " · " + pt.sub;
+    const top = el("span", "ex-sub-top");
+    const ico = el("span", "ex-ico");
+    ico.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ESTR_SUB_ICONO[pt.sub] || "") + "</svg>";
+    const nom = el("span", "ex-cat-nom");
+    const conPagos = pt.idx.filter(i => d.c.filas[i].pagos.some(p => p.mes === e.meses[j])).length;
+    nom.append(el("b", null, pt.sub), el("small", null, pt.idx.length + " concepto" + (pt.idx.length === 1 ? "" : "s") + " · " + conPagos + " con pagos"));
+    top.append(ico, nom, estrVariacion(v[j], j > 0 ? v[j - 1] : 0, j > 0));
+    const monto = el("span", "ex-sub-monto" + (v[j] > 0 ? "" : " ex-nd"), v[j] > 0 ? fmtImp(v[j]) : "—");
+    if (u[j] > 0) monto.append(el("small", null, "+ US$ " + fmtEntero(u[j])));
+    const share = el("span", "ex-share ex-sub-share");
+    const barra = el("span", "ex-share-barra");
+    const f = el("span"); f.style.width = (cat.v[j] ? v[j] / cat.v[j] * 100 : 0) + "%";
+    barra.append(f);
+    share.append(barra, el("span", "ex-share-pct", cat.v[j] ? estrPct(v[j] / cat.v[j]) : "—"));
+    cab.append(top, monto, share);
+    cab.addEventListener("click", () => estrAbrirPanel({ tipo: cat.tipo, sub: pt.sub }));
+    tarjeta.append(cab);
+
+    const lista = el("div", "ex-sub-lista");
+    visibles.forEach(i => {
+      const fi = e.filas[i], cf = d.c.filas[i];
+      const b = el("button", "ex-sub-fila");
+      b.type = "button";
+      b.title = "Ver los 12 meses de " + fi.nombre;
+      const n = el("span", "ex-conc-nom");
+      n.append(el("b", null, estrNombreCorto(fi)), el("small", null, cf.pagos.length ? estrTipoGasto(fi, d.transcurridos.map(k => cf.v[k])) : "Sin pagos en el período"));
+      const act = el("span", "ex-num" + (cf.v[j] > 0 ? "" : " ex-nd"), cf.v[j] > 0 ? fmtImp(cf.v[j]) : "—");
+      if (cf.u[j] > 0) act.append(el("small", null, "+ US$ " + formatMonto(cf.u[j])));
+      b.append(n, act);
+      b.addEventListener("click", () => estrAbrirPanel({ fila: i }));
+      lista.append(b);
+    });
+    if (!pt.idx.length) lista.append(el("p", "ex-vacio", "Sin conceptos. Agregalos en “Editar conceptos”."));
+    tarjeta.append(lista);
+    grid.append(tarjeta);
+  });
+  return grid;
 }
 
 // ----- Tendencia: 12 meses por categoría y peso de cada una -----
@@ -28175,7 +28379,7 @@ function estrPrevision(filas, c, hist, prox, delta, compromisos) {
     const prom3 = ult3.reduce((a, x) => a + x, 0) / 3;
     const out = { fila: i, tasa: r, prom3: prom3, v: prox.map(() => 0), regla: "" };
     const sube = (base, desde) => prox.map((m, k) => base * Math.pow(1 + r, desde + k));
-    if (f.tipo === "Gastos Eventuales") {
+    if (estrEsEventual(f)) {
       const prom = v.reduce((a, x) => a + x, 0) / nH;
       out.regla = prom > 0 ? "Eventual: promedio de 12 meses" : "Sin pagos en 12 meses";
       if (prom > 0) out.v = sube(prom, nH / 2 + 0.5);
@@ -28268,19 +28472,26 @@ function estrPrevisionCard(e) {
   ESTR_TIPOS.forEach(tipo => {
     const filas = p.filas.filter(x => e.filas[x.fila].tipo === tipo);
     if (!filas.length) return;
-    const sub = prox.map((m, k) => sum(filas.map(x => x.v[k])));
-    const trg = el("tr", "estr-grupo");
-    trg.append(el("td", "estr-col-nombre", ESTR_TITULO_TIPO[tipo]), el("td"), el("td"), el("td", "num", n0(sum(filas.map(x => x.prom3)))));
-    sub.forEach(v => trg.append(el("td", "num", n0(v))));
-    trg.append(el("td", "num estr-col-total", n0(sum(sub))));
-    tbody.append(trg);
-    filas.forEach(x => {
+    const cabecera = (titulo, ff, cls) => {
+      const sub = prox.map((m, k) => sum(ff.map(x => x.v[k])));
+      const trg = el("tr", cls);
+      trg.append(el("td", "estr-col-nombre", titulo), el("td"), el("td"), el("td", "num", n0(sum(ff.map(x => x.prom3)))));
+      sub.forEach(v => trg.append(el("td", "num", n0(v))));
+      trg.append(el("td", "num estr-col-total", n0(sum(sub))));
+      tbody.append(trg);
+    };
+    cabecera(ESTR_TITULO_TIPO[tipo], filas, "estr-grupo");
+    estrPartes(e, tipo, filas.map(x => x.fila)).forEach(pt => {
+    const ff = filas.filter(x => pt.idx.indexOf(x.fila) >= 0);
+    if (pt.sub) { if (!ff.length) return; cabecera(pt.sub, ff, "estr-subgrupo"); }
+    ff.forEach(x => {
       const tr = el("tr", "estr-fila" + (sum(x.v) > 0 ? "" : " ex-prev-cero"));
-      tr.append(el("td", "estr-col-nombre", e.filas[x.fila].nombre), el("td", "ex-prev-regla", x.regla),
+      tr.append(el("td", "estr-col-nombre", estrNombreCorto(e.filas[x.fila])), el("td", "ex-prev-regla", x.regla),
         el("td", "num", sum(x.v) > 0 ? estrPct(x.tasa) : "—"), el("td", "num", n0(x.prom3)));
       x.v.forEach(v => tr.append(el("td", "num", n0(v))));
       tr.append(el("td", "num estr-col-total", n0(sum(x.v))));
       tbody.append(tr);
+    });
     });
   });
   if (sum(p.planes) > 0) {
@@ -28328,10 +28539,13 @@ function estrPintarPanel() {
   const j = estrMesActivo(e, d.hoy);
   const tipo = esFila ? e.filas[estrPanel.fila].tipo : estrPanel.tipo;
   const cat = d.cats.find(x => x.tipo === tipo);
-  const v = esFila ? d.c.filas[estrPanel.fila].v : cat.v;
-  const u = esFila ? d.c.filas[estrPanel.fila].u : cat.u;
-  const titulo = esFila ? e.filas[estrPanel.fila].nombre : tipo;
-  const pagosMes = (esFila ? d.c.filas[estrPanel.fila].pagos : cat.idx.reduce((a, i) => a.concat(d.c.filas[i].pagos), [])).filter(p => p.mes === e.meses[j]);
+  // Subcategoría (Vehículos · Personales…): sus conceptos y la suma de ellos.
+  const subP = !esFila && estrPanel.sub ? estrPanel.sub : "";
+  const idxP = subP ? cat.idx.filter(i => e.filas[i].sub === subP) : cat.idx;
+  const v = esFila ? d.c.filas[estrPanel.fila].v : (subP ? estrSumaMeses(d, idxP, "v") : cat.v);
+  const u = esFila ? d.c.filas[estrPanel.fila].u : (subP ? estrSumaMeses(d, idxP, "u") : cat.u);
+  const titulo = esFila ? e.filas[estrPanel.fila].nombre : (subP ? tipo + " " + subP.toLowerCase() : tipo);
+  const pagosMes = (esFila ? d.c.filas[estrPanel.fila].pagos : idxP.reduce((a, i) => a.concat(d.c.filas[i].pagos), [])).filter(p => p.mes === e.meses[j]);
 
   if (!capa) {
     capa = el("div", "ex-panel-capa");
@@ -28349,7 +28563,8 @@ function estrPintarPanel() {
   const head = el("div", "ex-panel-head");
   const ht = el("div");
   const crumb = el("span", "ex-panel-cat");
-  crumb.append(estrIcono(tipo), document.createTextNode(esFila ? tipo : "Categoría"));
+  const subF = esFila ? e.filas[estrPanel.fila].sub : "";
+  crumb.append(estrIcono(tipo), document.createTextNode(esFila ? tipo + (subF ? " · " + subF : "") : (subP ? "Subcategoría" : "Categoría")));
   ht.append(crumb, el("h3", null, titulo));
   const cerrar = el("button", "ex-icon-btn");
   cerrar.type = "button";
@@ -28360,7 +28575,7 @@ function estrPintarPanel() {
   panel.append(head);
 
   const chips = el("div", "ex-panel-chips");
-  const tg = estrTipoGasto(tipo, d.transcurridos.map(k => v[k]));
+  const tg = estrTipoGasto(esFila ? e.filas[estrPanel.fila] : tipo, d.transcurridos.map(k => v[k]));
   if (v.some(x => x > 0) || u.some(x => x > 0)) chips.append(el("span", "ex-chip " + (tg === "Eventual" ? "ex-chip-warn" : tg === "Fijo" ? "ex-chip-ok" : "ex-chip-neutro"), tg));
   chips.append(estrRespaldo(pagosMes));
   panel.append(chips);
@@ -28447,18 +28662,19 @@ function estrPintarPanel() {
     sec.append(el("h4", null, "Notas"));
     const notas = el("ul", "ex-notas");
     notas.append(el("li", null, "Se busca en los movimientos por: " + (estrGrupos(f).map(g => g.join(" ").toLowerCase()).join(" o ") || "—") + "."),
-      el("li", null, "Tipo de gasto: " + tg + (tg === "Eventual" ? " (categoría Gastos Eventuales)." : tg === "Fijo" ? " (lo pagado cada mes varía poco)." : " (lo pagado cambia de un mes a otro).")),
+      el("li", null, "Tipo de gasto: " + tg + (tg === "Eventual" ? " (gasto eventual: no se repite todos los meses)." : tg === "Fijo" ? " (lo pagado cada mes varía poco)." : " (lo pagado cambia de un mes a otro).")),
       el("li", null, "Respaldo: “Conciliado” si los pagos del mes ya están conciliados con el banco o vienen de un resumen de tarjeta."));
     sec.append(notas);
   } else {
     sec.append(el("h4", null, "Conceptos en " + estrNombreMes(e.meses[j]).toLowerCase()));
     const tot = v[j];
-    cat.idx.slice().sort((a, b) => d.c.filas[b].v[j] - d.c.filas[a].v[j]).forEach(i => {
+    idxP.slice().sort((a, b) => d.c.filas[b].v[j] - d.c.filas[a].v[j]).forEach(i => {
       const vi = d.c.filas[i].v[j];
       const r = el("button", "ex-pago ex-pago-btn");
       r.type = "button";
       const izq = el("div");
       izq.append(el("b", null, e.filas[i].nombre));
+      if (!subP && e.filas[i].sub) izq.append(el("small", null, e.filas[i].sub));
       const barra = el("span", "ex-share-barra");
       const fl = el("span"); fl.style.width = (tot ? vi / tot * 100 : 0) + "%";
       barra.append(fl);
@@ -28516,7 +28732,14 @@ function reporteEstructuraNodo() {
     if (!idx.length) return;
     const sub = e.meses.map((m, j) => idx.reduce((a, i) => a + c.filas[i].v[j], 0));
     fila(ESTR_TITULO_TIPO[tipo], sub, sub.reduce((a, x) => a + x, 0), "rep-destacada rep-estr-grupo");
-    idx.forEach(i => fila(e.filas[i].nombre, c.filas[i].v, c.filas[i].v.reduce((a, x) => a + x, 0)));
+    estrPartes(e, tipo, idx).forEach(pt => {
+      if (pt.sub) {
+        if (!pt.idx.length) return;
+        const ss = e.meses.map((m, j) => pt.idx.reduce((a, i) => a + c.filas[i].v[j], 0));
+        fila(pt.sub, ss, ss.reduce((a, x) => a + x, 0), "rep-estr-subgrupo");
+      }
+      pt.idx.forEach(i => fila(estrNombreCorto(e.filas[i]), c.filas[i].v, c.filas[i].v.reduce((a, x) => a + x, 0)));
+    });
   });
   fila("Total mensual", c.sub, c.pesos, "rep-total");
   fila("TC ROFEX", e.tc, null, "rep-estr-tc", v => formatMonto(v));
@@ -28557,11 +28780,15 @@ function tarjetaEditarEstructura() {
     n.type = "text"; n.value = f.nombre; n.placeholder = "Ej.: Honorarios Julieta";
     n.setAttribute("aria-label", "Nombre del concepto");
     n.addEventListener("input", () => { f.nombre = n.value; });
+    // Categoría y, en Vehículos, la subcategoría: "Vehículos · Personales" vale "Vehículos|Personales".
     const s = el("select");
     s.setAttribute("aria-label", "Tipo");
-    ESTR_TIPOS.forEach(x => s.append(new Option(x, x)));
-    s.value = f.tipo;
-    s.addEventListener("change", () => { f.tipo = s.value; });
+    ESTR_TIPOS.forEach(x => {
+      if (ESTR_SUBS[x]) ESTR_SUBS[x].forEach(sb => s.append(new Option(x + " · " + sb, x + "|" + sb)));
+      else s.append(new Option(x, x));
+    });
+    s.value = ESTR_SUBS[f.tipo] ? f.tipo + "|" + (ESTR_SUBS[f.tipo].indexOf(f.sub) >= 0 ? f.sub : ESTR_SUBS[f.tipo][ESTR_SUBS[f.tipo].length - 1]) : f.tipo;
+    s.addEventListener("change", () => { const p = s.value.split("|"); f.tipo = p[0]; f.sub = p[1] || ""; });
     const b = el("input", "estr-ed-buscar");
     b.type = "text"; b.value = f.buscar; b.placeholder = estrPalabrasDe(f.nombre).join(" ") || "—";
     b.setAttribute("aria-label", "Palabras para buscarlo en los movimientos");
@@ -28604,7 +28831,7 @@ async function guardarEstructura(nueva, mensaje) {
   const e = nueva || estrEditando;
   if (!e) return;
   e.version = ESTR_VERSION;
-  e.filas = e.filas.filter(f => f.nombre.trim()).map(f => ({ nombre: f.nombre.trim(), tipo: f.tipo, buscar: f.buscar.trim() }));
+  e.filas = e.filas.filter(f => f.nombre.trim()).map(f => ({ nombre: f.nombre.trim(), tipo: f.tipo, sub: ESTR_SUBS[f.tipo] ? (f.sub || "") : "", buscar: f.buscar.trim() }));
   try {
     await runJson("guardarEstructura", { estructura: e });
     estr = estrNormalizar(e);
