@@ -1780,6 +1780,21 @@
   .ex-master .ex-busca { flex: none; }
   .ex .ex-master .ex-busca input { box-sizing: border-box; }
   .ex-insp-tabla th { background: transparent; }
+  .ex-tabs { display: flex; gap: 2px; margin: 0 -2px; overflow-x: auto; border-bottom: 1px solid var(--ex-line); scrollbar-width: none; }
+  .ex-tabs::-webkit-scrollbar { display: none; }
+  .ex-tab { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 8px 7px 9px; margin-bottom: -1px; border-bottom: 2px solid transparent; font-size: 13px; font-weight: 550; color: var(--ex-ink-3); white-space: nowrap; cursor: pointer; }
+  .ex-tab:hover { color: var(--ex-ink); }
+  .ex-tab.activo { color: var(--ex-ink); border-bottom-color: var(--cat, var(--ex-ink)); }
+  .ex-tab:not(.activo) .ex-tab-n { display: none; }
+  .ex-tab-n { min-width: 18px; padding: 0 5px; border-radius: 99px; font-size: 10.5px; font-weight: 650; line-height: 17px; text-align: center; color: var(--ex-ink-3); background: var(--ex-soft); }
+  .ex-tab.activo .ex-tab-n { color: var(--cat, var(--ex-ink)); background: color-mix(in srgb, var(--cat, var(--ex-ink)) 13%, transparent); }
+  .ex-filtros { display: flex; flex-direction: column; gap: 8px; }
+  .ex-segmini { display: flex; padding: 3px; border-radius: 10px; background: var(--ex-soft); overflow-x: auto; scrollbar-width: none; }
+  .ex-segmini::-webkit-scrollbar { display: none; }
+  .ex-segmini button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 5px 9px; border-radius: 7px; font-size: 12px; font-weight: 550; color: var(--ex-ink-2); white-space: nowrap; cursor: pointer; }
+  .ex-segmini button:hover { color: var(--ex-ink); }
+  .ex-segmini button.activo { background: var(--ex-card); color: var(--ex-ink); font-weight: 650; box-shadow: 0 1px 2px rgba(15, 23, 42, .08), 0 0 0 1px var(--ex-line); }
+  .ex-segmini-ico svg { display: block; width: 13px; height: 13px; }
   .ex-pills { display: flex; flex-wrap: wrap; gap: 6px; }
   .ex-pill-cat { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 99px; border: 1px solid var(--ex-line); background: var(--ex-card); font-size: 12.5px; font-weight: 550; color: var(--ex-ink-2); cursor: pointer; white-space: nowrap; }
   .ex-pill-cat:hover { border-color: var(--ex-line-2); color: var(--ex-ink); }
@@ -1851,6 +1866,14 @@
   /* Los botones nuevos no toman los estilos generales de los botones del tema. */
   :root:root:root:root .ex :is(button.ex-tl-mes, button.ex-pill-cat, button.ex-chipf, button.ex-item, button.ex-dn-fila, button.ex-pill-accion) {
     height: auto; min-height: 0; margin: 0; transform: none; background-image: none; box-shadow: none; text-transform: none; letter-spacing: normal; font-family: inherit; line-height: 1.3; }
+  :root:root:root:root .ex :is(button.ex-tab, .ex-segmini button) { height: auto; min-height: 0; margin: 0; transform: none; background-image: none; box-shadow: none; text-transform: none; letter-spacing: normal; font-family: inherit; line-height: 1.3; }
+  :root:root:root:root .ex button.ex-tab { padding: 8px 7px 9px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; color: var(--ex-ink-3); font-size: 13px; font-weight: 550; }
+  :root:root:root:root .ex button.ex-tab:hover { color: var(--ex-ink); }
+  :root:root:root:root .ex button.ex-tab.activo { color: var(--ex-ink); border-bottom-color: var(--cat, var(--ex-ink)); }
+  :root:root:root:root .ex .ex-segmini button { padding: 5px 9px; border: 0; border-radius: 7px; background: transparent; color: var(--ex-ink-2); font-size: 12px; font-weight: 550; }
+  :root:root:root:root .ex .ex-segmini button:hover { color: var(--ex-ink); }
+  :root:root:root:root .ex .ex-segmini button.activo { background: var(--ex-card); color: var(--ex-ink); font-weight: 650; box-shadow: 0 1px 2px rgba(15, 23, 42, .08), 0 0 0 1px var(--ex-line); }
+  :root:root:root:root .ex :is(button.ex-tab, .ex-segmini button):focus-visible { outline: 2px solid var(--ex-teal); outline-offset: -2px; }
   :root:root:root:root .ex button.ex-tl-mes { padding: 7px 6px 8px; border: 0; border-radius: 99px; background: transparent; color: var(--ex-ink-2); }
   :root:root:root:root .ex button.ex-tl-mes:hover { background: var(--ex-soft); color: var(--ex-ink); }
   :root:root:root:root .ex button.ex-tl-mes.activo { background: var(--ex-ink); color: var(--ex-card); }
@@ -27997,7 +28020,9 @@ let estrModo = "explorar";  // "explorar", "matriz", "pendientes" o "prevision"
 let estrBusca = "";
 let estrFiltroCat = "";     // categoría elegida en el donut o en las píldoras ("" = todas)
 let estrFiltroSub = "";     // subcategoría de Vehículos
-let estrFiltros = {};       // filtros rápidos: conPagos, sinConciliar, subieron
+let estrFiltros = {};       // filtro rápido elegido: { conPagos | sinConciliar | subieron: true } o {}
+// Nombres cortos para las pestañas de la lista (el completo queda en el título).
+const ESTR_TIPO_CORTO = { "Estructura y Servicios": "Servicios", "Gastos A. Sammartino": "Sammartino" };
 var estrPanel = null;       // concepto o categoría del inspector: { fila: i } o { tipo, sub } (var: mostrarVista lo mira antes)
 let estrCache = null;       // último cálculo (para la lista y el inspector)
 
@@ -28423,7 +28448,12 @@ function renderEstructura() {
   else if (estrModo === "pendientes") raiz.append(estrPendientesCard(e, d));
   else raiz.append(estrPrevisionCard(e));
   box.replaceChildren(raiz);
-  if (estrModo === "explorar") { estrPintarLista(); estrPintarInspector(); }
+  if (estrModo === "explorar") {
+    estrPintarLista(); estrPintarInspector();
+    // La pestaña de categoría elegida, siempre a la vista (en pantallas angostas se desplazan).
+    const tab = box.querySelector(".ex-tab.activo"), tabs = box.querySelector(".ex-tabs");
+    if (tab && tabs && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = Math.max(0, tab.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - tab.offsetWidth) / 2);
+  }
   if (estrEditando) box.append(tarjetaEditarEstructura());
   if (estrEditando) { const c2 = box.querySelector(".estr-editar"); if (c2 && c2.scrollIntoView) c2.scrollIntoView({ block: "start", behavior: "smooth" }); }
 }
@@ -28643,46 +28673,53 @@ function estrExplorador() {
   busca.append(inp);
   master.append(busca);
 
-  // Categorías y, en Vehículos, la flota.
-  const pills = el("div", "ex-pills");
+  // Categorías: pestañas en una sola línea (con la cantidad de conceptos), subrayadas con su color.
+  const tabs = el("div", "ex-tabs");
+  tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", "Categoría");
   [""].concat(ESTR_TIPOS).forEach(t => {
-    const b = el("button", "ex-pill-cat" + (estrFiltroCat === t ? " activo" : ""));
+    const b = el("button", "ex-tab" + (estrFiltroCat === t ? " activo" : ""));
     b.type = "button";
-    b.setAttribute("aria-pressed", estrFiltroCat === t ? "true" : "false");
-    if (t) { b.style.setProperty("--cat", "var(" + ESTR_COLOR[t] + ")"); b.append(el("i", "ex-dot")); }
-    b.append(document.createTextNode(t || "Todas"));
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", estrFiltroCat === t ? "true" : "false");
+    if (t) { b.style.setProperty("--cat", "var(" + ESTR_COLOR[t] + ")"); b.title = t; }
+    b.append(document.createTextNode(ESTR_TIPO_CORTO[t] || t || "Todas"),
+      el("span", "ex-tab-n", String(t ? e.filas.filter(f => f.tipo === t).length : e.filas.length)));
     b.addEventListener("click", () => { if (estrFiltroCat !== t) estrFiltrarCat(t || estrFiltroCat); });
-    pills.append(b);
+    tabs.append(b);
   });
-  master.append(pills);
-  if (ESTR_SUBS[estrFiltroCat]) {
-    const sp = el("div", "ex-pills ex-subpills");
-    [""].concat(ESTR_SUBS[estrFiltroCat]).forEach(s => {
-      const b = el("button", "ex-pill-cat ex-pill-sub" + (estrFiltroSub === s ? " activo" : ""));
+  master.append(tabs);
+  // Un control segmentado chico: una opción a la vez.
+  const segMini = (etiqueta, opciones, actual, alElegir) => {
+    const s = el("div", "ex-segmini");
+    s.setAttribute("role", "group");
+    s.setAttribute("aria-label", etiqueta);
+    opciones.forEach(o => {
+      const b = el("button", o[0] === actual ? "activo" : "");
       b.type = "button";
-      b.setAttribute("aria-pressed", estrFiltroSub === s ? "true" : "false");
-      if (s) { const ic = el("span", "ex-pill-ico"); ic.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ESTR_SUB_ICONO[s] + "</svg>"; b.append(ic); }
-      b.append(document.createTextNode(s || "Toda la flota"));
-      b.addEventListener("click", () => { estrFiltroSub = s; estrPanel = { tipo: estrFiltroCat, sub: s }; renderEstructura(); });
-      sp.append(b);
+      b.setAttribute("aria-pressed", o[0] === actual ? "true" : "false");
+      if (o[2]) { const ic = el("span", "ex-segmini-ico"); ic.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + o[2] + "</svg>"; b.append(ic); }
+      b.append(document.createTextNode(o[1]));
+      b.addEventListener("click", () => alElegir(o[0]));
+      s.append(b);
     });
-    master.append(sp);
+    return s;
+  };
+  const barra = el("div", "ex-filtros");
+  // En Vehículos, la flota.
+  if (ESTR_SUBS[estrFiltroCat]) {
+    barra.append(segMini("Flota", [["", "Toda la flota"]].concat(ESTR_SUBS[estrFiltroCat].map(s => [s, s, ESTR_SUB_ICONO[s]])), estrFiltroSub,
+      s => { estrFiltroSub = s; estrPanel = { tipo: estrFiltroCat, sub: s }; renderEstructura(); }));
   }
-  // Filtros rápidos.
-  const rap = el("div", "ex-rapidos");
-  [["conPagos", "Con pagos"], ["sinConciliar", "Sin conciliar"], ["subieron", "Subieron >10%"]].forEach(o => {
-    const b = el("button", "ex-chipf" + (estrFiltros[o[0]] ? " activo" : ""), o[1]);
-    b.type = "button";
-    b.setAttribute("aria-pressed", estrFiltros[o[0]] ? "true" : "false");
-    b.addEventListener("click", () => {
-      estrFiltros[o[0]] = !estrFiltros[o[0]];
-      b.classList.toggle("activo", !!estrFiltros[o[0]]);
-      b.setAttribute("aria-pressed", estrFiltros[o[0]] ? "true" : "false");
-      estrPintarLista();
-    });
-    rap.append(b);
+  // Filtros rápidos (uno a la vez).
+  const rapActual = ["conPagos", "sinConciliar", "subieron"].find(k => estrFiltros[k]) || "";
+  const rap = segMini("Filtro rápido", [["", "Todos"], ["conPagos", "Con pagos"], ["sinConciliar", "Sin conciliar"], ["subieron", "Subieron +10%"]], rapActual, k => {
+    estrFiltros = k ? { [k]: true } : {};
+    rap.querySelectorAll("button").forEach((b, n) => { const sel = ["", "conPagos", "sinConciliar", "subieron"][n] === k; b.classList.toggle("activo", sel); b.setAttribute("aria-pressed", sel ? "true" : "false"); });
+    estrPintarLista();
   });
-  master.append(rap);
+  barra.append(rap);
+  master.append(barra);
   estrListaNodo = el("div", "ex-lista");
   master.append(estrListaNodo);
 
