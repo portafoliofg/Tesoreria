@@ -285,6 +285,7 @@ const ACCIONES = {
   guardarResumenTarjeta: (d, u) => guardarResumenTarjeta_(d, u),
   eliminarResumenTarjeta: (d, u) => eliminarResumenTarjeta_(d, u),
   asignarConsumoTarjeta: (d, u) => asignarConsumoTarjeta_(d, u),
+  asignarConsumosTarjeta: (d, u) => asignarConsumosTarjeta_(d, u),
   cambiarFechaMovimientoFci: cambiarFechaMovimientoFci_,
   registrarSalidaCheques: registrarSalidaCheques_,
   obtenerReporteConfig: obtenerReporteConfig_,

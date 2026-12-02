@@ -189,3 +189,36 @@ function asignarConsumoTarjeta_(d, u) {
     return { ok: true };
   });
 }
+
+/**
+ * Varios consumos al mismo concepto de una vez (desde la vista Tarjetas: "todos los de este
+ * comercio"). d.ids: los ID de los consumos; d.concepto: el concepto ("" = sin asignar).
+ * Se escribe la columna Concepto entera de una sola vez y queda una línea en Auditoría.
+ */
+function asignarConsumosTarjeta_(d, u) {
+  const ids = Array.isArray(d.ids) ? d.ids.map(x => String(x || '').trim()).filter(Boolean) : [];
+  if (!ids.length) return { ok: false, error: 'Faltan los consumos.' };
+  if (ids.length > 5000) return { ok: false, error: 'Son demasiados consumos de una vez.' };
+  const nuevo = String(d.concepto || '').trim().substring(0, 120);
+  return conLock_(() => {
+    const H = HEADERS_CONSUMOS_TJ;
+    const hoja = obtenerHoja_(SHEET_CONSUMOS_TJ, H);
+    const filas = leerFilas_(SHEET_CONSUMOS_TJ, H);
+    if (!filas.length) return { ok: false, error: 'No se encontraron los consumos. Tocá Actualizar.' };
+    const pedidos = {};
+    ids.forEach(i => { pedidos[i] = 1; });
+    const rango = hoja.getRange(2, H.indexOf('Concepto') + 1, filas.length, 1);
+    const valores = rango.getValues();
+    let n = 0, ejemplo = '';
+    filas.forEach((f, k) => {
+      if (!pedidos[f['ID']]) return;
+      valores[k][0] = nuevo;
+      n++;
+      if (!ejemplo) ejemplo = f['Tarjeta'] + ' · ' + f['Descripción'];
+    });
+    if (!n) return { ok: false, error: 'No se encontraron los consumos. Tocá Actualizar.' };
+    rango.setNumberFormat('@').setValues(valores);
+    registrar_(u, 'Consumos de tarjeta asignados', n + ' consumo(s) (' + ejemplo + (n > 1 ? '…' : '') + ') → ' + (nuevo || 'sin asignar'), '', '', nuevo);
+    return { ok: true, n: n };
+  });
+}

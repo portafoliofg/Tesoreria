@@ -1888,6 +1888,22 @@
   .ex-insp-q { text-align: right; width: 1%; }
   .ex-pend .ex-sug-cuerpo { max-height: none; padding: 0; border-top: 0; }
   .estr-tabla td.ex-calor { background: color-mix(in srgb, var(--ex-teal) var(--calor), transparent); }
+  /* Tarjetas: vista ejecutiva (como Estructura) */
+  .tj-ex { margin-bottom: 16px; }
+  .tj-agrupar { align-items: center; flex: none; }
+  .tj-agrupar-l { padding: 0 8px 0 6px; font-size: 11px; font-weight: 650; letter-spacing: .05em; text-transform: uppercase; color: var(--ex-ink-3); white-space: nowrap; }
+  .tj-lista .ex-item-der { min-width: 70px; }
+  .tj-item-monto { font-size: 13.5px; font-weight: 650; color: var(--ex-ink); white-space: nowrap; }
+  .tj-item-usd { font-size: 11px; font-weight: 600; color: var(--ex-teal); white-space: nowrap; }
+  .tj-item-pct { font-size: 11px; color: var(--ex-ink-3); }
+  .tj-stats { margin: 14px 0 10px; }
+  .tj-h4 { margin: 16px 0 6px; font-size: 13px; font-weight: 650; color: var(--ex-ink); }
+  .tj-clasif { width: 1%; }
+  .ex .tj-sel { height: 30px; min-width: 190px; max-width: 280px; font-size: 12.5px; }
+  .ex .tj-sel-vacio { border-style: dashed; border-color: var(--ex-warn); background-color: var(--ex-warn-bg); }
+  .tj-ayuda { margin: -4px 0 12px; }
+  .tj-clasif-lista { max-height: none; padding: 0; border-top: 0; }
+  @media (max-width: 760px) { .tj-agrupar { width: 100%; } .ex .tj-sel { min-width: 0; max-width: 160px; } }
   /* Garage: gastos de Vehículos por vehículo */
   .ex-gar-flota { display: flex; gap: 8px; align-items: center; }
   .ex-gar-flota .ex-segmini { flex: 1; min-width: 0; }
@@ -3437,7 +3453,7 @@
     <div class="page-head">
       <div>
         <h1>Tarjetas</h1>
-        <p class="sub">Resumen de cada tarjeta por mes: estado, monto en pesos y en dólares y vencimiento. Tocá un mes para ver o cambiar el pago.</p>
+        <p class="sub">Consumos de las tarjetas por mes, rubro, categoría, tarjeta y comercio, según los resúmenes cargados. En “Resúmenes”, el estado y el pago de cada mes.</p>
       </div>
       <div class="actions" style="margin-top:0">
         <select id="anio-tarjetas" aria-label="Año"></select>
@@ -3448,6 +3464,7 @@
         <button class="secondary" type="button" data-refrescar-planilla="tarjetas">Actualizar</button>
       </div>
     </div>
+    <div id="tjNuevaBox"></div>
     <div id="kpis-tarjetas" class="kpis"></div>
     <div id="box-tarjetas"></div>
   </section>
@@ -18570,7 +18587,7 @@ function renderMensuales() {
 
 // ----- Tarjetas -----
 // Un bloque por tarjeta, como la hoja: estado, monto en pesos, en dólares y vencimiento de cada mes.
-function renderTarjetas() {
+function renderTarjetasResumenes() {
   const tj = compromisosDatos.filter(c => c["Categoría"] === "Tarjeta");
   const anio = selectorAnioPlanilla("tarjetas", tj);
   const delAnio = tj.filter(c => { const m = mesCompromiso(c); return m && m.anio === anio; });
@@ -18635,6 +18652,559 @@ function renderTarjetas() {
   card.append(envolverTabla(t));
   $("box-tarjetas").replaceChildren(card);
   pintarResumenesTarjeta();
+}
+
+// ===================== Tarjetas: vista ejecutiva (como Estructura) =====================
+// Los consumos de los resúmenes cargados (hoja "Consumos de tarjeta"), en el mes del vencimiento
+// (cuando se pagan) y en los mismos 12 meses de la Estructura. Cada consumo se clasifica:
+//  · por su concepto de la Estructura (de ahí salen la categoría y el rubro), o
+//  · si no va a ningún concepto, solo por rubro: estr.tjRubros[palabras del comercio] = "Agro".
+// Se ve agrupado por rubro, categoría, tarjeta o comercio. Vistas: Explorador (total del mes,
+// reparto y detalle de cada grupo con sus consumos), Matriz 12 meses, Sin clasificar (por comercio,
+// para clasificar todos sus consumos de una vez) y Resúmenes (la tabla por mes de siempre).
+// Pesos y dólares van separados (no se convierten).
+var tjModo = "explorar";   // "explorar", "matriz", "clasificar" o "resumenes"
+var tjAgrupar = "rubro";   // "rubro", "categoria", "tarjeta" o "comercio"
+var tjMesSel = "";         // aaaa-mm
+var tjSel = null;          // clave del grupo elegido (null = el de más gasto)
+var tjBusca = "";
+var tjGuardando = false;
+const TJ_AGRUPAR = [["rubro", "Rubro"], ["categoria", "Categoría"], ["tarjeta", "Tarjeta"], ["comercio", "Comercio"]];
+const TJ_COLORES = ["--ex-c3", "--ex-c1", "--ex-c5", "--ex-c6", "--ex-c2", "--ex-c4"];
+
+function renderTarjetas() {
+  const caja = $("tjNuevaBox");
+  const anioSel = $("anio-tarjetas");
+  if (!(estrCargada && estr && tjConsumosCargados)) {
+    caja.replaceChildren(nodoCargando(true));
+    $("kpis-tarjetas").hidden = true;
+    $("box-tarjetas").replaceChildren();
+    Promise.all([asegurarEstructuraCargada(), asegurarConsumosTarjeta(false)])
+      .then(() => { if (estrCargada && estr && tjConsumosCargados) renderTarjetas(); })
+      .catch(err => caja.replaceChildren(nodoError("No se pudieron traer los consumos de tarjeta: " + msgErr(err))));
+    return;
+  }
+  const items = tjItems();
+  const raiz = el("div", "ex tj-ex");
+  raiz.append(tjBarraVistas(items));
+  const resumenes = tjModo === "resumenes";
+  $("kpis-tarjetas").hidden = !resumenes;
+  if (anioSel) anioSel.hidden = !resumenes;
+  if (resumenes) {
+    caja.replaceChildren(raiz);
+    renderTarjetasResumenes();
+    return;
+  }
+  $("box-tarjetas").replaceChildren();
+  const e = estr, hoy = hoyIso().substring(0, 7);
+  let j = e.meses.indexOf(tjMesSel);
+  if (j < 0) { j = e.meses.indexOf(hoy); if (j < 0) j = Math.max(0, e.meses.filter(m => m <= hoy).length - 1); tjMesSel = e.meses[j]; }
+  if (!items.length) {
+    raiz.append(el("div", "ex-card", "Todavía no hay consumos de tarjeta cargados. Tocá “Cargar resumen (PDF)” arriba y elegí el resumen que descargás del home banking."));
+    caja.replaceChildren(raiz);
+    return;
+  }
+  const grupos = tjGrupos(items, tjAgrupar);
+  const tot = tjTotales(items);
+  if (tjModo === "explorar" || tjModo === "matriz") raiz.append(tjLineaMeses(tot, j));
+  if (tjModo === "explorar") raiz.append(tjBento(items, tot, j), tjExplorador(items, grupos, j));
+  else if (tjModo === "matriz") raiz.append(tjMatriz(grupos, tot, j));
+  else raiz.append(tjClasificar(items));
+  caja.replaceChildren(raiz);
+}
+
+// Cada consumo con su mes, importe y clasificación.
+function tjItems() {
+  const e = estr, porNombre = {};
+  e.filas.forEach(f => { porNombre[normalizar(f.nombre)] = f; });
+  const tjR = e.tjRubros || {};
+  return tjConsumos.map(c => {
+    const conc = String(c["Concepto"] || "").trim();
+    const f = conc ? (porNombre[normalizar(conc)] || porNombre[normalizar(estrNombreActual(conc))]) : null;
+    const desc = String(c["Descripción"] || "").trim() || "—";
+    const clave = tjClave(desc) || normalizar(desc).trim();
+    const rDir = e.rubros.indexOf(tjR[clave]) >= 0 ? tjR[clave] : "";
+    const rubro = f ? (f.rubro || "") : rDir;
+    const venc = fechaAOrden(c["Vencimiento"] || "");
+    return { c: c, id: String(c["ID"] || ""), mes: venc.substring(0, 7), fecha: fechaAOrden(c["Fecha"] || "") || venc, desc: desc, clave: clave,
+      monto: parseImporte(c["Importe"]), usd: c["Moneda"] === "USD", tarjeta: String(c["Tarjeta"] || "").trim() || "Tarjeta", cuota: String(c["Cuota"] || ""),
+      concepto: f ? f.nombre : "", conceptoViejo: !f && conc ? conc : "", tipo: f ? f.tipo : "", rubro: rubro, clasif: f ? "concepto" : (rDir ? "rubro" : "") };
+  });
+}
+// Meses ya transcurridos (para las líneas chicas de cada grupo).
+function tjTrans() { const hoy = hoyIso().substring(0, 7); const t = estr.meses.map((x, k) => k).filter(k => estr.meses[k] <= hoy); return { transcurridos: t.length ? t : [0] }; }
+function tjTotales(items) {
+  const meses = estr.meses;
+  const v = meses.map(() => 0), u = meses.map(() => 0), n = meses.map(() => 0);
+  items.forEach(x => { const k = meses.indexOf(x.mes); if (k < 0) return; if (x.usd) u[k] += x.monto; else v[k] += x.monto; n[k]++; });
+  return { v: v, u: u, n: n };
+}
+function tjClaveGrupo(x, modo) {
+  if (modo === "rubro") return x.rubro;
+  if (modo === "categoria") return x.tipo;
+  if (modo === "tarjeta") return x.tarjeta;
+  return x.clave;
+}
+// Grupos del modo elegido: total por mes (pesos y dólares), cantidad y color.
+function tjGrupos(items, modo) {
+  const meses = estr.meses, mapa = {};
+  items.forEach(x => {
+    const k = tjClaveGrupo(x, modo);
+    const g = mapa[k] || (mapa[k] = { k: k, nombre: "", v: meses.map(() => 0), u: meses.map(() => 0), n: meses.map(() => 0), items: [] });
+    if (!g.nombre || (modo === "comercio" && x.desc.length < g.nombre.length)) g.nombre = modo === "comercio" ? x.desc : (k || "");
+    g.items.push(x);
+    const j = meses.indexOf(x.mes);
+    if (j < 0) return;
+    if (x.usd) g.u[j] += x.monto; else g.v[j] += x.monto;
+    g.n[j]++;
+  });
+  const lista = Object.keys(mapa).map(k => mapa[k]);
+  lista.forEach(g => {
+    g.total = g.v.reduce((a, y) => a + y, 0);
+    g.totalU = g.u.reduce((a, y) => a + y, 0);
+    if (!g.k) g.nombre = modo === "rubro" ? "Sin rubro" : (modo === "categoria" ? "Sin concepto" : "—");
+  });
+  // Orden: rubros y categorías como en la Estructura (lo sin clasificar al final); el resto por importe.
+  const orden = modo === "rubro" ? estr.rubros : (modo === "categoria" ? ESTR_TIPOS : null);
+  lista.sort((a, b) => {
+    if (orden) { const ia = a.k ? orden.indexOf(a.k) : 999, ib = b.k ? orden.indexOf(b.k) : 999; if (ia !== ib) return (ia < 0 ? 998 : ia) - (ib < 0 ? 998 : ib); }
+    return (b.total + b.totalU * 1000) - (a.total + a.totalU * 1000);
+  });
+  lista.forEach((g, i) => {
+    g.color = !g.k ? "--ex-ink-3" : modo === "rubro" ? estrRubroColor(estr, g.k) : modo === "categoria" ? (ESTR_COLOR[g.k] || "--ex-ink-3") : TJ_COLORES[i % TJ_COLORES.length];
+  });
+  return lista;
+}
+
+function tjBarraVistas(items) {
+  const bar = el("div", "ex-top");
+  const seg = el("div", "ex-seg ex-vistas");
+  seg.setAttribute("role", "group");
+  seg.setAttribute("aria-label", "Vista");
+  const sinClasif = {};
+  items.forEach(x => { if (!x.clasif) sinClasif[x.clave] = 1; });
+  const nSin = Object.keys(sinClasif).length;
+  [["explorar", "Explorador visual"], ["matriz", "Matriz 12 meses"], ["clasificar", "Sin clasificar"], ["resumenes", "Resúmenes"]].forEach(o => {
+    const b = el("button", tjModo === o[0] ? "activo" : "");
+    b.type = "button";
+    b.setAttribute("aria-pressed", tjModo === o[0] ? "true" : "false");
+    b.append(document.createTextNode(o[1]));
+    if (o[0] === "clasificar" && nSin) { const bd = el("span", "ex-badge", String(nSin)); bd.title = nSin + " comercio(s) sin clasificar"; b.append(bd); }
+    b.addEventListener("click", () => { if (tjModo !== o[0]) { tjModo = o[0]; renderTarjetas(); } });
+    seg.append(b);
+  });
+  bar.append(seg);
+  if (tjModo === "explorar" || tjModo === "matriz") {
+    const ag = el("div", "ex-segmini tj-agrupar");
+    ag.setAttribute("role", "group");
+    ag.setAttribute("aria-label", "Agrupar por");
+    ag.append(el("span", "tj-agrupar-l", "Agrupar por"));
+    TJ_AGRUPAR.forEach(o => {
+      const b = el("button", tjAgrupar === o[0] ? "activo" : "", o[1]);
+      b.type = "button";
+      b.setAttribute("aria-pressed", tjAgrupar === o[0] ? "true" : "false");
+      b.addEventListener("click", () => { if (tjAgrupar !== o[0]) { tjAgrupar = o[0]; tjSel = null; renderTarjetas(); } });
+      ag.append(b);
+    });
+    bar.append(ag);
+  }
+  return bar;
+}
+
+function tjLineaMeses(tot, j) {
+  const e = estr, hoy = hoyIso().substring(0, 7);
+  const wrap = el("div", "ex-tl");
+  wrap.setAttribute("role", "group");
+  wrap.setAttribute("aria-label", "Mes del vencimiento");
+  const max = Math.max(1, ...tot.v);
+  e.meses.forEach((x, k) => {
+    const b = el("button", "ex-tl-mes" + (k === j ? " activo" : "") + (x > hoy ? " futuro" : "") + (x === hoy ? " hoy" : ""));
+    b.type = "button";
+    b.setAttribute("aria-pressed", k === j ? "true" : "false");
+    b.title = estrNombreMes(x) + " " + x.substring(0, 4) + ": " + (tot.v[k] > 0 ? fmtImp(tot.v[k]) : "sin consumos") + (tot.u[k] > 0 ? " + US$ " + fmtEntero(tot.u[k]) : "");
+    const nivel = el("span", "ex-tl-nivel");
+    const f = el("span");
+    f.style.width = (tot.v[k] > 0 ? Math.max(8, Math.round(tot.v[k] / max * 100)) : 0) + "%";
+    nivel.append(f);
+    b.append(el("span", "ex-tl-nom", mesCorto(x + "-01") + " '" + x.substring(2, 4)), nivel);
+    b.addEventListener("click", () => { tjMesSel = x; renderTarjetas(); });
+    wrap.append(b);
+  });
+  return wrap;
+}
+
+// Total del mes (con la variación) y el reparto por tarjeta.
+function tjBento(items, tot, j) {
+  const e = estr, m = e.meses[j];
+  const act = tot.v[j], ant = j > 0 ? tot.v[j - 1] : 0;
+  const bento = el("div", "ex-bento");
+  const hero = el("div", "ex-card ex-hero");
+  const top = el("div", "ex-hero-top");
+  const izq = el("div", "ex-hero-izq");
+  izq.append(el("span", "ex-eyebrow", "Consumos de tarjeta · vencen en " + estrNombreMes(m).toLowerCase() + " " + m.substring(0, 4)), el("div", "ex-hero-val", fmtImp(act)));
+  const linea = el("div", "ex-hero-linea");
+  if (j > 0 && ant) {
+    const d = act - ant, p = d / ant;
+    linea.append(el("span", "ex-pill " + (Math.abs(p) < 0.0005 ? "ex-pill-nd" : d > 0 ? "ex-pill-up" : "ex-pill-down"), (d > 0 ? "▲ " : d < 0 ? "▼ " : "= ") + estrPct(Math.abs(p)) + " vs " + mesCorto(e.meses[j - 1] + "-01")));
+  } else linea.append(el("span", "ex-pill ex-pill-nd", j > 0 ? "Sin consumos el mes anterior" : "Primer mes del período"));
+  if (tot.u[j]) linea.append(el("span", "ex-hero-usd", "+ US$ " + formatMonto(tot.u[j]) + " en dólares"));
+  linea.append(el("span", "ex-hero-usd", tot.n[j] + " consumo" + (tot.n[j] === 1 ? "" : "s")));
+  izq.append(linea);
+  const delMes = items.filter(x => x.mes === m);
+  const sin = delMes.filter(x => !x.clasif);
+  const ratio = el("div", "ex-ratio");
+  const clasif = delMes.length - sin.length;
+  ratio.append(el("small", null, "Clasificados"), el("b", null, clasif + " de " + delMes.length));
+  const split = el("div", "ex-split");
+  const sf = el("span", "ex-split-fijo");
+  sf.style.width = (delMes.length ? clasif / delMes.length * 100 : 0) + "%";
+  const se = el("span", "ex-split-ev");
+  se.style.width = (delMes.length ? sin.length / delMes.length * 100 : 0) + "%";
+  split.append(sf, se);
+  ratio.append(split, el("small", null, sin.length ? sin.length + " sin clasificar · " + fmtImp(sin.filter(x => !x.usd).reduce((a, x) => a + x.monto, 0)) : "Todo clasificado"));
+  if (sin.length) {
+    const b = el("button", "ex-pill-accion");
+    b.type = "button";
+    b.append(document.createTextNode("Clasificar los que faltan"), el("span", "ex-flecha", "→"));
+    b.addEventListener("click", () => { tjModo = "clasificar"; renderTarjetas(); });
+    ratio.append(b);
+  }
+  top.append(izq, ratio);
+  hero.append(top, tjBarrasAnuales(tot.v, j, "Consumos en pesos por mes"));
+  // Por tarjeta.
+  const card = el("div", "ex-card ex-dn-card");
+  const ch = el("div", "ex-card-head");
+  const cht = el("div");
+  cht.append(el("h3", null, "Por tarjeta"), el("p", null, estrNombreMes(m) + " · en pesos y dólares"));
+  ch.append(cht);
+  card.append(ch);
+  const tgs = tjGrupos(items, "tarjeta").filter(g => g.v[j] || g.u[j]);
+  const ley = el("div", "ex-dn-ley");
+  if (!tgs.length) ley.append(el("p", "ex-vacio", "Sin consumos este mes."));
+  tgs.forEach(g => {
+    const f = el("button", "ex-dn-fila" + (tjAgrupar === "tarjeta" && tjSel === g.k ? " activo" : ""));
+    f.type = "button";
+    f.style.setProperty("--cat", "var(" + g.color + ")");
+    f.title = "Ver los consumos de " + g.nombre;
+    f.append(el("span", "ex-dot"), el("span", "ex-dn-nom", g.nombre), el("span", "ex-dn-pct", act && g.v[j] > 0 ? estrPct(g.v[j] / act) : ""),
+      el("span", "ex-dn-monto", [g.v[j] ? estrCorto(g.v[j]) : "", g.u[j] ? "US$ " + fmtEntero(g.u[j]) : ""].filter(Boolean).join(" + ")));
+    f.addEventListener("click", () => { tjAgrupar = "tarjeta"; tjSel = g.k; renderTarjetas(); });
+    ley.append(f);
+  });
+  card.append(ley);
+  bento.append(hero, card);
+  return bento;
+}
+
+// Barras de los 12 meses (tocar una cambia el mes).
+function tjBarrasAnuales(v, j, titulo) {
+  const e = estr, hoy = hoyIso().substring(0, 7);
+  const W = 640, H = 150, B = 22, T = 18;
+  const max = Math.max(1, ...v);
+  const svg = estrSvg("svg", { viewBox: "0 0 " + W + " " + H, class: "ex-anual", role: "img", "aria-label": titulo });
+  const ancho = W / e.meses.length;
+  e.meses.forEach((m, k) => {
+    const g = estrSvg("g", { class: "ex-graf-mes" + (k === j ? " activo" : "") + (m > hoy ? " futuro" : ""), tabindex: "0", role: "button" });
+    const tt = estrSvg("title");
+    tt.textContent = estrNombreMes(m) + " " + m.substring(0, 4) + ": " + (v[k] > 0 ? fmtImp(v[k]) : "sin consumos");
+    g.append(tt, estrSvg("rect", { x: ancho * k + 2, y: 0, width: ancho - 4, height: H - B + 2, rx: 6, class: "ex-graf-fondo" }));
+    const h = v[k] > 0 ? Math.max(2, v[k] / max * (H - B - T)) : 0;
+    if (h) g.append(estrSvg("rect", { x: ancho * k + ancho * 0.22, y: H - B - h, width: ancho * 0.56, height: h, rx: 4, class: "ex-anual-barra" }));
+    if (k === j && v[k] > 0) { const tv = estrSvg("text", { x: ancho * k + ancho / 2, y: Math.max(12, H - B - h - 5), "text-anchor": "middle", class: "ex-anual-valor" }); tv.textContent = estrCorto(v[k]); g.append(tv); }
+    const tx = estrSvg("text", { x: ancho * k + ancho / 2, y: H - 6, "text-anchor": "middle", class: "ex-graf-mesnom" });
+    tx.textContent = mesCorto(m + "-01");
+    g.append(tx);
+    const ir = () => { tjMesSel = m; renderTarjetas(); };
+    g.addEventListener("click", ir);
+    g.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ir(); } });
+    svg.append(g);
+  });
+  const box = el("div", "ex-anual-box");
+  box.append(svg);
+  return box;
+}
+
+// Lista de grupos (con su peso en el mes) y, a la derecha, el detalle del elegido con sus consumos.
+function tjExplorador(items, grupos, j) {
+  const e = estr, m = e.meses[j];
+  const totMes = grupos.reduce((a, g) => a + g.v[j], 0);
+  const g0 = el("div", "ex-md");
+  const master = el("section", "ex-card ex-master");
+  const mh = el("div", "ex-card-head");
+  const mht = el("div");
+  mht.append(el("h3", null, "Por " + TJ_AGRUPAR.find(o => o[0] === tjAgrupar)[1].toLowerCase()), el("p", null, estrNombreMes(m) + " " + m.substring(0, 4) + " · " + grupos.filter(g => g.v[j] || g.u[j]).length + " con consumos"));
+  mh.append(mht);
+  master.append(mh);
+  // Barra apilada del mes.
+  const barra = el("div", "ex-rb-barra");
+  grupos.forEach(g => {
+    if (!(g.v[j] > 0) || !totMes) return;
+    const s = el("span");
+    s.style.width = (g.v[j] / totMes * 100) + "%";
+    s.style.background = "var(" + g.color + ")";
+    s.title = g.nombre + ": " + fmtImp(g.v[j]) + " (" + estrPct(g.v[j] / totMes) + ")";
+    barra.append(s);
+  });
+  master.append(barra);
+  if (tjAgrupar === "comercio") {
+    const busca = el("label", "ex-busca");
+    busca.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+    const inp = el("input");
+    inp.type = "search"; inp.placeholder = "Buscar comercio…"; inp.value = tjBusca;
+    inp.setAttribute("aria-label", "Buscar comercio");
+    inp.addEventListener("input", () => { tjBusca = inp.value; tjPintarListaGrupos(lista, grupos, j, totMes); });
+    busca.append(inp);
+    master.append(busca);
+  }
+  const lista = el("div", "ex-lista tj-lista");
+  master.append(lista);
+  tjPintarListaGrupos(lista, grupos, j, totMes);
+  // Grupo elegido: el que se tocó o el de más gasto del mes.
+  let sel = grupos.find(g => g.k === tjSel && tjSel !== null);
+  if (!sel) { sel = grupos.slice().sort((a, b) => (b.v[j] + b.u[j] * 1000) - (a.v[j] + a.u[j] * 1000))[0]; tjSel = sel ? sel.k : null; }
+  const insp = el("section", "ex-card ex-insp");
+  if (sel) insp.append(tjDetalleGrupo(sel, j));
+  g0.append(master, insp);
+  return g0;
+}
+function tjPintarListaGrupos(lista, grupos, j, totMes) {
+  const q = normalizar(tjBusca.trim()).trim();
+  const vis = grupos.filter(g => tjAgrupar !== "comercio" || !q || normalizar(g.nombre).indexOf(q) >= 0)
+    .filter(g => tjAgrupar !== "comercio" || g.v[j] || g.u[j] || q);
+  vis.sort((a, b) => tjAgrupar === "comercio" ? (b.v[j] + b.u[j] * 1000) - (a.v[j] + a.u[j] * 1000) : 0);
+  const max = 150;
+  lista.replaceChildren();
+  vis.slice(0, max).forEach(g => {
+    const b = el("button", "ex-item tj-item" + (g.k === tjSel ? " activo" : ""));
+    b.type = "button";
+    b.style.setProperty("--cat", "var(" + g.color + ")");
+    const nom = el("div", "ex-item-nom");
+    const nTot = g.items.length;
+    nom.append(el("b", null, g.nombre), el("small", null, g.n[j] + " consumo" + (g.n[j] === 1 ? "" : "s") + " en el mes · " + nTot + " en total"));
+    const der = el("div", "ex-item-der");
+    der.append(el("b", "tj-item-monto", g.v[j] ? estrCorto(g.v[j]) : (g.u[j] ? "" : "—")));
+    if (g.u[j]) der.append(el("small", "tj-item-usd", "US$ " + fmtEntero(g.u[j])));
+    if (totMes && g.v[j] > 0) der.append(el("small", "tj-item-pct", estrPct(g.v[j] / totMes)));
+    b.append(nom, estrSpark(g.v, tjTrans(), j), der);
+    b.addEventListener("click", () => { tjSel = g.k; renderTarjetas(); });
+    lista.append(b);
+  });
+  if (!vis.length) lista.append(el("p", "ex-vacio", tjAgrupar === "comercio" ? "Ningún comercio con consumos este mes" + (q ? " que coincida con la búsqueda" : "") + "." : "Sin consumos."));
+  if (vis.length > max) lista.append(el("p", "hint", "Se muestran " + max + " de " + vis.length + ". Buscá para ver otros."));
+}
+
+// Detalle de un grupo: 12 meses, mínimo/máximo/promedio y los consumos del mes, cada uno con su clasificación.
+function tjDetalleGrupo(g, j) {
+  const e = estr, m = e.meses[j];
+  const caja = el("div", "ex-insp-cuerpo");
+  caja.style.setProperty("--cat", "var(" + g.color + ")");
+  const head = el("div", "ex-insp-head");
+  const ht = el("div");
+  const crumb = el("span", "ex-panel-cat");
+  crumb.append(el("span", "ex-dot"), document.createTextNode(TJ_AGRUPAR.find(o => o[0] === tjAgrupar)[1]));
+  ht.append(crumb, el("h3", null, g.nombre));
+  head.append(ht);
+  caja.append(head);
+  const hoy = hoyIso().substring(0, 7);
+  const trans = e.meses.map((x, k) => k).filter(k => e.meses[k] <= hoy);
+  const vals = trans.map(k => g.v[k]);
+  const conPagos = vals.filter(x => x > 0);
+  const stats = el("div", "ex-kpis ex-insp-stats tj-stats");
+  [["Este mes", g.v[j] ? fmtImp(g.v[j]) : "—", g.u[j] ? "+ US$ " + formatMonto(g.u[j]) : g.n[j] + " consumo(s)"],
+   ["Promedio", conPagos.length ? estrCorto(conPagos.reduce((a, x) => a + x, 0) / conPagos.length) : "—", conPagos.length + " mes(es) con consumos"],
+   ["Máximo", conPagos.length ? estrCorto(Math.max(...conPagos)) : "—", conPagos.length ? estrNombreMes(e.meses[trans[vals.indexOf(Math.max(...conPagos))]]) : ""],
+   ["Período", g.total ? estrCorto(g.total) : "—", g.totalU ? "+ US$ " + fmtEntero(g.totalU) : "en pesos"]].forEach(s => {
+    const k = el("div", "ex-kpi");
+    k.append(el("div", "ex-kpi-label", s[0]), el("div", "ex-kpi-val", s[1]), el("div", "ex-kpi-sub", s[2]));
+    stats.append(k);
+  });
+  caja.append(stats, tjBarrasAnuales(g.v, j, "Evolución de " + g.nombre));
+  const delMes = g.items.filter(x => x.mes === m).sort((a, b) => b.fecha.localeCompare(a.fecha) || b.monto - a.monto);
+  caja.append(el("h4", "tj-h4", "Consumos que vencen en " + estrNombreMes(m).toLowerCase() + " (" + delMes.length + ")"));
+  if (!delMes.length) { caja.append(el("p", "ex-vacio", "Sin consumos este mes.")); return caja; }
+  const t = el("table", "ex-insp-tabla tj-tabla-cons");
+  const ch = el("tr");
+  [["Fecha", ""], ["Comercio", ""], ["Clasificación", ""], ["Importe", "num"]].forEach(h => ch.append(el("th", h[1], h[0])));
+  t.append(ch);
+  delMes.slice(0, 200).forEach(x => {
+    const tr = el("tr");
+    tr.append(el("td", "ex-insp-fecha", isoADma(x.fecha)));
+    const tc = el("td", "ex-insp-conc");
+    tc.append(el("b", null, x.desc), el("small", null, [x.tarjeta, x.cuota ? "cuota " + x.cuota : ""].filter(Boolean).join(" · ")));
+    const tcl = el("td", "tj-clasif");
+    tcl.append(tjSelector([x], x));
+    tr.append(tc, tcl, el("td", "num", (x.usd ? "US$ " + formatMonto(x.monto) : fmtImp(x.monto))));
+    t.append(tr);
+  });
+  const w = el("div", "ex-insp-tabla-wrap");
+  w.append(t);
+  caja.append(w);
+  if (delMes.length > 200) caja.append(el("p", "hint", "Se muestran 200 de " + delMes.length + "."));
+  return caja;
+}
+
+// Selector de clasificación: un concepto de la Estructura, o solo un rubro (para todo ese comercio).
+function tjSelector(lista, ref) {
+  const e = estr;
+  const s = el("select", "ex-select tj-sel" + (ref.clasif ? "" : " tj-sel-vacio"));
+  s.setAttribute("aria-label", "Clasificación de " + ref.desc);
+  s.append(new Option(ref.conceptoViejo ? "Concepto “" + ref.conceptoViejo + "” (ya no está)" : "Sin clasificar", ""));
+  estrGruposSelector(e).forEach(gr => {
+    const og = document.createElement("optgroup");
+    og.label = gr.label;
+    gr.idx.forEach(i => og.append(new Option(e.filas[i].nombre + (e.filas[i].rubro ? " · " + e.filas[i].rubro : ""), "c:" + e.filas[i].nombre)));
+    s.append(og);
+  });
+  const og = document.createElement("optgroup");
+  og.label = "Solo rubro (no va a un concepto)";
+  e.rubros.forEach(r => og.append(new Option("Rubro " + r, "r:" + r)));
+  s.append(og);
+  s.value = ref.clasif === "concepto" ? "c:" + ref.concepto : (ref.clasif === "rubro" ? "r:" + ref.rubro : "");
+  s.title = ref.clasif === "concepto" ? "Concepto de la Estructura (rubro " + (ref.rubro || "sin asignar") + ")" : ref.clasif === "rubro" ? "Solo rubro, para todos los consumos de este comercio" : "Elegí un concepto de la Estructura o solo un rubro";
+  s.addEventListener("change", () => { s.disabled = true; tjAsignar(lista, s.value).finally(() => { s.disabled = false; }); });
+  return s;
+}
+
+// Clasifica esos consumos. "c:Concepto" los pasa a ese concepto (y queda como regla para el
+// comercio, como al cargar un resumen); "r:Rubro" les saca el concepto y deja el rubro para el
+// comercio; "" los deja sin clasificar.
+async function tjAsignar(lista, valor) {
+  if (tjGuardando) { toast("Esperá a que termine de guardar lo anterior.", "info"); return; }
+  const concepto = valor.indexOf("c:") === 0 ? valor.substring(2) : "";
+  const rubro = valor.indexOf("r:") === 0 ? valor.substring(2) : "";
+  const cambiar = lista.filter(x => String(x.c["Concepto"] || "").trim() !== concepto);
+  tjGuardando = true;
+  try {
+    if (cambiar.length) await runJson("asignarConsumosTarjeta", { ids: cambiar.map(x => x.id), concepto: concepto });
+    cambiar.forEach(x => { x.c["Concepto"] = concepto; });
+  } catch (err) {
+    toast("No se pudo clasificar: " + msgErr(err), "error");
+    tjGuardando = false;
+    renderTarjetas();
+    return;
+  }
+  tjGuardando = false;
+  estr.tjRubros = Object.assign({}, estr.tjRubros || {});
+  estr.reglasTarjeta = Object.assign({}, estr.reglasTarjeta || {});
+  const claves = {};
+  lista.forEach(x => { claves[x.clave] = 1; });
+  Object.keys(claves).forEach(k => {
+    if (rubro) { estr.tjRubros[k] = rubro; delete estr.reglasTarjeta[k]; }
+    else if (concepto) { estr.reglasTarjeta[k] = concepto; delete estr.tjRubros[k]; }
+    else { delete estr.tjRubros[k]; delete estr.reglasTarjeta[k]; }
+  });
+  estrMemo = null; // la Estructura suma los consumos asignados: que recalcule
+  estrGuardarRubrosLuego();
+  toast((lista.length === 1 ? "Consumo" : lista.length + " consumos") + (rubro ? " en el rubro " + rubro : concepto ? " en “" + concepto + "”" : " sin clasificar") + ".", "ok");
+  renderTarjetas();
+}
+
+// Matriz: grupos × 12 meses (pesos), con total, porcentaje y los dólares aparte.
+function tjMatriz(grupos, tot, j) {
+  const e = estr, hoy = hoyIso().substring(0, 7);
+  const card = el("div", "ex-card");
+  const head = el("div", "ex-card-head");
+  const ht = el("div");
+  ht.append(el("h3", null, "Consumos por " + TJ_AGRUPAR.find(o => o[0] === tjAgrupar)[1].toLowerCase() + " · 12 meses"), el("p", null, "En pesos, en el mes del vencimiento. Los dólares, en la última fila."));
+  head.append(ht);
+  card.append(head);
+  const tabla = el("table", "estr-tabla");
+  const thead = el("thead"), cab = el("tr");
+  cab.append(el("th", "estr-col-nombre", TJ_AGRUPAR.find(o => o[0] === tjAgrupar)[1]));
+  e.meses.forEach((m, k) => cab.append(el("th", "num" + (k === j ? " estr-hoy" : (m > hoy ? " estr-futuro" : "")), mesCorto(m + "-01", true))));
+  cab.append(el("th", "num estr-col-total", "Total"), el("th", "num", "%"));
+  thead.append(cab);
+  tabla.append(thead);
+  const tb = el("tbody");
+  const totPer = tot.v.reduce((a, x) => a + x, 0);
+  const celda = (val, k) => { const td = el("td", "num" + (k === j ? " estr-hoy" : "")); if (val) td.textContent = fmtEntero(val); else { td.textContent = "—"; td.classList.add("estr-guion"); } return td; };
+  const visibles = tjAgrupar === "comercio" ? grupos.slice().sort((a, b) => b.total - a.total).filter(g => g.total) : grupos.filter(g => g.total || g.totalU);
+  const max = 80;
+  visibles.slice(0, max).forEach(g => {
+    const tr = el("tr", "estr-fila ex-rb-trow");
+    tr.style.setProperty("--rb", "var(" + g.color + ")");
+    const tdn = el("td", "estr-col-nombre");
+    const b = el("button", "estr-nombre-btn");
+    b.type = "button";
+    b.title = "Ver " + g.nombre + " en el Explorador";
+    b.append(el("span", "ex-rb-dot"), el("span", null, g.nombre));
+    b.addEventListener("click", () => { tjSel = g.k; tjModo = "explorar"; renderTarjetas(); });
+    tdn.append(b);
+    tr.append(tdn);
+    g.v.forEach((x, k) => tr.append(celda(x, k)));
+    tr.append(el("td", "num estr-col-total", g.total ? fmtEntero(g.total) : "—"), el("td", "num", totPer && g.total ? estrPct(g.total / totPer) : "—"));
+    tb.append(tr);
+  });
+  if (visibles.length > max) {
+    const resto = visibles.slice(max);
+    const tr = el("tr", "estr-fila");
+    tr.append(el("td", "estr-col-nombre", "Otros " + resto.length + " comercios"));
+    e.meses.forEach((m, k) => tr.append(celda(resto.reduce((a, g) => a + g.v[k], 0), k)));
+    const rt = resto.reduce((a, g) => a + g.total, 0);
+    tr.append(el("td", "num estr-col-total", fmtEntero(rt)), el("td", "num", totPer ? estrPct(rt / totPer) : "—"));
+    tb.append(tr);
+  }
+  const tt = el("tr", "estr-total");
+  tt.append(el("td", "estr-col-nombre", "Total pesos"));
+  tot.v.forEach((x, k) => tt.append(celda(x, k)));
+  tt.append(el("td", "num estr-col-total", fmtEntero(totPer)), el("td", "num", totPer ? "100%" : "—"));
+  tb.append(tt);
+  if (tot.u.some(x => x)) {
+    const tu = el("tr", "estr-usd");
+    tu.append(el("td", "estr-col-nombre", "Total dólares (US$)"));
+    tot.u.forEach((x, k) => tu.append(celda(x, k)));
+    tu.append(el("td", "num estr-col-total", fmtEntero(tot.u.reduce((a, x) => a + x, 0))), el("td", "num", ""));
+    tb.append(tu);
+  }
+  tabla.append(tb);
+  const w = el("div", "estr-wrap");
+  w.append(tabla);
+  card.append(w);
+  return card;
+}
+
+// Sin clasificar: los comercios con consumos sin concepto ni rubro; se clasifican todos de una vez.
+function tjClasificar(items) {
+  const e = estr;
+  const card = el("div", "ex-card ex-rb-asig");
+  const sin = items.filter(x => !x.clasif);
+  const porClave = {};
+  sin.forEach(x => {
+    const g = porClave[x.clave] || (porClave[x.clave] = { clave: x.clave, nombre: x.desc, items: [], pesos: 0, usd: 0, ultimo: "", tarjetas: {} });
+    g.items.push(x);
+    if (x.usd) g.usd += x.monto; else g.pesos += x.monto;
+    if (x.fecha > g.ultimo) g.ultimo = x.fecha;
+    if (x.desc.length < g.nombre.length) g.nombre = x.desc;
+    g.tarjetas[x.tarjeta] = 1;
+  });
+  const grupos = Object.keys(porClave).map(k => porClave[k]).sort((a, b) => (b.pesos + b.usd * 1000) - (a.pesos + a.usd * 1000));
+  const head = el("div", "ex-card-head");
+  const ht = el("div");
+  ht.append(el("h3", null, grupos.length ? "¿A qué va cada comercio?" : "Todo clasificado"),
+    el("p", null, (items.length - sin.length) + " de " + items.length + " consumos clasificados" + (grupos.length ? " · faltan " + sin.length + " de " + grupos.length + " comercio(s). Lo que elijas vale para todos sus consumos y para los próximos resúmenes." : ".")));
+  head.append(ht);
+  card.append(head);
+  const prog = el("div", "ex-rb-prog");
+  const pf = el("span");
+  pf.style.width = (items.length ? Math.round((items.length - sin.length) / items.length * 100) : 100) + "%";
+  prog.append(pf);
+  card.append(prog);
+  card.append(el("p", "hint tj-ayuda", "Un concepto de la Estructura suma el consumo en ese concepto (y toma su categoría y su rubro). Si el gasto no es de ningún concepto, elegí “Solo rubro”."));
+  const cuerpo = el("div", "ex-sug-cuerpo tj-clasif-lista");
+  grupos.slice(0, 300).forEach(g => {
+    const fila = el("div", "ex-alerta");
+    const t = el("div", "ex-alerta-txt");
+    t.append(el("b", null, g.nombre), el("small", null, g.items.length + " consumo" + (g.items.length === 1 ? "" : "s") + " · " + Object.keys(g.tarjetas).join(", ") + " · último " + isoADma(g.ultimo)));
+    const monto = el("span", "ex-alerta-monto", [g.pesos ? fmtImp(g.pesos) : "", g.usd ? "US$ " + formatMonto(g.usd) : ""].filter(Boolean).join(" + ") || "—");
+    const sel = tjSelector(g.items, g.items[0]);
+    sel.classList.add("ex-alerta-sel");
+    fila.append(t, monto, sel);
+    cuerpo.append(fila);
+  });
+  if (!grupos.length) cuerpo.append(el("p", "ex-vacio", "Todos los consumos tienen concepto o rubro."));
+  if (grupos.length > 300) cuerpo.append(el("p", "hint", "Se muestran los 300 comercios de mayor importe, de " + grupos.length + "."));
+  card.append(cuerpo);
+  return card;
 }
 
 // ----- Resúmenes de tarjeta en PDF -----
@@ -27880,6 +28450,8 @@ function estrNormalizar(e) {
   // Garage: la flota y a qué vehículo va cada pago de Vehículos.
   r.vehiculos = estrVehNormalizar(e.vehiculos);
   r.vehAsign = e.vehAsign && typeof e.vehAsign === "object" && !Array.isArray(e.vehAsign) ? Object.assign({}, e.vehAsign) : {};
+  // Tarjetas: rubro de los comercios que no van a un concepto: { "palabras del comercio": "Agro" }.
+  r.tjRubros = e.tjRubros && typeof e.tjRubros === "object" && !Array.isArray(e.tjRubros) ? Object.assign({}, e.tjRubros) : {};
   return r;
 }
 
