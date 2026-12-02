@@ -1888,6 +1888,64 @@
   .ex-insp-q { text-align: right; width: 1%; }
   .ex-pend .ex-sug-cuerpo { max-height: none; padding: 0; border-top: 0; }
   .estr-tabla td.ex-calor { background: color-mix(in srgb, var(--ex-teal) var(--calor), transparent); }
+  /* Rubros (Agro, Administración, Estructura, Varios…) */
+  .ex-rb-acc { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .ex-rb-acc button { margin: 0; }
+  .ex-rb-dot { display: inline-block; flex-shrink: 0; width: 10px; height: 10px; border-radius: 3px; background: var(--rb, var(--ex-ink-3)); }
+  .ex-rb-asig { border-color: color-mix(in srgb, var(--ex-warn) 35%, var(--ex-line)); }
+  .ex-rb-prog { height: 6px; margin: -4px 0 14px; border-radius: 99px; background: var(--ex-soft); overflow: hidden; }
+  .ex-rb-prog span { display: block; height: 100%; border-radius: 99px; background: var(--ex-pos); transition: width .3s; }
+  .ex-rb-lista { display: flex; flex-direction: column; gap: 12px; }
+  .ex-rb-grupo { border: 1px solid var(--ex-line); border-radius: 12px; overflow: hidden; }
+  .ex-rb-grupo-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 8px 12px; background: var(--ex-bg); border-bottom: 1px solid var(--ex-line); }
+  .ex-rb-grupo-tit { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .ex-rb-grupo-tit .ex-ico { width: 28px; height: 28px; }
+  .ex-rb-grupo-tit b { font-size: 13.5px; font-weight: 650; }
+  .ex-rb-grupo-tit small { font-size: 12px; color: var(--ex-ink-3); }
+  .ex-rb-todo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--ex-ink-3); }
+  .ex-rb-fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 12px; border-top: 1px solid var(--ex-line); }
+  .ex-rb-grupo-cab + .ex-rb-fila { border-top: 0; }
+  .ex-rb-fila.sin { box-shadow: inset 3px 0 0 var(--ex-warn); }
+  .ex-rb-nom { min-width: 0; }
+  .ex-rb-nom b { display: block; font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ex-rb-nom small { display: block; font-size: 11.5px; color: var(--ex-ink-3); }
+  .ex-rb-botones { flex-wrap: wrap; justify-content: flex-end; }
+  .ex-rb-barra { display: flex; height: 12px; margin-bottom: 14px; border-radius: 99px; background: var(--ex-soft); overflow: hidden; gap: 2px; }
+  .ex-rb-barra span { display: block; height: 100%; min-width: 3px; }
+  .ex-rb-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+  .ex-rb-tile { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 14px 16px 12px; border: 1px solid var(--ex-line); border-radius: 12px; background: var(--ex-card); cursor: pointer; transition: border-color .15s, background .15s; }
+  .ex-rb-tile::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 3px; background: var(--rb); }
+  .ex-rb-tile:hover { border-color: var(--ex-line-2); background: var(--ex-bg); }
+  .ex-rb-tile.activo { border-color: color-mix(in srgb, var(--rb) 55%, transparent); background: color-mix(in srgb, var(--rb) 7%, var(--ex-card)); }
+  .ex-rb-tile:focus-visible { outline: 2px solid var(--ex-teal); outline-offset: 2px; }
+  .ex-rb-tile.sin { border-style: dashed; }
+  .ex-rb-tile-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .ex-rb-tile-top b { font-size: 13.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ex-rb-tile-top small { margin-left: auto; font-size: 11.5px; color: var(--ex-ink-3); white-space: nowrap; }
+  .ex-rb-tile-val { margin-top: 4px; font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--ex-ink); white-space: nowrap; }
+  .ex-rb-tile-pct { font-size: 12.5px; font-weight: 600; color: var(--ex-ink-2); }
+  .ex-rb-tile-per { font-size: 11.5px; color: var(--ex-ink-3); }
+  .ex-rb-mini { height: 5px; margin: 6px 0 2px; border-radius: 99px; background: var(--ex-soft); overflow: hidden; }
+  .ex-rb-mini span { display: block; height: 100%; border-radius: 99px; background: var(--rb); }
+  .ex-rb-trow .estr-nombre-btn { gap: 8px; }
+  .estr-tabla tr.ex-rb-sub td { font-size: 12px; color: var(--ex-ink-2); background: var(--ex-bg); }
+  .estr-tabla tr.ex-rb-sub td.estr-col-nombre { padding-left: 44px; background: var(--ex-bg); }
+  .estr-tabla tr.ex-rb-sub td.estr-col-nombre small { margin-left: 8px; font-size: 11px; color: var(--ex-ink-3); }
+  .ex-rb-ed-lista { display: flex; flex-direction: column; gap: 8px; max-width: 520px; }
+  .ex-rb-ed-fila { display: grid; grid-template-columns: 10px minmax(0, 1fr) 90px auto; align-items: center; gap: 10px; }
+  .ex .ex-rb-ed-fila input { height: 34px; margin: 0; border: 1px solid var(--ex-line-2); border-radius: 9px; background: var(--ex-card); color: var(--ex-ink); }
+  .ex-rb-ed-fila small { font-size: 12px; color: var(--ex-ink-3); }
+  .ex-rb-ed-fila button { margin: 0; }
+  .ex select.ex-rb-sel { height: 26px; margin: 0; padding: 0 24px 0 9px; border: 1px solid color-mix(in srgb, var(--rb) 40%, transparent); border-radius: 99px; background-color: color-mix(in srgb, var(--rb) 10%, var(--ex-card)); color: var(--ex-ink); font: 600 11.5px "Inter", system-ui, sans-serif; text-transform: none; letter-spacing: 0; width: auto; }
+  .ex select.ex-rb-sel-vacio { border-style: dashed; border-color: var(--ex-warn); background-color: var(--ex-warn-bg); }
+  :root:root:root:root .ex .ex-rb-botones button.activo { background: var(--rb, var(--ex-card)); color: #fff; box-shadow: none; }
+  :root:root:root:root .ex .ex-rb-todo button.ex-chipf:hover { border-color: var(--rb); color: var(--ex-ink); }
+  @media (max-width: 760px) {
+    .ex-rb-fila { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+    .ex-rb-botones { justify-content: flex-start; }
+    .ex-rb-ed-fila { grid-template-columns: 10px minmax(0, 1fr) auto; }
+    .ex-rb-ed-fila small { display: none; }
+  }
   @media (max-width: 1100px) {
     .ex-bento { grid-template-columns: minmax(0, 1fr); }
     .ex-insp-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -27666,9 +27724,11 @@ function estrInicial() {
     tc: [1382, 1408.50, 1435.50, 1462.50, 1490, 1515.50, 1540, 1580, 1580, 1650, 1680, 1695],
     tcBna: 1349,
     tcBnaFecha: "2026-04-17",
-    excluidos: {}
+    excluidos: {},
+    rubros: ESTR_RUBROS_INI.slice()
   };
   estrUnirPersonas(r);
+  r.filas.forEach(f => { f.rubro = ""; });
   return r;
 }
 
@@ -27685,7 +27745,7 @@ function estrNormalizar(e) {
   const r = {
     version: ESTR_VERSION,
     meses: e.meses.map(String),
-    filas: e.filas.map(f => ({ nombre: String(f.nombre || ""), tipo: ESTR_TIPOS.indexOf(f.tipo) >= 0 ? f.tipo : (ESTR_TIPO_VIEJO[f.tipo] || String(f.tipo || "")), sub: String(f.sub || ""), buscar: String(f.buscar || "") })),
+    filas: e.filas.map(f => ({ nombre: String(f.nombre || ""), tipo: ESTR_TIPOS.indexOf(f.tipo) >= 0 ? f.tipo : (ESTR_TIPO_VIEJO[f.tipo] || String(f.tipo || "")), sub: String(f.sub || ""), buscar: String(f.buscar || ""), rubro: String(f.rubro || "") })),
     tc: Array.from({ length: n }, (_, i) => num(Array.isArray(e.tc) ? e.tc[i] : 0)),
     tcBna: num(e.tcBna) || base.tcBna,
     tcBnaFecha: String(e.tcBnaFecha || ""),
@@ -27753,6 +27813,14 @@ function estrNormalizar(e) {
     f.sub = !subs ? "" : (subs.indexOf(f.sub) >= 0 ? f.sub : subs[subs.length - 1]);
   });
   estrUnirPersonas(r);
+  // Rubros (Agro, Administración…): la lista se puede cambiar; un rubro que ya no está queda vacío.
+  const rub = [];
+  (Array.isArray(e.rubros) ? e.rubros : ESTR_RUBROS_INI).forEach(x => {
+    const t = String(x || "").trim();
+    if (t && !rub.some(y => normalizar(y) === normalizar(t))) rub.push(t);
+  });
+  r.rubros = rub;
+  r.filas.forEach(f => { f.rubro = rub.find(y => normalizar(y) === normalizar(f.rubro || "")) || ""; });
   return r;
 }
 
@@ -28391,6 +28459,336 @@ function estrPendientesCard(e, d) {
   return det;
 }
 
+// ----- Rubros: a qué parte de la empresa va cada concepto -----
+// Otra mirada, aparte de la categoría: cada concepto lleva en "rubro" uno de la lista e.rubros
+// (Agro, Administración, Estructura, Varios al principio; se pueden agregar, renombrar o quitar).
+// La primera vez se asignan en la vista Rubros, uno por uno o una categoría entera de una vez;
+// después se cambian ahí, en el inspector del concepto o en "Editar conceptos". Lo que no tiene
+// rubro suma aparte, en "Sin rubro". Los importes son los mismos de estrCalcular.
+const ESTR_RUBROS_INI = ["Agro", "Administración", "Estructura", "Varios"];
+const ESTR_RUBRO_COLOR = ["--ex-c3", "--ex-c5", "--ex-c1", "--ex-c6", "--ex-c2", "--ex-c4"];
+let estrRubFiltro = "pend";  // en la asignación: "pend" (solo los sin rubro) o "todos"
+let estrRubAsignar = false;  // asignación abierta aunque ya no falte ninguno
+let estrRubAbierto = null;   // rubro desplegado en la tabla (null = ninguno; "" es "Sin rubro")
+let estrRubEditando = null;  // [{ nombre, antes }] mientras se edita la lista de rubros
+
+function estrRubroColor(e, r) {
+  const k = r ? e.rubros.indexOf(r) : -1;
+  return k < 0 ? "--ex-ink-3" : ESTR_RUBRO_COLOR[k % ESTR_RUBRO_COLOR.length];
+}
+function estrRubroNombre(r) { return r || "Sin rubro"; }
+
+// Cambia el rubro de esos conceptos y guarda en segundo plano.
+function estrPonerRubro(idx, rubro) {
+  const nombres = idx.map(i => estr.filas[i] && estr.filas[i].nombre);
+  idx.forEach(i => { if (estr.filas[i]) estr.filas[i].rubro = rubro; });
+  // Si a la vez se están editando los conceptos, que no se pise al guardar ese cuadro.
+  if (estrEditando) estrEditando.filas.forEach(f => { if (nombres.indexOf(f.nombreAntes || f.nombre) >= 0) f.rubro = rubro; });
+  estrGuardarCallado();
+  renderEstructura();
+}
+
+// Por rubro (en el orden de la lista y "Sin rubro" al final, si hay): conceptos y pesos de cada mes.
+function estrRubrosDatos(e, d) {
+  const lista = e.rubros.slice();
+  if (e.filas.some(f => !f.rubro)) lista.push("");
+  return lista.map(r => {
+    const idx = e.filas.map((f, i) => i).filter(i => (e.filas[i].rubro || "") === r);
+    const v = e.meses.map((m, j) => idx.reduce((a, i) => a + d.c.filas[i].v[j], 0));
+    const u = e.meses.map((m, j) => idx.reduce((a, i) => a + d.c.filas[i].u[j], 0));
+    return { rubro: r, idx: idx, v: v, u: u, total: v.reduce((a, x) => a + x, 0),
+      conPagos: idx.filter(i => d.c.filas[i].v.some(x => x > 0) || d.c.filas[i].u.some(x => x > 0)).length };
+  });
+}
+
+function estrRubrosVista(e, d, j) {
+  const caja = el("div", "ex-rb");
+  const rs = estrRubrosDatos(e, d);
+  const sin = e.filas.filter(f => !f.rubro).length;
+  if (estrRubEditando) caja.append(estrRubrosEditor(e));
+  if (sin || estrRubAsignar) caja.append(estrRubrosAsignar(e, d, sin));
+  caja.append(estrRubrosResumen(e, d, j, rs, sin), estrRubrosTabla(e, d, j, rs));
+  return caja;
+}
+
+// Asignación: los conceptos por categoría con un botón por rubro (y "Todo a…" por categoría).
+function estrRubrosAsignar(e, d, sin) {
+  const n = e.filas.length;
+  const card = el("div", "ex-card ex-rb-asig");
+  const head = el("div", "ex-card-head");
+  const ht = el("div");
+  ht.append(el("h3", null, sin ? "¿A qué rubro va cada concepto?" : "Rubro de cada concepto"),
+    el("p", null, sin ? (n - sin) + " de " + n + " conceptos con rubro · faltan " + sin + ". Se guarda solo al tocar cada botón."
+      : "Todos los conceptos tienen rubro. Tocá otro botón para cambiarlo."));
+  const acc = el("div", "ex-rb-acc");
+  const seg = el("div", "ex-segmini");
+  [["pend", "Sin rubro (" + sin + ")"], ["todos", "Todos (" + n + ")"]].forEach(o => {
+    const b = el("button", estrRubFiltro === o[0] ? "activo" : "", o[1]);
+    b.type = "button";
+    b.setAttribute("aria-pressed", estrRubFiltro === o[0] ? "true" : "false");
+    b.addEventListener("click", () => { estrRubFiltro = o[0]; renderEstructura(); });
+    seg.append(b);
+  });
+  acc.append(seg);
+  if (!sin) {
+    const bl = el("button", "secondary small", "Listo");
+    bl.type = "button";
+    bl.addEventListener("click", () => { estrRubAsignar = false; renderEstructura(); });
+    acc.append(bl);
+  }
+  head.append(ht, acc);
+  card.append(head);
+  const prog = el("div", "ex-rb-prog");
+  const pf = el("span");
+  pf.style.width = (n ? Math.round((n - sin) / n * 100) : 100) + "%";
+  prog.append(pf);
+  card.append(prog);
+
+  const soloPend = estrRubFiltro === "pend" && sin > 0;
+  const cuerpo = el("div", "ex-rb-lista");
+  estrGruposSelector(e).forEach(gr => {
+    const idx = gr.idx.filter(i => !soloPend || !e.filas[i].rubro);
+    if (!idx.length) return;
+    const grupo = el("div", "ex-rb-grupo");
+    grupo.style.setProperty("--cat", "var(" + ESTR_COLOR[gr.tipo] + ")");
+    const gc = el("div", "ex-rb-grupo-cab");
+    const gt = el("div", "ex-rb-grupo-tit");
+    gt.append(estrIcono(gr.tipo), el("b", null, gr.label), el("small", null, idx.length + " concepto" + (idx.length === 1 ? "" : "s")));
+    const todo = el("div", "ex-rb-todo");
+    if (idx.length > 1) {
+      todo.append(el("span", null, "Todos a:"));
+      e.rubros.forEach(r => {
+        const b = el("button", "ex-chipf", r);
+        b.type = "button";
+        b.title = "Pasar los " + idx.length + " conceptos de " + gr.label + " a " + r;
+        b.style.setProperty("--rb", "var(" + estrRubroColor(e, r) + ")");
+        b.addEventListener("click", () => estrPonerRubro(idx, r));
+        todo.append(b);
+      });
+    }
+    gc.append(gt, todo);
+    grupo.append(gc);
+    idx.forEach(i => {
+      const f = e.filas[i], cf = d.c.filas[i];
+      const tot = cf.v.reduce((a, x) => a + x, 0), totU = cf.u.reduce((a, x) => a + x, 0);
+      const fila = el("div", "ex-rb-fila" + (f.rubro ? "" : " sin"));
+      const nom = el("div", "ex-rb-nom");
+      nom.append(el("b", null, f.nombre), el("small", null, tot > 0 || totU > 0
+        ? "Período: " + [tot > 0 ? estrCorto(tot) : "", totU > 0 ? "US$ " + fmtEntero(totU) : ""].filter(Boolean).join(" + ")
+        : "Sin pagos en el período"));
+      const botones = el("div", "ex-segmini ex-rb-botones");
+      botones.setAttribute("role", "group");
+      botones.setAttribute("aria-label", "Rubro de " + f.nombre);
+      e.rubros.forEach(r => {
+        const b = el("button", f.rubro === r ? "activo" : "", r);
+        b.type = "button";
+        b.setAttribute("aria-pressed", f.rubro === r ? "true" : "false");
+        b.style.setProperty("--rb", "var(" + estrRubroColor(e, r) + ")");
+        b.addEventListener("click", () => { if (f.rubro !== r) estrPonerRubro([i], r); });
+        botones.append(b);
+      });
+      fila.append(nom, botones);
+      grupo.append(fila);
+    });
+    cuerpo.append(grupo);
+  });
+  if (!cuerpo.childNodes.length) cuerpo.append(el("p", "ex-vacio", "No queda ningún concepto sin rubro."));
+  card.append(cuerpo);
+  return card;
+}
+
+// Resumen del mes elegido: la barra repartida por rubro y una tarjeta por rubro.
+function estrRubrosResumen(e, d, j, rs, sin) {
+  const m = e.meses[j], totMes = d.c.sub[j];
+  const totPer = d.c.sub.reduce((a, x) => a + x, 0);
+  const card = el("div", "ex-card ex-rb-res");
+  const head = el("div", "ex-card-head");
+  const ht = el("div");
+  ht.append(el("h3", null, "Por rubro · " + estrNombreMes(m) + " " + m.substring(0, 4)),
+    el("p", null, "Total del mes " + fmtImp(totMes) + " · del período " + fmtImp(totPer) + (sin ? " · " + sin + " concepto(s) todavía sin rubro" : "")));
+  const acc = el("div", "ex-rb-acc");
+  if (!sin && !estrRubAsignar) {
+    const ba = el("button", "secondary small", "Cambiar rubros");
+    ba.type = "button";
+    ba.title = "Volver a la lista para asignar el rubro de cada concepto";
+    ba.addEventListener("click", () => { estrRubAsignar = true; estrRubFiltro = "todos"; renderEstructura(); });
+    acc.append(ba);
+  }
+  if (!estrRubEditando) {
+    const be = el("button", "secondary small", "Editar rubros");
+    be.type = "button";
+    be.title = "Agregar, renombrar o quitar rubros";
+    be.addEventListener("click", () => { estrRubEditando = e.rubros.map(x => ({ nombre: x, antes: x })); renderEstructura(); });
+    acc.append(be);
+  }
+  head.append(ht, acc);
+  card.append(head);
+
+  // Barra del mes repartida por rubro.
+  const barra = el("div", "ex-rb-barra");
+  barra.setAttribute("role", "img");
+  barra.setAttribute("aria-label", "Reparto del mes por rubro: " + rs.map(r => estrRubroNombre(r.rubro) + " " + (totMes ? estrPct(r.v[j] / totMes) : "0%")).join(", "));
+  rs.forEach(r => {
+    if (!(r.v[j] > 0) || !totMes) return;
+    const s = el("span");
+    s.style.width = (r.v[j] / totMes * 100) + "%";
+    s.style.background = "var(" + estrRubroColor(e, r.rubro) + ")";
+    s.title = estrRubroNombre(r.rubro) + ": " + fmtImp(r.v[j]) + " (" + estrPct(r.v[j] / totMes) + ")";
+    barra.append(s);
+  });
+  card.append(barra);
+
+  const grilla = el("div", "ex-rb-tiles");
+  rs.forEach(r => {
+    const t = el("div", "ex-rb-tile" + (estrRubAbierto === r.rubro ? " activo" : "") + (r.rubro ? "" : " sin"));
+    t.style.setProperty("--rb", "var(" + estrRubroColor(e, r.rubro) + ")");
+    t.tabIndex = 0;
+    t.setAttribute("role", "button");
+    t.setAttribute("aria-pressed", estrRubAbierto === r.rubro ? "true" : "false");
+    t.title = "Ver los conceptos de " + estrRubroNombre(r.rubro) + " en la tabla";
+    const top = el("div", "ex-rb-tile-top");
+    top.append(el("span", "ex-rb-dot"), el("b", null, estrRubroNombre(r.rubro)), el("small", null, r.idx.length + " concepto" + (r.idx.length === 1 ? "" : "s")));
+    const val = el("div", "ex-rb-tile-val", r.v[j] > 0 ? estrCorto(r.v[j]) : "—");
+    if (r.v[j] > 0) val.title = fmtImp(r.v[j]);
+    const pct = el("div", "ex-rb-tile-pct", totMes && r.v[j] > 0 ? estrPct(r.v[j] / totMes) + " del mes" : "Sin pagos este mes");
+    const per = el("div", "ex-rb-tile-per", "Período: " + (r.total > 0 ? estrCorto(r.total) + " · " + estrPct(totPer ? r.total / totPer : 0) : "sin pagos")
+      + (r.u.reduce((a, x) => a + x, 0) > 0 ? " · US$ " + fmtEntero(r.u.reduce((a, x) => a + x, 0)) : ""));
+    const mini = el("div", "ex-rb-mini");
+    const mf = el("span");
+    mf.style.width = (totPer ? Math.max(r.total > 0 ? 2 : 0, r.total / totPer * 100) : 0) + "%";
+    mini.append(mf);
+    t.append(top, val, pct, mini, per);
+    const ir = () => { estrRubAbierto = estrRubAbierto === r.rubro ? null : r.rubro; renderEstructura(); };
+    t.addEventListener("click", ir);
+    t.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ir(); } });
+    grilla.append(t);
+  });
+  card.append(grilla);
+  return card;
+}
+
+// Tabla rubro × 12 meses; al tocar un rubro se ven sus conceptos.
+function estrRubrosTabla(e, d, j, rs) {
+  const card = el("div", "ex-card ex-rb-tabla");
+  const head = el("div", "ex-card-head");
+  const ht = el("div");
+  ht.append(el("h3", null, "Rubros mes a mes"), el("p", null, "En pesos. Tocá un rubro para ver qué conceptos lo forman."));
+  head.append(ht);
+  card.append(head);
+  const tabla = el("table", "estr-tabla");
+  const thead = el("thead"), cab = el("tr");
+  cab.append(el("th", "estr-col-nombre", "Rubro"));
+  e.meses.forEach((m, k) => cab.append(el("th", "num" + (k === j ? " estr-hoy" : (m > d.hoy ? " estr-futuro" : "")), mesCorto(m + "-01", true))));
+  cab.append(el("th", "num estr-col-total", "Total"), el("th", "num", "%"));
+  thead.append(cab);
+  tabla.append(thead);
+  const tbody = el("tbody");
+  const totPer = d.c.sub.reduce((a, x) => a + x, 0);
+  const celda = (val, k) => {
+    const td = el("td", "num" + (k === j ? " estr-hoy" : ""));
+    if (val > 0) td.textContent = fmtEntero(val); else { td.textContent = "—"; td.classList.add("estr-guion"); }
+    return td;
+  };
+  rs.forEach(r => {
+    const abierto = estrRubAbierto === r.rubro;
+    const tr = el("tr", "estr-fila ex-rb-trow" + (abierto ? " abierta" : ""));
+    tr.style.setProperty("--rb", "var(" + estrRubroColor(e, r.rubro) + ")");
+    const tdn = el("td", "estr-col-nombre");
+    const b = el("button", "estr-nombre-btn");
+    b.type = "button";
+    b.setAttribute("aria-expanded", abierto ? "true" : "false");
+    b.append(el("span", "estr-caret", "›"), el("span", "ex-rb-dot"), el("span", null, estrRubroNombre(r.rubro) + " (" + r.idx.length + ")"));
+    b.addEventListener("click", () => { estrRubAbierto = abierto ? null : r.rubro; renderEstructura(); });
+    tdn.append(b);
+    tr.append(tdn);
+    r.v.forEach((x, k) => tr.append(celda(x, k)));
+    tr.append(el("td", "num estr-col-total", r.total > 0 ? fmtEntero(r.total) : "—"), el("td", "num", totPer ? estrPct(r.total / totPer) : "—"));
+    tbody.append(tr);
+    if (abierto) {
+      const orden = r.idx.slice().sort((a, b2) => d.c.filas[b2].v.reduce((s, x) => s + x, 0) - d.c.filas[a].v.reduce((s, x) => s + x, 0));
+      if (!orden.length) {
+        const tv = el("tr", "ex-rb-sub");
+        const td = el("td", "estr-col-nombre", "Sin conceptos");
+        tv.append(td);
+        tbody.append(tv);
+      }
+      orden.forEach(i => {
+        const f = e.filas[i], v = d.c.filas[i].v, tot = v.reduce((a, x) => a + x, 0);
+        const ts = el("tr", "ex-rb-sub");
+        const tn = el("td", "estr-col-nombre");
+        tn.append(el("span", null, f.nombre), el("small", null, f.tipo + (f.sub ? " · " + f.sub : "")));
+        ts.append(tn);
+        v.forEach((x, k) => ts.append(celda(x, k)));
+        ts.append(el("td", "num estr-col-total", tot > 0 ? fmtEntero(tot) : "—"), el("td", "num", totPer && tot > 0 ? estrPct(tot / totPer) : "—"));
+        tbody.append(ts);
+      });
+    }
+  });
+  const tt = el("tr", "estr-total");
+  tt.append(el("td", "estr-col-nombre", "Total"));
+  d.c.sub.forEach((x, k) => tt.append(celda(x, k)));
+  tt.append(el("td", "num estr-col-total", fmtEntero(totPer)), el("td", "num", totPer ? "100%" : "—"));
+  tbody.append(tt);
+  tabla.append(tbody);
+  const wrap = el("div", "estr-wrap");
+  wrap.append(tabla);
+  card.append(wrap);
+  return card;
+}
+
+// Lista de rubros: agregar, renombrar (los conceptos lo siguen) o quitar (sus conceptos quedan sin rubro).
+function estrRubrosEditor(e) {
+  const card = el("div", "ex-card ex-rb-editor");
+  const head = el("div", "ex-card-head");
+  const ht = el("div");
+  ht.append(el("h3", null, "Editar rubros"), el("p", null, "Si renombrás un rubro, sus conceptos lo siguen. Si lo quitás, quedan sin rubro para asignarlos de nuevo."));
+  const acc = el("div", "ex-rb-acc");
+  const boton = (txt, cls, fn) => { const b = el("button", cls, txt); b.type = "button"; b.addEventListener("click", fn); acc.append(b); return b; };
+  boton("+ Agregar rubro", "secondary small", () => {
+    estrRubEditando.push({ nombre: "", antes: "" });
+    renderEstructura();
+    const ins = document.querySelectorAll(".ex-rb-editor input");
+    if (ins.length) ins[ins.length - 1].focus();
+  });
+  boton("Cancelar", "secondary small", () => { estrRubEditando = null; renderEstructura(); });
+  boton("Guardar", "small", () => {
+    const lista = estrRubEditando.map(x => ({ nombre: x.nombre.trim(), antes: x.antes })).filter(x => x.nombre);
+    const repetido = lista.find((x, k) => lista.findIndex(y => normalizar(y.nombre) === normalizar(x.nombre)) !== k);
+    if (repetido) { toast("El rubro “" + repetido.nombre + "” está dos veces.", "error"); return; }
+    if (!lista.length) { toast("Dejá al menos un rubro.", "error"); return; }
+    const aplicar = filas => filas.forEach(f => {
+      const x = f.rubro ? lista.find(y => y.antes && normalizar(y.antes) === normalizar(f.rubro)) : null;
+      f.rubro = x ? x.nombre : "";
+    });
+    aplicar(estr.filas);
+    if (estrEditando) { aplicar(estrEditando.filas); estrEditando.rubros = lista.map(x => x.nombre); }
+    estr.rubros = lista.map(x => x.nombre);
+    estrRubEditando = null;
+    estrGuardarCallado();
+    toast("Rubros actualizados.", "ok");
+    renderEstructura();
+  });
+  head.append(ht, acc);
+  card.append(head);
+  const lista = el("div", "ex-rb-ed-lista");
+  estrRubEditando.forEach((x, k) => {
+    const fila = el("div", "ex-rb-ed-fila");
+    fila.style.setProperty("--rb", "var(" + ESTR_RUBRO_COLOR[k % ESTR_RUBRO_COLOR.length] + ")");
+    const inp = el("input");
+    inp.type = "text"; inp.value = x.nombre; inp.placeholder = "Ej.: Ganadería";
+    inp.setAttribute("aria-label", "Nombre del rubro");
+    inp.addEventListener("input", () => { x.nombre = inp.value; });
+    const n = x.antes ? e.filas.filter(f => f.rubro === x.antes).length : 0;
+    const q = el("button", "secondary small", "Quitar");
+    q.type = "button";
+    q.addEventListener("click", () => { estrRubEditando.splice(k, 1); renderEstructura(); });
+    fila.append(el("span", "ex-rb-dot"), inp, el("small", null, x.antes ? n + " concepto" + (n === 1 ? "" : "s") : "nuevo"), q);
+    lista.append(fila);
+  });
+  card.append(lista);
+  return card;
+}
+
 // ----- ¿Este movimiento corresponde a…? -----
 // Pagos que no entraron en ningún concepto pero se parecen a uno: se preguntan de a uno en un modal
 // (Sí / No / Corresponde a… con el selector). Se pregunta después de guardar movimientos o cheques
@@ -28666,6 +29064,7 @@ function renderEstructura() {
   if (estrModo === "explorar") raiz.append(estrBento(e, d, j), estrExplorador());
   else if (estrModo === "matriz") raiz.append(estrTendencia(e, d, j), tarjetaTablaEstructura(e, d.c));
   else if (estrModo === "pendientes") raiz.append(estrPendientesCard(e, d));
+  else if (estrModo === "rubros") raiz.append(estrLineaMeses(e, d, j), estrRubrosVista(e, d, j));
   else raiz.append(estrPrevisionCard(e));
   box.replaceChildren(raiz);
   if (estrModo === "explorar") {
@@ -28684,12 +29083,14 @@ function estrBarraVistas(e, d) {
   const seg = el("div", "ex-seg ex-vistas");
   seg.setAttribute("role", "group");
   seg.setAttribute("aria-label", "Vista");
-  [["explorar", "Explorador visual"], ["matriz", "Matriz 12 meses"], ["pendientes", "Pendientes"], ["prevision", "Previsión"]].forEach(o => {
+  const sinRubro = e.filas.filter(f => !f.rubro).length;
+  [["explorar", "Explorador visual"], ["matriz", "Matriz 12 meses"], ["rubros", "Rubros"], ["pendientes", "Pendientes"], ["prevision", "Previsión"]].forEach(o => {
     const b = el("button", estrModo === o[0] ? "activo" : "");
     b.type = "button";
     b.setAttribute("aria-pressed", estrModo === o[0] ? "true" : "false");
     b.append(document.createTextNode(o[1]));
     if (o[0] === "pendientes" && d.pend.n) b.append(el("span", "ex-badge", String(d.pend.n)));
+    if (o[0] === "rubros" && sinRubro) { const bd = el("span", "ex-badge", String(sinRubro)); bd.title = sinRubro + " concepto(s) sin rubro"; b.append(bd); }
     b.addEventListener("click", () => { if (estrModo !== o[0]) { estrModo = o[0]; renderEstructura(); } });
     seg.append(b);
   });
@@ -29111,6 +29512,19 @@ function estrPintarInspector() {
   const tg = estrTipoGasto(esFila ? e.filas[estrPanel.fila] : tipo, d.transcurridos.map(k => v[k]));
   if (v.some(x => x > 0) || u.some(x => x > 0)) chips.append(el("span", "ex-chip " + (tg === "Eventual" ? "ex-chip-warn" : tg === "Fijo" ? "ex-chip-ok" : "ex-chip-neutro"), tg));
   chips.append(estrRespaldo(pagosMes));
+  if (esFila) {
+    // Rubro del concepto (Agro, Administración…): se cambia acá mismo y se guarda solo.
+    const fr = e.filas[estrPanel.fila];
+    const rs = el("select", "ex-rb-sel" + (fr.rubro ? "" : " ex-rb-sel-vacio"));
+    rs.setAttribute("aria-label", "Rubro de " + fr.nombre);
+    rs.title = "Rubro del concepto";
+    rs.append(new Option("Rubro: sin asignar", ""));
+    e.rubros.forEach(x => rs.append(new Option("Rubro: " + x, x)));
+    rs.value = fr.rubro || "";
+    rs.style.setProperty("--rb", "var(" + estrRubroColor(e, fr.rubro) + ")");
+    rs.addEventListener("change", () => estrPonerRubro([estrPanel.fila], rs.value));
+    chips.append(rs);
+  }
   panel.append(chips);
 
   // Barras de 12 meses con el promedio (tocar una barra cambia el mes de toda la vista).
@@ -29685,7 +30099,7 @@ function tarjetaEditarEstructura() {
 
   const t = el("table", "est-tabla estr-ed-tabla");
   const ch = el("tr");
-  ["Concepto", "Tipo", "Buscar", ""].forEach(h => ch.append(el("th", null, h)));
+  ["Concepto", "Tipo", "Rubro", "Buscar", ""].forEach(h => ch.append(el("th", null, h)));
   t.append(ch);
   e.filas.forEach((f, k) => {
     const tr = el("tr");
@@ -29709,7 +30123,13 @@ function tarjetaEditarEstructura() {
     const q = el("button", "secondary small", "Quitar");
     q.type = "button";
     q.addEventListener("click", () => { e.filas.splice(k, 1); renderEstructura(); });
-    [n, s, b, q].forEach(x => { const td = el("td"); td.append(x); tr.append(td); });
+    const rs = el("select");
+    rs.setAttribute("aria-label", "Rubro");
+    rs.append(new Option("Sin rubro", ""));
+    (e.rubros || []).forEach(x => rs.append(new Option(x, x)));
+    rs.value = f.rubro || "";
+    rs.addEventListener("change", () => { f.rubro = rs.value; });
+    [n, s, rs, b, q].forEach(x => { const td = el("td"); td.append(x); tr.append(td); });
     t.append(tr);
   });
   card.append(envolverTabla(t));
@@ -29755,7 +30175,7 @@ async function guardarEstructura(nueva, mensaje) {
       if (normalizar(k.substring(0, p)) === normalizar(antes)) { e.prevManual[ahora + k.substring(p)] = e.prevManual[k]; delete e.prevManual[k]; }
     });
   });
-  e.filas = e.filas.filter(f => f.nombre.trim()).map(f => ({ nombre: f.nombre.trim(), tipo: f.tipo, sub: ESTR_SUBS[f.tipo] ? (f.sub || "") : "", buscar: f.buscar.trim() }));
+  e.filas = e.filas.filter(f => f.nombre.trim()).map(f => ({ nombre: f.nombre.trim(), tipo: f.tipo, sub: ESTR_SUBS[f.tipo] ? (f.sub || "") : "", buscar: f.buscar.trim(), rubro: f.rubro || "" }));
   try {
     await runJson("guardarEstructura", { estructura: e });
     estr = estrNormalizar(e);
