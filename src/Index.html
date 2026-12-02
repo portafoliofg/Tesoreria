@@ -1888,6 +1888,60 @@
   .ex-insp-q { text-align: right; width: 1%; }
   .ex-pend .ex-sug-cuerpo { max-height: none; padding: 0; border-top: 0; }
   .estr-tabla td.ex-calor { background: color-mix(in srgb, var(--ex-teal) var(--calor), transparent); }
+  /* Garage: gastos de Vehículos por vehículo */
+  .ex-gar-flota { display: flex; gap: 8px; align-items: center; }
+  .ex-gar-flota .ex-segmini { flex: 1; min-width: 0; }
+  .ex button.ex-gar-btn { margin: 0; white-space: nowrap; }
+  .ex-gar-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .ex-gar-head-izq { display: flex; align-items: flex-start; gap: 14px; min-width: 0; }
+  .ex-gar-head-izq > button { margin: 2px 0 0; }
+  .ex-gar-head h3 { margin: 8px 0 0; font-size: 21px; font-weight: 700; letter-spacing: -0.02em; color: var(--ex-ink); }
+  .ex-gar-head p { margin: 3px 0 0; font-size: 12.5px; color: var(--ex-ink-3); }
+  .ex-gar-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .ex-gar-kpi { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: var(--ex-card); border: 1px solid var(--ex-line); border-radius: 14px; cursor: pointer; transition: border-color .15s, background .15s; }
+  .ex-gar-kpi:hover { border-color: var(--ex-line-2); }
+  .ex-gar-kpi.activo { border-color: color-mix(in srgb, var(--cat) 55%, transparent); background: color-mix(in srgb, var(--cat) 7%, var(--ex-card)); }
+  .ex-gar-kpi:focus-visible, .ex-gar-card:focus-visible { outline: 2px solid var(--ex-teal); outline-offset: 2px; }
+  .ex-gar-kpi > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .ex-gar-kpi small { font-size: 11.5px; color: var(--ex-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ex-gar-kpi b { font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: var(--ex-ink); }
+  .ex-gar-alerta { margin-bottom: 14px; border-radius: 12px; }
+  .ex .ex-gar-alerta > button, .ex .ex-gar-det-acc button { width: auto; justify-self: end; margin: 0; white-space: nowrap; }
+  .ex-gar-det-acc { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .ex-gar-sec-cab { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .ex-gar-sec-cab h3 { margin: 0; font-size: 16px; font-weight: 650; color: var(--ex-ink); }
+  .ex-gar-sec-cab p { margin: 2px 0 0; font-size: 12.5px; color: var(--ex-ink-3); }
+  .ex-gar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  .ex-gar-card { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 14px 16px 12px; border: 1px solid var(--ex-line); border-radius: 14px; background: var(--ex-card); cursor: pointer; transition: border-color .15s, background .15s, box-shadow .15s; }
+  .ex-gar-card:hover { border-color: var(--ex-line-2); box-shadow: var(--ex-shadow); }
+  .ex-gar-card.activo { border-color: color-mix(in srgb, var(--cat) 60%, transparent); background: color-mix(in srgb, var(--cat) 6%, var(--ex-card)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--cat) 14%, transparent); }
+  .ex-gar-card.generico { border-style: dashed; }
+  .ex-gar-card.sin { border-style: dashed; border-color: color-mix(in srgb, var(--ex-warn) 55%, transparent); background: var(--ex-warn-bg); }
+  .ex-gar-card.sin .ex-gar-auto { color: var(--ex-warn); background: color-mix(in srgb, var(--ex-warn) 14%, transparent); }
+  .ex-gar-card-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .ex-gar-auto { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: 10px; color: var(--cat); background: color-mix(in srgb, var(--cat) 12%, transparent); }
+  .ex-gar-auto svg { width: 20px; height: 20px; }
+  .ex-gar-card-nom { flex: 1; min-width: 0; }
+  .ex-gar-card-nom b { display: block; font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ex-ink); }
+  .ex-gar-card-nom small { display: block; font-size: 11.5px; color: var(--ex-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ex-gar-card-val { margin-top: 4px; font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--ex-ink); }
+  .ex-gar-card-sub { font-size: 11.5px; color: var(--ex-ink-3); }
+  .ex-gar-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+  .ex-gar-det { margin-top: 14px; padding: 16px 18px; border: 1px solid color-mix(in srgb, var(--cat) 30%, var(--ex-line)); border-radius: 14px; background: var(--ex-bg); }
+  .ex-gar-det .ex-card-head { flex-wrap: wrap; }
+  .ex-gar-tabla { margin-bottom: 14px; background: var(--ex-card); }
+  .ex-gar-pagos { background: var(--ex-card); }
+  .ex-gar-parte { display: block; font-size: 10.5px; font-weight: 500; color: var(--ex-ink-3); }
+  .ex-gar-mover { display: flex; align-items: center; justify-content: flex-end; gap: 8px; white-space: nowrap; }
+  .ex .ex-gar-sel { height: 30px; min-width: 150px; max-width: 220px; font-size: 12.5px; }
+  .ex-gar-ed-tabla input[type="text"] { width: 100%; min-width: 120px; }
+  .ex-gar-ed-gen { display: flex; justify-content: center; }
+  @media (max-width: 900px) { .ex-gar-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 760px) {
+    .ex-gar-head-izq { flex-direction: column; gap: 8px; }
+    .ex-gar-flota { flex-direction: column; align-items: stretch; }
+    .ex-gar-mover { flex-direction: column; align-items: flex-end; }
+  }
   /* Rubros (Agro, Administración, Estructura, Varios…) */
   .ex-rb-acc { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .ex-rb-acc button { margin: 0; }
@@ -27725,7 +27779,9 @@ function estrInicial() {
     tcBna: 1349,
     tcBnaFecha: "2026-04-17",
     excluidos: {},
-    rubros: ESTR_RUBROS_INI.slice()
+    rubros: ESTR_RUBROS_INI.slice(),
+    vehiculos: estrVehNormalizar(null),
+    vehAsign: {}
   };
   estrUnirPersonas(r);
   r.filas.forEach(f => { f.rubro = ""; });
@@ -27821,6 +27877,9 @@ function estrNormalizar(e) {
   });
   r.rubros = rub;
   r.filas.forEach(f => { f.rubro = rub.find(y => normalizar(y) === normalizar(f.rubro || "")) || ""; });
+  // Garage: la flota y a qué vehículo va cada pago de Vehículos.
+  r.vehiculos = estrVehNormalizar(e.vehiculos);
+  r.vehAsign = e.vehAsign && typeof e.vehAsign === "object" && !Array.isArray(e.vehAsign) ? Object.assign({}, e.vehAsign) : {};
   return r;
 }
 
@@ -28818,6 +28877,415 @@ function estrRubrosEditor(e) {
   return card;
 }
 
+// ----- Garage: los gastos de Vehículos separados por cada vehículo -----
+// La categoría Vehículos sigue igual (conceptos por subcategoría: combustible, seguro, patente…);
+// el garage reparte esos mismos pagos entre los vehículos de la flota (e.vehiculos, editable).
+// Cada pago va a un vehículo:
+//  · a mano: e.vehAsign[clave] = id del vehículo, o "rep:Laborales" para repartirlo en partes
+//    iguales entre los vehículos de esa subcategoría que no son genéricos;
+//  · solo: si las palabras de "Buscar" del vehículo (patente, modelo, quién lo usa; varias opciones
+//    separadas por coma, cada una con todas sus palabras) están en el concepto, el destinatario o la
+//    referencia del pago, y un solo vehículo es el que mejor coincide (los de su subcategoría primero);
+//  · si no, queda "Sin asignar" en su subcategoría, para asignarlo en el garage.
+// Los importes son los mismos de estrCalcular: la suma de los vehículos y lo sin asignar da Vehículos.
+const ESTR_VEH_INI = [
+  ["Mercedes", "Personales", "", "mercedes", false],
+  ["Amarok", "Personales", "", "amarok personal", false],
+  ["Otros personales", "Personales", "Gastos de la flota personal que no son de un vehículo", "", true],
+  ["Auto Marcela", "Familiares", "", "marcela", false],
+  ["Auto Manu", "Familiares", "", "manu", false],
+  ["Auto Octi", "Familiares", "", "octi", false],
+  ["Otros familiares", "Familiares", "Gastos de la flota familiar que no son de un vehículo", "", true],
+  ["Amarok 1", "Laborales", "Ingeniero: —", "", false],
+  ["Amarok 2", "Laborales", "Ingeniero: —", "", false],
+  ["Amarok 3", "Laborales", "Ingeniero: —", "", false],
+  ["Amarok 4", "Laborales", "Ingeniero: —", "", false],
+  ["Amarok 5", "Laborales", "Ingeniero: —", "", false],
+  ["Otros laborales", "Laborales", "Gestoría y gastos de la flota que no son de un vehículo", "gestoria", true]
+];
+var estrGarSel = "";          // tarjeta elegida en el garage: id del vehículo o "sin:Laborales"
+var estrGarSub = "";          // subcategoría a la vista ("" = toda la flota)
+var estrGarPeriodo = false;   // en el detalle: pagos de todo el período en vez del mes
+var estrVehEditando = null;   // copia de la flota mientras se edita
+
+function estrVehId() { return "v" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function estrVehNormalizar(lista) {
+  const subs = ESTR_SUBS["Vehículos"];
+  if (!Array.isArray(lista)) return ESTR_VEH_INI.map((x, k) => ({ id: "v" + (k + 1), nombre: x[0], sub: x[1], detalle: x[2], buscar: x[3], generico: x[4] }));
+  const vistos = {};
+  return lista.filter(v => v && String(v.nombre || "").trim()).map(v => {
+    let id = String(v.id || "") || estrVehId();
+    while (vistos[id]) id = estrVehId();
+    vistos[id] = 1;
+    return { id: id, nombre: String(v.nombre).trim(), sub: subs.indexOf(v.sub) >= 0 ? v.sub : subs[subs.length - 1],
+      detalle: String(v.detalle || ""), buscar: String(v.buscar || ""), generico: !!v.generico };
+  });
+}
+function estrBotonGarage(sub) {
+  const b = el("button", "secondary small ex-gar-btn", "Detalle · Garage");
+  b.type = "button";
+  b.title = "Ver los gastos de cada vehículo de la flota";
+  b.addEventListener("click", () => { estrGarSub = sub || ""; estrGarSel = ""; estrModo = "garage"; renderEstructura(); window.scrollTo({ top: $("estructuraBox").getBoundingClientRect().top + window.scrollY - 70 }); });
+  return b;
+}
+// Tipo de gasto de un concepto de Vehículos ("Seguro laboral" → "Seguro").
+function estrVehRubro(f) { return estrNombreCorto(f); }
+
+// Reparte los pagos de Vehículos entre la flota.
+function estrGarageDatos(e, d) {
+  const subs = ESTR_SUBS["Vehículos"];
+  const vacio = () => ({ v: e.meses.map(() => 0), u: e.meses.map(() => 0), pagos: [], porRubro: {} });
+  const porId = {};
+  e.vehiculos.forEach(v => { porId[v.id] = Object.assign(vacio(), { veh: v }); });
+  const sin = {};
+  subs.forEach(s => { sin[s] = vacio(); });
+  const opciones = {};
+  e.vehiculos.forEach(v => { opciones[v.id] = String(v.buscar || "").split(",").map(estrPalabrasDe).filter(g => g.length); });
+  const ubicar = (p, sub) => {
+    const a = e.vehAsign[p.clave];
+    if (a && a.indexOf("rep:") === 0) {
+      const ids = e.vehiculos.filter(v => v.sub === a.substring(4) && !v.generico).map(v => v.id);
+      if (ids.length) return { ids: ids, modo: "rep" };
+    } else if (a && porId[a]) return { ids: [a], modo: "manual" };
+    const pal = estrPalabrasDe([p.concepto, p.quien, p.ref, p.texto].join(" "));
+    let mejor = 0, ids = [];
+    e.vehiculos.forEach(v => {
+      let s = 0;
+      opciones[v.id].forEach(g => { if (g.every(w => pal.indexOf(w) >= 0)) s = Math.max(s, g.length); });
+      if (!s) return;
+      s += v.sub === sub ? 0.5 : 0;
+      if (s > mejor) { mejor = s; ids = [v.id]; } else if (s === mejor) ids.push(v.id);
+    });
+    return ids.length === 1 ? { ids: ids, modo: "auto" } : null;
+  };
+  const sumar = (dest, p, parte, f, i, modo) => {
+    const k = e.meses.indexOf(p.mes);
+    if (k < 0) return;
+    if (p.usd) dest.u[k] += parte; else dest.v[k] += parte;
+    const r = estrVehRubro(f);
+    const pr = dest.porRubro[r] || (dest.porRubro[r] = { v: e.meses.map(() => 0), u: e.meses.map(() => 0) });
+    if (p.usd) pr.u[k] += parte; else pr.v[k] += parte;
+    dest.pagos.push({ p: p, parte: parte, fila: i, modo: modo });
+  };
+  e.filas.forEach((f, i) => {
+    if (f.tipo !== "Vehículos") return;
+    d.c.filas[i].pagos.forEach(p => {
+      const u = ubicar(p, f.sub);
+      if (!u) { sumar(sin[f.sub] || sin[subs[subs.length - 1]], p, p.monto, f, i, ""); return; }
+      u.ids.forEach(id => sumar(porId[id], p, p.monto / u.ids.length, f, i, u.modo));
+    });
+  });
+  return { porId: porId, sin: sin };
+}
+
+function estrGarage(e, d, j) {
+  const g = estrGarageDatos(e, d);
+  const subs = ESTR_SUBS["Vehículos"];
+  const caja = el("div", "ex-gar");
+  caja.style.setProperty("--cat", "var(" + ESTR_COLOR["Vehículos"] + ")");
+  const m = e.meses[j];
+  const sum = a => a.reduce((x, y) => x + y, 0);
+  const totSub = s => e.vehiculos.filter(v => v.sub === s).reduce((a, v) => a + g.porId[v.id].v[j], 0) + g.sin[s].v[j];
+  const totMes = subs.reduce((a, s) => a + totSub(s), 0);
+  const sinN = subs.reduce((a, s) => a + g.sin[s].pagos.length, 0);
+  const sinMes = subs.reduce((a, s) => a + g.sin[s].v[j], 0);
+
+  // Encabezado del garage.
+  const head = el("div", "ex-card ex-gar-head");
+  const hl = el("div", "ex-gar-head-izq");
+  const volver = el("button", "secondary small", "← Volver");
+  volver.type = "button";
+  volver.title = "Volver al Explorador de la Estructura";
+  volver.addEventListener("click", () => { estrModo = "explorar"; renderEstructura(); });
+  const ht = el("div");
+  const crumb = el("span", "ex-panel-cat");
+  crumb.append(estrIcono("Vehículos"), document.createTextNode("Vehículos · detalle por vehículo"));
+  ht.append(crumb, el("h3", null, "Garage · " + estrNombreMes(m) + " " + m.substring(0, 4)),
+    el("p", null, e.vehiculos.length + " vehículos · " + fmtImp(totMes) + " en el mes" + (sinN ? " · " + sinN + " pago(s) del período sin asignar" : "")));
+  hl.append(volver, ht);
+  const acc = el("div", "ex-rb-acc");
+  const be = el("button", "secondary small", "Editar vehículos");
+  be.type = "button";
+  be.addEventListener("click", () => { estrVehEditando = e.vehiculos.map(v => Object.assign({}, v)); renderEstructura(); });
+  acc.append(be);
+  head.append(hl, acc);
+  caja.append(head);
+  if (estrVehEditando) caja.append(estrVehEditor(e));
+
+  // Subcategorías: toda la flota o una.
+  const kpis = el("div", "ex-gar-kpis");
+  [""].concat(subs).forEach(s => {
+    const t = el("div", "ex-gar-kpi" + (estrGarSub === s ? " activo" : ""));
+    t.tabIndex = 0; t.setAttribute("role", "button"); t.setAttribute("aria-pressed", estrGarSub === s ? "true" : "false");
+    const ic = el("span", "ex-ico");
+    ic.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (s ? ESTR_SUB_ICONO[s] : ESTR_ICONO["Vehículos"]) + "</svg>";
+    const n = s ? e.vehiculos.filter(v => v.sub === s).length : e.vehiculos.length;
+    const val = s ? totSub(s) : totMes;
+    const tx = el("div");
+    tx.append(el("small", null, (s || "Toda la flota") + " · " + n + " vehículo" + (n === 1 ? "" : "s")), el("b", null, val > 0 ? estrCorto(val) : "—"),
+      el("small", null, totMes && val > 0 && s ? estrPct(val / totMes) + " del mes" : (s ? "Sin pagos este mes" : "Total del mes")));
+    t.append(ic, tx);
+    const ir = () => { estrGarSub = s; estrGarSel = ""; renderEstructura(); };
+    t.addEventListener("click", ir);
+    t.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ir(); } });
+    kpis.append(t);
+  });
+  caja.append(kpis);
+  if (sinN) {
+    const al = el("div", "ex-alerta ex-gar-alerta");
+    const t = el("div", "ex-alerta-txt");
+    t.append(el("b", null, sinN + " pago(s) de vehículos sin asignar en el período"),
+      el("small", null, "No se reconoció el vehículo por las palabras de “Buscar”. Asignalos a mano o repartilos entre la flota." + (sinMes ? " Este mes: " + fmtImp(sinMes) + "." : "")));
+    const b = el("button", "small", "Asignar");
+    b.type = "button";
+    const primera = subs.find(s => g.sin[s].pagos.length);
+    b.addEventListener("click", () => { estrGarSel = "sin:" + primera; estrGarPeriodo = true; estrGarSub = estrGarSub && estrGarSub !== primera ? primera : estrGarSub; renderEstructura(); const n = document.querySelector(".ex-gar-det"); if (n && n.scrollIntoView) n.scrollIntoView({ block: "start", behavior: "smooth" }); });
+    al.append(t, el("span", "ex-alerta-monto", fmtImp(subs.reduce((a, s) => a + sum(g.sin[s].v), 0))), b);
+    caja.append(al);
+  }
+
+  // Una sección por subcategoría con una tarjeta por vehículo (y la de lo sin asignar).
+  (estrGarSub ? [estrGarSub] : subs).forEach(s => {
+    const sec = el("section", "ex-card ex-gar-sec");
+    const sh = el("div", "ex-gar-sec-cab");
+    const ic = el("span", "ex-ico");
+    ic.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ESTR_SUB_ICONO[s] + "</svg>";
+    const vs = e.vehiculos.filter(v => v.sub === s);
+    const tsub = totSub(s);
+    const tt = el("div");
+    tt.append(el("h3", null, s), el("p", null, vs.length + " vehículo" + (vs.length === 1 ? "" : "s") + " · " + (tsub > 0 ? fmtImp(tsub) + " en el mes" : "sin pagos en el mes")));
+    sh.append(ic, tt);
+    sec.append(sh);
+    const grilla = el("div", "ex-gar-grid");
+    const tarjeta = (clave, titulo, detalle, x, generico, esSin) => {
+      const c = el("div", "ex-gar-card" + (estrGarSel === clave ? " activo" : "") + (generico ? " generico" : "") + (esSin ? " sin" : ""));
+      c.tabIndex = 0; c.setAttribute("role", "button"); c.setAttribute("aria-pressed", estrGarSel === clave ? "true" : "false");
+      const top = el("div", "ex-gar-card-top");
+      const auto = el("span", "ex-gar-auto");
+      auto.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (esSin ? '<circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16.5h.01"/>' : ESTR_ICONO["Vehículos"]) + "</svg>";
+      const nm = el("div", "ex-gar-card-nom");
+      nm.append(el("b", null, titulo), el("small", null, detalle || (generico ? "Genérico" : "—")));
+      top.append(auto, nm, estrSpark(x.v, d, j));
+      const val = el("div", "ex-gar-card-val", x.v[j] > 0 ? estrCorto(x.v[j]) : "—");
+      if (x.v[j] > 0) val.title = fmtImp(x.v[j]);
+      const sub = el("div", "ex-gar-card-sub", (tsub && x.v[j] > 0 ? estrPct(x.v[j] / tsub) + " de " + s.toLowerCase() + " · " : "") + "Período " + (sum(x.v) > 0 ? estrCorto(sum(x.v)) : "sin pagos")
+        + (sum(x.u) > 0 ? " · US$ " + fmtEntero(sum(x.u)) : ""));
+      const chips = el("div", "ex-gar-chips");
+      Object.keys(x.porRubro).map(r => [r, x.porRubro[r].v[j]]).filter(r => r[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 4)
+        .forEach(r => chips.append(el("span", "ex-chip ex-chip-neutro", r[0] + " " + estrCorto(r[1]))));
+      if (esSin) chips.append(el("span", "ex-chip ex-chip-warn", x.pagos.length + " pago(s) en el período"));
+      c.append(top, val, sub, chips);
+      const ir = () => { estrGarSel = estrGarSel === clave ? "" : clave; if (esSin) estrGarPeriodo = true; renderEstructura(); };
+      c.addEventListener("click", ir);
+      c.addEventListener("keydown", ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); ir(); } });
+      return c;
+    };
+    vs.forEach(v => grilla.append(tarjeta(v.id, v.nombre, v.detalle, g.porId[v.id], v.generico, false)));
+    if (g.sin[s].pagos.length) grilla.append(tarjeta("sin:" + s, "Sin asignar", "Pagos de " + s.toLowerCase() + " sin vehículo", g.sin[s], false, true));
+    if (!grilla.childNodes.length) grilla.append(el("p", "ex-vacio", "No hay vehículos en " + s.toLowerCase() + ". Agregalos en “Editar vehículos”."));
+    sec.append(grilla);
+    // Detalle de la tarjeta elegida, debajo de su subcategoría.
+    const elegido = estrGarSel === "sin:" + s ? { titulo: "Sin asignar · " + s, x: g.sin[s], esSin: true }
+      : (vs.find(v => v.id === estrGarSel) ? { titulo: vs.find(v => v.id === estrGarSel).nombre, x: g.porId[estrGarSel], veh: vs.find(v => v.id === estrGarSel) } : null);
+    if (elegido) sec.append(estrGarDetalle(e, d, j, elegido));
+    caja.append(sec);
+  });
+  return caja;
+}
+
+// Detalle de un vehículo (o de lo sin asignar): 12 meses por tipo de gasto y los pagos, con "Mover a…".
+function estrGarDetalle(e, d, j, el0) {
+  const x = el0.x, m = e.meses[j];
+  const det = el("div", "ex-gar-det");
+  const head = el("div", "ex-card-head");
+  const ht = el("div");
+  const tot = x.v.reduce((a, y) => a + y, 0);
+  ht.append(el("h3", null, el0.titulo), el("p", null, (el0.veh && el0.veh.buscar ? "Se reconoce por: " + el0.veh.buscar + " · " : (el0.veh && !el0.veh.generico ? "Sin palabras para reconocerlo solo (cargalas en “Editar vehículos”) · " : "")) + "Período " + fmtImp(tot)));
+  const seg = el("div", "ex-segmini");
+  [[false, "Pagos de " + estrNombreMes(m).toLowerCase()], [true, "Todo el período"]].forEach(o => {
+    const b = el("button", estrGarPeriodo === o[0] ? "activo" : "", o[1]);
+    b.type = "button";
+    b.setAttribute("aria-pressed", estrGarPeriodo === o[0] ? "true" : "false");
+    b.addEventListener("click", () => { estrGarPeriodo = o[0]; renderEstructura(); });
+    seg.append(b);
+  });
+  const dacc = el("div", "ex-gar-det-acc");
+  // En lo sin asignar: repartir todos sus pagos entre los vehículos de esa flota de una vez.
+  const subSin = el0.esSin ? el0.titulo.replace("Sin asignar · ", "") : "";
+  const nRep = subSin ? e.vehiculos.filter(v => v.sub === subSin && !v.generico).length : 0;
+  if (subSin && nRep && x.pagos.length) {
+    const br = el("button", "secondary small", "Repartir los " + x.pagos.length + " entre los " + nRep + " de " + subSin.toLowerCase());
+    br.type = "button";
+    br.title = "Cada pago se divide en partes iguales entre los vehículos de " + subSin.toLowerCase() + " que no son genéricos";
+    br.addEventListener("click", async () => {
+      if (!(await confirmar("¿Repartir los pagos?", "Los " + x.pagos.length + " pagos sin asignar de " + subSin.toLowerCase() + " (" + fmtImp(x.pagos.reduce((a, q) => a + q.parte, 0)) + ") se dividen en partes iguales entre " + nRep + " vehículos. Después se puede mover cada uno."))) return;
+      x.pagos.forEach(q => { estr.vehAsign[q.p.clave] = "rep:" + subSin; });
+      estrGarSel = "";
+      estrGuardarRubrosLuego();
+      renderEstructura();
+    });
+    dacc.append(br);
+  }
+  dacc.append(seg);
+  head.append(ht, dacc);
+  det.append(head);
+
+  // Tabla por tipo de gasto × meses.
+  const rubros = Object.keys(x.porRubro).sort((a, b) => x.porRubro[b].v.reduce((s, y) => s + y, 0) - x.porRubro[a].v.reduce((s, y) => s + y, 0));
+  if (rubros.length) {
+    const tabla = el("table", "estr-tabla");
+    const thead = el("thead"), cab = el("tr");
+    cab.append(el("th", "estr-col-nombre", "Tipo de gasto"));
+    e.meses.forEach((mm, k) => cab.append(el("th", "num" + (k === j ? " estr-hoy" : (mm > d.hoy ? " estr-futuro" : "")), mesCorto(mm + "-01", true))));
+    cab.append(el("th", "num estr-col-total", "Total"));
+    thead.append(cab);
+    tabla.append(thead);
+    const tb = el("tbody");
+    const celda = (val, k) => { const td = el("td", "num" + (k === j ? " estr-hoy" : "")); if (val > 0) td.textContent = fmtEntero(val); else { td.textContent = "—"; td.classList.add("estr-guion"); } return td; };
+    rubros.forEach(r => {
+      const tr = el("tr", "estr-fila");
+      tr.append(el("td", "estr-col-nombre", r));
+      x.porRubro[r].v.forEach((val, k) => tr.append(celda(val, k)));
+      const t = x.porRubro[r].v.reduce((a, y) => a + y, 0);
+      tr.append(el("td", "num estr-col-total", t > 0 ? fmtEntero(t) : "—"));
+      tb.append(tr);
+    });
+    const tt = el("tr", "estr-total");
+    tt.append(el("td", "estr-col-nombre", "Total"));
+    x.v.forEach((val, k) => tt.append(celda(val, k)));
+    tt.append(el("td", "num estr-col-total", tot > 0 ? fmtEntero(tot) : "—"));
+    tb.append(tt);
+    tabla.append(tb);
+    const w = el("div", "estr-wrap ex-gar-tabla");
+    w.append(tabla);
+    det.append(w);
+  }
+
+  // Pagos (del mes o del período), con el selector para moverlos.
+  const pagos = x.pagos.filter(q => estrGarPeriodo || q.p.mes === m).sort((a, b) => String(b.p.fecha || b.p.iso).localeCompare(String(a.p.fecha || a.p.iso)));
+  if (!pagos.length) { det.append(el("p", "ex-vacio", estrGarPeriodo ? "Sin pagos en el período." : "Sin pagos en " + estrNombreMes(m).toLowerCase() + ".")); return det; }
+  const t = el("table", "ex-insp-tabla ex-gar-pagos");
+  const ch = el("tr");
+  ["Fecha", "Pago", "Concepto", "Importe", el0.esSin ? "Asignar a" : "Vehículo"].forEach((h, k) => ch.append(el("th", k === 3 ? "num" : null, h)));
+  t.append(ch);
+  const MODO = { auto: "Por “Buscar”", manual: "A mano", rep: "Repartido" };
+  pagos.forEach(q => {
+    const p = q.p, f = e.filas[q.fila];
+    const tr = el("tr");
+    tr.append(el("td", "ex-insp-fecha", isoADma(p.fecha || p.iso)));
+    const pc = el("td", "ex-insp-conc");
+    pc.append(el("b", null, p.concepto || p.quien || "—"), el("small", null, [p.quien && p.concepto ? p.quien : "", p.ref].filter(Boolean).join(" · ")));
+    tr.append(pc, el("td", null, f ? f.nombre : "—"));
+    const im = el("td", "num", (p.usd ? "US$ " + fmtEntero(q.parte) : fmtImp(q.parte)));
+    if (q.parte !== p.monto) im.append(el("small", "ex-gar-parte", "de " + (p.usd ? "US$ " + fmtEntero(p.monto) : fmtImp(p.monto))));
+    tr.append(im);
+    const ts = el("td", "ex-gar-mover");
+    if (q.modo) ts.append(el("span", "ex-chip " + (q.modo === "auto" ? "ex-chip-ok" : "ex-chip-neutro"), MODO[q.modo]));
+    ts.append(estrGarSelector(e, p, f ? f.sub : "", el0.esSin));
+    tr.append(ts);
+    t.append(tr);
+  });
+  const w = el("div", "ex-insp-tabla-wrap");
+  w.append(t);
+  det.append(w);
+  return det;
+}
+
+function estrGarSelector(e, p, sub, esSin) {
+  const s = el("select", "ex-select ex-gar-sel");
+  s.setAttribute("aria-label", "Vehículo del pago " + (p.ref || ""));
+  s.append(new Option(esSin ? "Asignar a…" : "Mover a…", ""));
+  const subs = ESTR_SUBS["Vehículos"];
+  subs.filter(x => x === sub).concat(subs.filter(x => x !== sub)).forEach(sb => {
+    const vs = e.vehiculos.filter(v => v.sub === sb);
+    if (!vs.length) return;
+    const og = document.createElement("optgroup");
+    og.label = sb;
+    vs.forEach(v => og.append(new Option(v.nombre, v.id)));
+    if (vs.some(v => !v.generico)) og.append(new Option("Repartir entre los " + vs.filter(v => !v.generico).length + " de " + sb.toLowerCase(), "rep:" + sb));
+    s.append(og);
+  });
+  if (e.vehAsign[p.clave]) {
+    const og = document.createElement("optgroup");
+    og.label = "Otras acciones";
+    og.append(new Option("Quitar la asignación a mano", "auto"));
+    s.append(og);
+  }
+  s.addEventListener("change", () => {
+    if (!s.value) return;
+    if (s.value === "auto") delete estr.vehAsign[p.clave]; else estr.vehAsign[p.clave] = s.value;
+    estrGuardarRubrosLuego();
+    renderEstructura();
+  });
+  return s;
+}
+
+// Editor de la flota: nombre, subcategoría, detalle (patente, modelo, quién lo usa), palabras para
+// reconocerlo y si es genérico (no entra en "Repartir entre…").
+function estrVehEditor(e) {
+  const card = el("div", "ex-card ex-rb-editor ex-gar-editor");
+  const head = el("div", "ex-card-head");
+  const ht = el("div");
+  ht.append(el("h3", null, "Editar vehículos"),
+    el("p", null, "“Buscar”: palabras con que el vehículo aparece en los pagos (patente, modelo, el nombre de quien lo usa). Varias opciones separadas por coma; cada opción necesita todas sus palabras. Genérico: gastos de la flota que no son de un vehículo; no entra al repartir."));
+  const acc = el("div", "ex-rb-acc");
+  const boton = (txt, cls, fn) => { const b = el("button", cls, txt); b.type = "button"; b.addEventListener("click", fn); acc.append(b); };
+  boton("+ Agregar vehículo", "secondary small", () => {
+    estrVehEditando.push({ id: estrVehId(), nombre: "", sub: estrGarSub || "Laborales", detalle: "", buscar: "", generico: false });
+    renderEstructura();
+    const ins = document.querySelectorAll(".ex-gar-editor .ex-gar-ed-nombre");
+    if (ins.length) ins[ins.length - 1].focus();
+  });
+  boton("Cancelar", "secondary small", () => { estrVehEditando = null; renderEstructura(); });
+  boton("Guardar", "small", () => {
+    const lista = estrVehEditando.filter(v => String(v.nombre || "").trim());
+    const rep = lista.find((v, k) => lista.findIndex(w => normalizar(w.nombre.trim()) === normalizar(v.nombre.trim())) !== k);
+    if (rep) { toast("El vehículo “" + rep.nombre.trim() + "” está dos veces.", "error"); return; }
+    estr.vehiculos = estrVehNormalizar(lista);
+    // Las asignaciones a vehículos que ya no están se olvidan (esos pagos vuelven a ubicarse solos).
+    Object.keys(estr.vehAsign).forEach(k => { const a = estr.vehAsign[k]; if (a.indexOf("rep:") !== 0 && !estr.vehiculos.some(v => v.id === a)) delete estr.vehAsign[k]; });
+    estrVehEditando = null;
+    estrGuardarCallado();
+    toast("Flota guardada.", "ok");
+    renderEstructura();
+  });
+  head.append(ht, acc);
+  card.append(head);
+  const t = el("table", "est-tabla estr-ed-tabla ex-gar-ed-tabla");
+  const ch = el("tr");
+  ["Vehículo", "Flota", "Detalle", "Buscar", "Genérico", ""].forEach(h => ch.append(el("th", null, h)));
+  t.append(ch);
+  ESTR_SUBS["Vehículos"].forEach(sb => estrVehEditando.filter(v => v.sub === sb).forEach(v => {
+    const tr = el("tr");
+    const n = el("input", "ex-gar-ed-nombre");
+    n.type = "text"; n.value = v.nombre; n.placeholder = "Ej.: Amarok 6"; n.setAttribute("aria-label", "Nombre del vehículo");
+    n.addEventListener("input", () => { v.nombre = n.value; });
+    const s = el("select");
+    s.setAttribute("aria-label", "Flota");
+    ESTR_SUBS["Vehículos"].forEach(x => s.append(new Option(x, x)));
+    s.value = v.sub;
+    s.addEventListener("change", () => { v.sub = s.value; renderEstructura(); });
+    const dt = el("input");
+    dt.type = "text"; dt.value = v.detalle; dt.placeholder = "Patente, modelo o quién lo usa"; dt.setAttribute("aria-label", "Detalle");
+    dt.addEventListener("input", () => { v.detalle = dt.value; });
+    const b = el("input");
+    b.type = "text"; b.value = v.buscar; b.placeholder = "Ej.: AB123CD, amarok esteban"; b.setAttribute("aria-label", "Palabras para reconocerlo");
+    b.addEventListener("input", () => { v.buscar = b.value; });
+    const gl = el("label", "ex-gar-ed-gen");
+    const gc = el("input");
+    gc.type = "checkbox"; gc.checked = !!v.generico; gc.setAttribute("aria-label", "Genérico");
+    gc.addEventListener("change", () => { v.generico = gc.checked; });
+    gl.append(gc);
+    const q = el("button", "secondary small", "Quitar");
+    q.type = "button";
+    q.addEventListener("click", () => { estrVehEditando.splice(estrVehEditando.indexOf(v), 1); renderEstructura(); });
+    [n, s, dt, b, gl, q].forEach(xx => { const td = el("td"); td.append(xx); tr.append(td); });
+    t.append(tr);
+  }));
+  card.append(envolverTabla(t));
+  return card;
+}
+
 // ----- ¿Este movimiento corresponde a…? -----
 // Pagos que no entraron en ningún concepto pero se parecen a uno: se preguntan de a uno en un modal
 // (Sí / No / Corresponde a… con el selector). Se pregunta después de guardar movimientos o cheques
@@ -29094,6 +29562,7 @@ function renderEstructura() {
   else if (estrModo === "matriz") raiz.append(estrTendencia(e, d, j), tarjetaTablaEstructura(e, d.c));
   else if (estrModo === "pendientes") raiz.append(estrPendientesCard(e, d));
   else if (estrModo === "rubros") raiz.append(estrLineaMeses(e, d, j), estrRubrosVista(e, d, j));
+  else if (estrModo === "garage") raiz.append(estrLineaMeses(e, d, j), estrGarage(e, d, j));
   else raiz.append(estrPrevisionCard(e));
   box.replaceChildren(raiz);
   if (estrModo === "explorar") {
@@ -29383,8 +29852,10 @@ function estrExplorador() {
   const barra = el("div", "ex-filtros");
   // En Vehículos, la flota.
   if (ESTR_SUBS[estrFiltroCat]) {
-    barra.append(segMini("Flota", [["", "Toda la flota"]].concat(ESTR_SUBS[estrFiltroCat].map(s => [s, s, ESTR_SUB_ICONO[s]])), estrFiltroSub,
-      s => { estrFiltroSub = s; estrPanel = { tipo: estrFiltroCat, sub: s }; renderEstructura(); }));
+    const fl = el("div", "ex-gar-flota");
+    fl.append(segMini("Flota", [["", "Toda la flota"]].concat(ESTR_SUBS[estrFiltroCat].map(s => [s, s, ESTR_SUB_ICONO[s]])), estrFiltroSub,
+      s => { estrFiltroSub = s; estrPanel = { tipo: estrFiltroCat, sub: s }; renderEstructura(); }), estrBotonGarage(estrFiltroSub));
+    barra.append(fl);
   }
   // Filtros rápidos (uno a la vez).
   const rapActual = ["conPagos", "sinConciliar", "subieron"].find(k => estrFiltros[k]) || "";
@@ -29516,6 +29987,7 @@ function estrPintarInspector() {
   crumb.append(estrIcono(tipo), document.createTextNode(esFila ? tipo + (subF ? " · " + subF : "") : (subP ? "Subcategoría de " + tipo : "Categoría")));
   ht.append(crumb, el("h3", null, titulo));
   const acc = el("div", "ex-insp-acc");
+  if (tipo === "Vehículos") acc.append(estrBotonGarage(esFila ? e.filas[estrPanel.fila].sub : subP));
   const sinConc = pagosMes.filter(p => !p.conc).length;
   if (sinConc) {
     const bc = el("button", "small", "Conciliar " + sinConc + " pago" + (sinConc === 1 ? "" : "s"));
