@@ -343,7 +343,7 @@ function api(json) {
     if (!usuario) return respuesta({ ok: false, sesion: false, error: 'Tu sesión venció. Volvé a ingresar.' });
     return respuesta(fn(datos, usuario));
   } catch (e) {
-    return respuesta({ ok: false, error: e.message });
+    return respuesta(e && e.ocupado ? { ok: false, ocupado: true, error: e.message } : { ok: false, error: e.message });
   }
 }
 
@@ -351,15 +351,26 @@ function respuesta(obj) {
   return JSON.stringify(obj);
 }
 
-/** Ejecuta fn con el lock del script tomado. */
-function conLock_(fn) {
+/**
+ * Ejecuta fn con el lock del script tomado. Si otro guardado lo tiene más de 30 segundos,
+ * corta sin ejecutar fn con un error marcado "ocupado" (la página lo reintenta sola).
+ * soloSiCambia: fn devuelve cuántos cambios hizo; con 0 no se marca cambio de datos
+ * (así una consulta que a veces escribe no obliga a todos a volver a leer las hojas).
+ */
+function conLock_(fn, soloSiCambia) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  try {
+    lock.waitLock(30000);
+  } catch (e) {
+    const err = new Error('El servidor está ocupado con otro guardado. Probá de nuevo en unos segundos.');
+    err.ocupado = true;
+    throw err;
+  }
   olvidarPropiedades_();
   USUARIOS_MEMO_ = null;
   try {
     const res = fn();
-    marcarCambioDatos_();
+    if (!soloSiCambia || res) marcarCambioDatos_();
     return res;
   } finally {
     lock.releaseLock();
@@ -370,19 +381,75 @@ function conLock_(fn) {
 // Movimientos y cheques son hojas grandes: leerlas y mandarlas enteras a la
 // página es lo más lento. Se mandan comprimidas (gzip, la página las
 // descomprime) y se guardan en la caché del script hasta que algo cambie:
-// toda escritura pasa por conLock_, que cambia la "versión de datos".
-// Si alguien edita la hoja a mano, la caché vence sola a los 15 minutos
-// (o se fuerza con el botón Actualizar).
-const PROP_VERSION_DATOS = 'VERSION_DATOS';
+// toda escritura pasa por conLock_, que cambia la "versión" de las hojas que
+// usó esa ejecución (no de todas: guardar una factura no obliga a volver a leer
+// movimientos y cheques). Si alguien edita la hoja a mano, la caché vence sola
+// a los 15 minutos (o se fuerza con el botón Actualizar).
+const PROP_VERSION_DATOS = 'VERSION_DATOS';   // cambia con cualquier dato (la usa el asistente)
+const PROP_VERSION_HOJAS = 'VERSION_HOJAS';   // JSON {hoja: versión} de las hojas con caché
 const CACHE_SEGUNDOS = 900;
 const CACHE_TROZO = 90000;
 
-function marcarCambioDatos_() {
-  try { propiedades_().setProperty(PROP_VERSION_DATOS, String(new Date().getTime())); } catch (e) {}
+// Hojas que se buscaron en esta ejecución (hoja_, obtenerHoja_). Es más de lo que se escribió
+// (también cuenta lo que solo se leyó), así que nunca queda una caché vieja por error.
+const HOJAS_USADAS_ = {};
+
+/** Hojas cuya lectura queda en la caché con su propia versión. */
+function hojasConVersion_() {
+  return [SHEET_TRANSFERENCIAS, SHEET_CHEQUES, SHEET_FCI, SHEET_BOLSA, SHEET_BANCOS, SHEET_CUENTAS,
+    SHEET_SALDOS, SHEET_COMPROMISOS, SHEET_CONCILIACIONES, SHEET_PROPIEDADES];
+}
+
+function versionesHojas_() {
+  try { return JSON.parse(propiedades_().getProperty(PROP_VERSION_HOJAS) || '{}') || {}; } catch (e) { return {}; }
+}
+
+/**
+ * Se llama con el lock tomado, al terminar una escritura. todas: cambiaron hojas por un
+ * camino que no pasa por hoja_ (la mudanza de Propiedades): se renuevan todas.
+ */
+function marcarCambioDatos_(todas) {
+  try {
+    if (!todas && !Object.keys(HOJAS_USADAS_).length) return;
+    const p = propiedades_();
+    const ahora = String(new Date().getTime());
+    const antes = p.getProperty(PROP_VERSION_DATOS) || '0';
+    const mapa = versionesHojas_();
+    hojasConVersion_().forEach(n => {
+      if (!mapa[n]) mapa[n] = antes;
+      if (todas || HOJAS_USADAS_[n]) mapa[n] = ahora;
+    });
+    p.setProperty(PROP_VERSION_HOJAS, JSON.stringify(mapa));
+    p.setProperty(PROP_VERSION_DATOS, ahora);
+  } catch (e) {}
 }
 
 function versionDatos_() {
   return propiedades_().getProperty(PROP_VERSION_DATOS) || '0';
+}
+
+/** Versión de una hoja con caché (si todavía no tiene propia, la general). */
+function versionHoja_(nombre) {
+  return versionesHojas_()[nombre] || versionDatos_();
+}
+
+/**
+ * Lo que arma armar() (un objeto chico, sin comprimir) guardado en la caché del script con
+ * la clave dada, por segundos. Si no entra en la caché, se responde igual sin guardar.
+ */
+function jsonEnCache_(clave, armar, segundos) {
+  const cache = CacheService.getScriptCache();
+  const guardado = cache.get(clave);
+  if (guardado) { try { return JSON.parse(guardado); } catch (e) {} }
+  const r = armar();
+  try { const t = JSON.stringify(r); if (t.length < 95000) cache.put(clave, t, segundos); } catch (e) {}
+  return r;
+}
+
+/** Clave de caché de una hoja: su versión y su última fila (agregar filas a mano también la cambia). */
+function claveHoja_(prefijo, nombre) {
+  const sheet = hoja_(nombre);
+  return prefijo + '_' + versionHoja_(nombre) + '_' + (sheet ? sheet.getLastRow() : 0);
 }
 
 /**
@@ -421,7 +488,7 @@ function comprimidoEnCache_(clave, armar, forzar, claveCliente) {
 function filasComprimidas_(nombreHoja, headers, forzar, claveCliente) {
   const sheet = hoja_(nombreHoja);
   const ultima = sheet ? sheet.getLastRow() : 0;
-  const clave = 'gz_' + nombreHoja + '_' + versionDatos_() + '_' + ultima;
+  const clave = 'gz_' + nombreHoja + '_' + versionHoja_(nombreHoja) + '_' + ultima;
   return comprimidoEnCache_(clave, () => {
     let valores = [];
     if (sheet && ultima > 1) {
@@ -1825,12 +1892,14 @@ function registrarSalidaCheques_(d, u) {
 
 function obtenerConciliaciones_() {
   obtenerHoja_(SHEET_CONCILIACIONES, HEADERS_CONCILIACIONES);
-  const lista = leerFilas_(SHEET_CONCILIACIONES, HEADERS_CONCILIACIONES).filter(c => c['ID']).map(c => {
-    const o = Object.assign({}, c);
-    delete o['Detalle'];
-    return o;
-  });
-  return { ok: true, conciliaciones: lista.reverse() };
+  return jsonEnCache_(claveHoja_('conc', SHEET_CONCILIACIONES), () => {
+    const lista = leerFilas_(SHEET_CONCILIACIONES, HEADERS_CONCILIACIONES).filter(c => c['ID']).map(c => {
+      const o = Object.assign({}, c);
+      delete o['Detalle'];
+      return o;
+    });
+    return { ok: true, conciliaciones: lista.reverse() };
+  }, CACHE_CHICAS_SEG);
 }
 
 /** Clave de un cheque: banco + N° de cheque (la misma que evita duplicados). */
@@ -2119,9 +2188,14 @@ function verComprobante_(d) {
 
 // ======================= Saldos y flujo de fondos =======================
 
+// Saldos, compromisos y conciliaciones se piden al abrir Inicio: quedan 5 minutos en la caché,
+// hasta que cambie la hoja (por la app o porque se agregaron filas a mano).
+const CACHE_CHICAS_SEG = 300;
+
 function obtenerSaldos_() {
   obtenerHoja_(SHEET_SALDOS, HEADERS_SALDOS);
-  return { ok: true, saldos: leerFilas_(SHEET_SALDOS, HEADERS_SALDOS).filter(s => s['Cuenta ID'] || s['N° de Cuenta']) };
+  return jsonEnCache_(claveHoja_('sal', SHEET_SALDOS), () =>
+    ({ ok: true, saldos: leerFilas_(SHEET_SALDOS, HEADERS_SALDOS).filter(s => s['Cuenta ID'] || s['N° de Cuenta']) }), CACHE_CHICAS_SEG);
 }
 
 /** d: {cuentaId, banco, cuentaNumero, fecha (dd/mm/aaaa), saldo, moneda, origen}. Reemplaza el de la misma cuenta y fecha. */
@@ -2306,10 +2380,10 @@ function asegurarCatalogo_(items, u) {
 }
 
 // Bancos y cuentas se piden al abrir la app: quedan en la caché hasta que cambie algún dato.
-function obtenerCatalogo_() {
+function obtenerCatalogo_(sinCache) {
   const cache = CacheService.getScriptCache();
-  const clave = 'cat_' + versionDatos_();
-  const guardado = cache.get(clave);
+  const clave = 'cat_' + versionHoja_(SHEET_BANCOS) + '_' + versionHoja_(SHEET_CUENTAS);
+  const guardado = sinCache === true ? null : cache.get(clave);
   if (guardado) { try { return JSON.parse(guardado); } catch (e) {} }
   sembrarBancosSiHaceFalta_();
   const bancos = leerFilas_(SHEET_BANCOS, HEADERS_BANCOS).filter(b => b['Banco']);
@@ -2991,6 +3065,7 @@ function hojasRevisadas_() {
 }
 
 function obtenerHoja_(nombre, headers) {
+  HOJAS_USADAS_[nombre] = 1;
   const memo = nombre + '|' + headers.length;
   if (HOJAS_LISTAS_[memo]) return HOJAS_LISTAS_[memo];
   let sheet = hojasRevisadas_()[memo] ? hoja_(nombre) : null;
@@ -3026,6 +3101,7 @@ function libroDe_(nombre) {
 
 /** La hoja con ese nombre, o null si no existe. */
 function hoja_(nombre) {
+  HOJAS_USADAS_[nombre] = 1;
   if (HOJAS_[nombre]) return HOJAS_[nombre];
   const sheet = libroDe_(nombre).getSheetByName(nombre);
   if (sheet) HOJAS_[nombre] = sheet;
@@ -3033,6 +3109,7 @@ function hoja_(nombre) {
 }
 
 function obtenerHojaSinMemo_(nombre, headers) {
+  HOJAS_USADAS_[nombre] = 1;
   const ss = libroDe_(nombre);
   const sheet = ss.getSheetByName(nombre) || ss.insertSheet(nombre);
   if (sheet.getMaxColumns() < headers.length) {
@@ -3174,7 +3251,8 @@ function importarCuentas_(d, u) {
     ids[c.ref] = fila[0];
     nuevos++;
   });
-  return { ids: ids, nuevos: nuevos, actualizados: actualizados, catalogo: obtenerCatalogo_() };
+  // Recién escrito y con el lock tomado (la versión todavía no cambió): se lee sin caché.
+  return { ids: ids, nuevos: nuevos, actualizados: actualizados, catalogo: obtenerCatalogo_(true) };
 }
 
 /**
@@ -3463,7 +3541,8 @@ function importarCompromisos_(filas, d, u) {
 
 function obtenerCompromisos_() {
   obtenerHoja_(SHEET_COMPROMISOS, HEADERS_COMPROMISOS);
-  return { ok: true, filas: leerFilas_(SHEET_COMPROMISOS, HEADERS_COMPROMISOS).filter(c => c['ID']) };
+  return jsonEnCache_(claveHoja_('comp', SHEET_COMPROMISOS), () =>
+    ({ ok: true, filas: leerFilas_(SHEET_COMPROMISOS, HEADERS_COMPROMISOS).filter(c => c['ID']) }), CACHE_CHICAS_SEG);
 }
 
 /** d: {id (vacío = nuevo), fecha, categoria, concepto, detalle, cuenta, moneda, monto, estado, modo} */
@@ -4800,7 +4879,7 @@ function pagosDelPeriodo_() {
 function ordenesEnSilencio_(pagos) {
   try {
     if (!propiedades_().getProperty(PROP_OP_DESDE) || !pagos.length) return;
-    conLock_(() => generarOrdenes_(pagos));
+    conLock_(() => generarOrdenes_(pagos), true);
   } catch (e) {
     Logger.log('Órdenes de pago: ' + e.message);
   }
@@ -4820,11 +4899,11 @@ function guardarChequesConOrdenes_(d, u) {
   return r;
 }
 
-function respuestaOrdenes_() {
+function respuestaOrdenes_(pagos) {
   const ordenes = leerOrdenes_().map(o => { const x = Object.assign({}, o); delete x.__fila; return x; });
   const usados = {};
   ordenes.forEach(o => String(o['Clave'] || '').split(';').forEach(k => { if (k) usados[k] = true; }));
-  const sinRelacionar = pagosDelPeriodo_().filter(p => !usados[p.clave]).sort((a, b) => b.iso.localeCompare(a.iso)).slice(0, 300)
+  const sinRelacionar = (pagos || pagosDelPeriodo_()).filter(p => !usados[p.clave]).sort((a, b) => b.iso.localeCompare(a.iso)).slice(0, 300)
     .map(p => ({ clave: p.clave, medio: p.medio, fecha: p.fecha, importe: p.importe, moneda: p.moneda, nombre: p.nombre, concepto: p.concepto, detalle: p.detalle }));
   return { ok: true, desde: propiedades_().getProperty(PROP_OP_DESDE) || '', ordenes: ordenes.reverse(), sinRelacionar: sinRelacionar };
 }
@@ -4834,11 +4913,14 @@ function obtenerOrdenesPago_(d, u) {
   if (!tieneAccesoFacturas_(u)) return sinAccesoFacturas_();
   const p = propiedades_();
   if (!p.getProperty(PROP_OP_DESDE)) p.setProperty(PROP_OP_DESDE, ahoraLocal().hoy);
+  // Movimientos y cheques se leen una sola vez (sirven para generar y para responder). Si no se
+  // generó ni completó ninguna orden, no se marca cambio de datos.
+  let pagos = null;
   conLock_(() => {
-    generarOrdenes_(pagosDelPeriodo_());
-    completarOrdenes_();
-  });
-  return respuestaOrdenes_();
+    pagos = pagosDelPeriodo_();
+    return (generarOrdenes_(pagos) || 0) + (completarOrdenes_() || 0);
+  }, true);
+  return respuestaOrdenes_(pagos);
 }
 
 /** d.desde: aaaa-mm-dd. Cambia desde qué fecha se generan órdenes (las ya generadas no se borran). */
@@ -4926,7 +5008,7 @@ function obtenerPropiedades_(d, u) {
     return { edificio: f['Edificio'], periodo: f['Período'], orden: f['Orden'], datos: datos, archivo: f['Archivo'], cargadoPor: f['Cargado por'], fechaCarga: f['Fecha de Carga'] };
   }).filter(x => x.datos);
   if (!d || d.formato !== 'gz') return { ok: true, liquidaciones: armar() };
-  const clave = 'gzprop_' + versionDatos_() + '_' + hoja.getLastRow();
+  const clave = 'gzprop_' + versionHoja_(SHEET_PROPIEDADES) + '_' + hoja.getLastRow();
   const r = comprimidoEnCache_(clave, () => ({ liquidaciones: armar() }), !!d.forzar, d.clave);
   if (u) r.usuario = usuarioPublico_(u);
   return r;

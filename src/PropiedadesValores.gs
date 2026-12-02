@@ -162,7 +162,7 @@ function migrarHojasPropiedades_(destino) {
     if (destino.getSheets().length > 1) destino.getSheets().filter(h => /^(Hoja|Sheet) ?1$/.test(h.getName()) && h.getLastRow() === 0).forEach(h => destino.deleteSheet(h));
     propiedades_().setProperty(PROP_HOJAS_MIGRADAS, JSON.stringify(HOJAS_MIGRADAS_));
     if (hechas.length) {
-      try { marcarCambioDatos_(); } catch (e) {}
+      try { marcarCambioDatos_(true); } catch (e) {}
       registrar_(null, 'Propiedades: hojas mudadas a su planilla', hechas.join(' · ') + ' → ' + destino.getName(), destino.getId(), '', '');
     }
   } finally {

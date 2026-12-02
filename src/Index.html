@@ -6571,19 +6571,60 @@ let sesionToken = "";
 try { sesionToken = sessionStorage.getItem("lc-sesion") || ""; } catch (e) {}
 try { localStorage.removeItem("lc-sesion"); } catch (e) {}
 
-function runJson(accion, datos) {
-  return new Promise((resolve, reject) => {
+// Pedidos al mismo tiempo: como mucho LLAMADAS_MAX; el resto espera su turno. Con muchos a la
+// vez (Inicio pide 7 u 8) el servidor responde más lento y a veces corta con error de conexión.
+const LLAMADAS_MAX = 6;
+let llamadasEnCurso = 0;
+const llamadasEnEspera = [];
+function tomarTurno() {
+  if (llamadasEnCurso < LLAMADAS_MAX) { llamadasEnCurso++; return Promise.resolve(); }
+  return new Promise(r => llamadasEnEspera.push(r));
+}
+function soltarTurno() {
+  const sig = llamadasEnEspera.shift();
+  if (sig) sig(); else llamadasEnCurso--;
+}
+
+// Consultas que no cambian nada: si se corta la conexión se pueden volver a pedir sin riesgo.
+// Los guardados no se reintentan ante un corte (podrían quedar dos veces); solo cuando el
+// servidor avisa que estaba ocupado y no llegó a hacer nada (res.ocupado).
+const ACCIONES_SOLO_LECTURA = /^(obtener|estado$|version$|cotizacionesDolar$|dolarHistorico$|historialRegistro$|verComprobante$|tableroF1$|vistaPreviaReporte$)/;
+const ESPERAS_REINTENTO = [800, 2500];
+
+function esCorteDeConexion(err) {
+  const m = String(err && (err.message || err) || "");
+  return /network|conexi|connection|failed to fetch|timed? ?out|tiempo|HTTP|500|502|503|504|servidor|server error|unavailable/i.test(m);
+}
+
+function pedirUnaVez(accion, datos) {
+  return tomarTurno().then(() => new Promise((resolve, reject) => {
+    let listo = false;
+    const fin = fn => v => { if (listo) return; listo = true; soltarTurno(); fn(v); };
     google.script.run
-      .withSuccessHandler(txt => {
-        let res;
-        try { res = JSON.parse(txt); } catch (e) { reject(new Error("Respuesta inválida del servidor.")); return; }
-        if (res && res.sesion === false) { sesionVencida(res.error); reject(new Error(res.error || "Sesión vencida.")); return; }
-        if (res && res.ok === false) reject(new Error(res.error || "Error desconocido."));
-        else resolve(res);
-      })
-      .withFailureHandler(reject)
+      .withSuccessHandler(fin(resolve))
+      .withFailureHandler(fin(reject))
       .api(JSON.stringify({ token: sesionToken, accion: accion, datos: datos || {} }));
+  }));
+}
+
+function runJson(accion, datos) {
+  const esperar = ms => new Promise(r => setTimeout(r, ms));
+  const intentar = intento => pedirUnaVez(accion, datos).then(txt => {
+    let res;
+    try { res = JSON.parse(txt); } catch (e) { throw new Error("Respuesta inválida del servidor."); }
+    if (res && res.sesion === false) { sesionVencida(res.error); throw new Error(res.error || "Sesión vencida."); }
+    if (res && res.ok === false && res.ocupado && intento < ESPERAS_REINTENTO.length) {
+      return esperar(ESPERAS_REINTENTO[intento] * 2).then(() => intentar(intento + 1));
+    }
+    if (res && res.ok === false) throw new Error(res.error || "Error desconocido.");
+    return res;
+  }, err => {
+    if (intento < ESPERAS_REINTENTO.length && ACCIONES_SOLO_LECTURA.test(accion) && esCorteDeConexion(err)) {
+      return esperar(ESPERAS_REINTENTO[intento]).then(() => intentar(intento + 1));
+    }
+    throw err;
   });
+  return intentar(0);
 }
 
 // Para las acciones que mandan una lista de filas o devuelven filas.
