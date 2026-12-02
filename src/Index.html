@@ -6484,7 +6484,7 @@ function mostrarVista(nombre) {
   if (["mensuales", "tarjetas", "planes", "efectivo"].indexOf(nombre) >= 0) cargarVistaPlanilla(nombre, false);
   if (nombre === "facturas") cargarFacturas(false);
   if (nombre === "estructura") cargarEstructura(false);
-  else if (estrPanel) estrCerrarPanel();
+  else { estrGuardarRubrosYa(); if (estrPanel) estrCerrarPanel(); }
   if (nombre === "reportes") prepararVistaReportes();
   if (nombre === "usuarios") cargarUsuarios();
   if (nombre === "notas") cargarNotaAdmin();
@@ -27870,6 +27870,7 @@ function estrUnirPersonas(r, personas) {
 
 async function cargarEstructura(forzar) {
   const box = $("estructuraBox");
+  estrMemo = null;
   if (forzar || !estrCargada) {
     box.replaceChildren(nodoCargando(true));
     try {
@@ -28235,7 +28236,20 @@ function estrPct(x, dec) {
   return new Intl.NumberFormat("es-AR", { minimumFractionDigits: d, maximumFractionDigits: d }).format(x * 100) + "%";
 }
 
+// El cálculo (reparto de pagos y pendientes, lo más pesado) se reutiliza mientras no cambien los
+// movimientos, cheques y consumos traídos ni lo que define a qué concepto va cada pago. Así cambiar
+// de mes, de vista o de rubro no lo repite. Al entrar a la vista se calcula de nuevo (cargarEstructura).
+var estrMemo = null;
 function estrDatos(e) {
+  const fuentes = [transferenciasDatos, chequesDatos, tjConsumos];
+  const clave = JSON.stringify([hoyIso().substring(0, 7), e.meses, e.filas.map(f => [f.nombre, f.tipo, f.sub, f.buscar]),
+    e.excluidos, e.asignados, e.noCorresponde, e.manuales, e.reglasTarjeta]);
+  if (estrMemo && estrMemo.clave === clave && estrMemo.fuentes.every((x, i) => x === fuentes[i] && estrMemo.largos[i] === (x || []).length)) return estrMemo.d;
+  const d = estrDatosCalcular(e);
+  estrMemo = { clave: clave, fuentes: fuentes, largos: fuentes.map(x => (x || []).length), d: d };
+  return d;
+}
+function estrDatosCalcular(e) {
   const c = estrCalcular(e);
   const hoy = hoyIso().substring(0, 7);
   const cats = ESTR_TIPOS.map(tipo => {
@@ -28484,9 +28498,24 @@ function estrPonerRubro(idx, rubro) {
   idx.forEach(i => { if (estr.filas[i]) estr.filas[i].rubro = rubro; });
   // Si a la vez se están editando los conceptos, que no se pise al guardar ese cuadro.
   if (estrEditando) estrEditando.filas.forEach(f => { if (nombres.indexOf(f.nombreAntes || f.nombre) >= 0) f.rubro = rubro; });
-  estrGuardarCallado();
+  estrGuardarRubrosLuego();
   renderEstructura();
 }
+// Los toques de rubro se guardan juntos: una sola vez, 2 segundos después del último (o al salir
+// de la vista o de la página), para no mandar un guardado al servidor por cada botón.
+var estrRubTimer = null; // var: mostrarVista lo mira y puede correr antes de esta línea
+function estrGuardarRubrosLuego() {
+  clearTimeout(estrRubTimer);
+  estrRubTimer = setTimeout(() => { estrRubTimer = null; estrGuardarCallado(); }, 2000);
+}
+function estrGuardarRubrosYa() {
+  if (!estrRubTimer) return;
+  clearTimeout(estrRubTimer);
+  estrRubTimer = null;
+  estrGuardarCallado();
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") estrGuardarRubrosYa(); });
+window.addEventListener("pagehide", estrGuardarRubrosYa);
 
 // Por rubro (en el orden de la lista y "Sin rubro" al final, si hay): conceptos y pesos de cada mes.
 function estrRubrosDatos(e, d) {
