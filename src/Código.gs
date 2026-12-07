@@ -1576,6 +1576,7 @@ function guardarCheques_(d, u) {
     const iCuit = HEADERS_CHEQUES.indexOf('CUIT');
     const iImporte = HEADERS_CHEQUES.indexOf('Importe');
     const iIngreso = HEADERS_CHEQUES.indexOf('Fecha de Ingreso');
+    const iEstadoCh = HEADERS_CHEQUES.indexOf('Estado');
     const hoy = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy');
     // Cheques de terceros: sin banco ni cuenta propia (solo los emitidos los llevan).
     const rows = (d.rows || []).map(r => {
@@ -1583,6 +1584,7 @@ function guardarCheques_(d, u) {
       f[COL_CARGADO_CHEQUE] = nombreDe_(u);
       if (!f[iIngreso]) f[iIngreso] = hoy;
       if (f[iTipoCh] === 'De terceros') { f[COL_BANCO_CHEQUE] = ''; f[iTipo] = ''; f[iNumero] = ''; }
+      if (f[iTipoCh] === 'Emitido') f[iEstadoCh] = estadoEmitidoAlGuardar_(f[iEstadoCh]);
       return f;
     });
     // Repetidos de terceros: mismo N° de cheque y mismo CUIT del librador (o mismo importe si no hay CUIT).
@@ -1670,6 +1672,18 @@ function actualizarChequesExistentes_(filasNuevas, u) {
 // E-PYME: cheque de terceros negociado por E-PYME (entra la plata, como un descuento).
 const ESTADOS_CHEQUE_EDITABLES = ['Pendiente', 'En cartera', 'Pagado', 'Depositado', 'Acreditado', 'Endosado', 'Descontado', 'E-PYME', 'Anulado', 'Caducado', 'Rechazado', 'Devolución', 'Custodia depositante'];
 const ESTADOS_CON_DEBITO = ['pagado', 'depositado', 'acreditado', 'descontado', 'e-pyme'];
+// Los emitidos solo admiten estos (los de terceros, todos los de arriba).
+const ESTADOS_CHEQUE_EMITIDO = ['En cartera', 'Pendiente', 'Pagado', 'Anulado', 'Rechazado', 'Caducado', 'Devolución'];
+function estadoValidoParaTipo_(estado, tipo) {
+  return tipo !== 'Emitido' || ESTADOS_CHEQUE_EMITIDO.some(e => claveTexto(e) === claveTexto(estado));
+}
+// Al guardar un emitido con un estado que no le corresponde (por ejemplo, el de un listado de
+// e-cheqs): acreditado pasa a Pagado y el resto (depositado, endosado, custodia…) queda Pendiente.
+function estadoEmitidoAlGuardar_(estado) {
+  const e = String(estado || '').trim();
+  if (!e || estadoValidoParaTipo_(e, 'Emitido')) return e;
+  return claveTexto(e) === 'acreditado' ? 'Pagado' : 'Pendiente';
+}
 // Tipos de tasa de un cheque descontado: TNA y TNAV (nominal anual vencida), TNAD (nominal
 // anual adelantada o de descuento), TEA (efectiva anual) y TEM (efectiva mensual).
 const TIPOS_TASA_DESCUENTO = ['TNA', 'TNAV', 'TNAD', 'TEA', 'TEM'];
@@ -1708,6 +1722,7 @@ function actualizarEstadoCheque_(d, u) {
     if (idx < 0 && numero) idx = datos.findIndex(f => String(f[COL_NUMERO_CHEQUE]).trim() === numero && claveTexto(f[COL_BANCO_CHEQUE]) === banco && (!d.tipo || f[iTipo] === d.tipo));
     if (idx < 0) return { ok: false, error: 'No se encontró el cheque.' };
     const fila = datos[idx];
+    if (!estadoValidoParaTipo_(estado, fila[iTipo])) return { ok: false, error: 'Un cheque emitido solo puede quedar ' + ESTADOS_CHEQUE_EMITIDO.join(', ') + '.' };
     const antes = { 'Estado': fila[iEstado], 'Fecha de Débito': fila[iDeb], 'Hora de Débito': fila[iHora] || '' };
     let debito = fila[iDeb];
     let hora = fila[iHora] || '';
@@ -1762,6 +1777,7 @@ function actualizarEstadosCheques_(d, u) {
       if (fecha && !fechaDmaValida_(fecha)) { r.error = 'La fecha va como dd/mm/aaaa.'; return r; }
       const tipo = /^e/i.test(String(l.tipo || '')) ? 'Emitido' : /^(t|d)/i.test(String(l.tipo || '')) ? 'De terceros' : '';
       if (!tipo) { r.error = 'Falta el tipo (Emitido o De terceros).'; return r; }
+      if (!estadoValidoParaTipo_(estado, tipo)) { r.error = 'Estado no válido para un emitido: ' + estado + ' (van ' + ESTADOS_CHEQUE_EMITIDO.join(', ') + ').'; return r; }
       const num = sinCerosIzq_(soloDigitos(l.numero));
       const imp = Math.abs(importeANumero(l.importe));
       if (!num || !(imp > 0)) { r.error = 'Faltan el número o el importe.'; return r; }

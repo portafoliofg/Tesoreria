@@ -5611,6 +5611,14 @@ function estadoAppDeEcheq(texto, tipo) {
   if (contieneAlguna(n, ["ANULAD", "REPUDIAD"])) return "Anulado";
   if (contieneAlguna(n, ["PAGAD", "DEBITAD", "COBRAD"])) return "Pagado";
   if (n.indexOf("RECHAZ") >= 0) return "Rechazado";
+  // Emitidos: solo En cartera, Pendiente, Pagado, Anulado, Rechazado, Caducado o Devolución.
+  // Acreditado (al beneficiario) es pagado; depositado, endosado o en custodia sigue pendiente.
+  if (tipo === "Emitido") {
+    if (n.indexOf("ACREDITAD") >= 0) return "Pagado";
+    if (n.indexOf("CADUC") >= 0) return "Caducado";
+    if (n.indexOf("DEVUEL") >= 0) return "Devolución";
+    return "Pendiente";
+  }
   if (contieneAlguna(n, ["DEPOSITAD", "PRESENTAD"])) return "Depositado";
   if (n.indexOf("ACREDITAD") >= 0) return "Acreditado";
   if (contieneAlguna(n, ["ENDOSAD", "CEDID", "NEGOCIAD"])) return "Endosado";
@@ -14883,9 +14891,10 @@ let solapaCheques = "curso";
 try { solapaCheques = localStorage.getItem("lc-solapa-cheques") === "cerrados" ? "cerrados" : "curso"; } catch (e) {}
 
 // Estados que se pueden elegir según el tipo de cheque (los mismos que acepta el servidor).
-// Emitidos: Pendiente es el emitido pendiente; En cartera, el que todavía no se entregó.
+// Emitidos: Pendiente es el emitido pendiente; En cartera, el que todavía no se entregó. Solo estos
+// siete (un emitido no se deposita, endosa ni acredita: eso lo hace quien lo recibe).
 // De terceros: E-PYME es el negociado por E-PYME (entra la plata, como un descuento).
-const ESTADOS_EMITIDO = ["Pendiente", "En cartera", "Rechazado", "Caducado", "Pagado", "Anulado", "Devolución"];
+const ESTADOS_EMITIDO = ["En cartera", "Pendiente", "Pagado", "Anulado", "Rechazado", "Caducado", "Devolución"];
 const ESTADOS_TERCEROS = ["En cartera", "Depositado", "Endosado", "Anulado", "Rechazado", "Devolución", "Caducado", "Descontado", "E-PYME", "Acreditado", "Custodia depositante"];
 
 // Color de la etiqueta según el estado: abierto, cobrado o pagado, endosado o con problema.
@@ -14901,7 +14910,8 @@ function grupoEstadoCheque(estado) {
 function selectEstado(tipo, valor) {
   const opciones = tipo === "Emitido" ? ESTADOS_EMITIDO : ESTADOS_TERCEROS;
   const sel = el("select", "est-sel");
-  const actual = String(valor || "").trim() || opciones[0];
+  // Un emitido nuevo arranca Pendiente; uno de terceros, En cartera.
+  const actual = String(valor || "").trim() || (tipo === "Emitido" ? "Pendiente" : opciones[0]);
   const enLista = opciones.find(o => normalizar(o) === normalizar(actual));
   if (!enLista) sel.append(new Option(actual, actual));
   opciones.forEach(o => sel.append(new Option(o, o)));
