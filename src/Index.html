@@ -3974,12 +3974,15 @@
         <div class="row">
           <label>Monto<input data-campo="Monto" id="manualMonto" class="monto monto-grande neg" type="text" placeholder="-1.000.000,00"></label>
         </div>
-        <div class="mov-seccion">Destino</div>
+        <!-- Egreso: a quién se pagó (destino). Ingreso: quién mandó la plata (emisor, en Ordenante;
+             su CUIT va en la misma columna de CUIT de la contraparte). -->
+        <div class="mov-seccion" id="manualSeccionContraparte">Destino</div>
         <div class="row" style="margin-top:10px">
-          <label>Destinatario<input data-campo="Destinatario" type="text" list="listaDestinatarios" autocomplete="off" placeholder="Escribí o elegí un destinatario usado antes"></label>
+          <label id="labManualDestinatario">Destinatario<input data-campo="Destinatario" type="text" list="listaDestinatarios" autocomplete="off" placeholder="Escribí o elegí un destinatario usado antes"></label>
+          <label id="labManualEmisor" hidden>Emisor<input data-campo="Ordenante" type="text" autocomplete="off" placeholder="Quién hizo la transferencia"></label>
           <label>CUIT<input data-campo="CUIT Destino" type="text" placeholder="30-12345678-9"></label>
         </div>
-        <div class="row">
+        <div class="row" id="manualFilaCuentaDestino">
           <label>CBU / CVU / cuenta<input data-campo="Cuenta Destino" type="text"></label>
           <label>Banco<input data-campo="Banco Destino" type="text"></label>
         </div>
@@ -6832,6 +6835,8 @@ function filaMovimiento(r) {
   while (fila.length < HEADERS_MOVIMIENTOS_HOJA.length) fila.push("");
   const d = r.datos || {};
   fila[HEADERS_MOVIMIENTOS_HOJA.indexOf("Otra Cuenta Propia")] = d["Entre Cuentas Propias"] === "Sí" ? (d["Otra Cuenta Propia"] || "") : "";
+  // Emisor de un ingreso cargado a mano (la columna de la planilla "Origen").
+  if (d["Ordenante"]) fila[HEADERS_MOVIMIENTOS_HOJA.indexOf("Ordenante")] = d["Ordenante"];
   return fila;
 }
 
@@ -8398,6 +8403,11 @@ function pintarMontoManual() {
   const neg = $("manualCondicion").value === "Egreso";
   $("manualMonto").classList.toggle("neg", neg);
   $("manualMonto").classList.toggle("pos", !neg);
+  // Ingreso: en lugar del destino se pide el emisor (nombre y CUIT); sin CBU ni banco de destino.
+  $("manualSeccionContraparte").textContent = neg ? "Destino" : "Emisor";
+  $("labManualDestinatario").hidden = !neg;
+  $("labManualEmisor").hidden = neg;
+  $("manualFilaCuentaDestino").hidden = !neg;
 }
 
 // Sugerencias para "Banco aceptante": los bancos del listado y los conocidos (se puede escribir otro).
@@ -8488,6 +8498,9 @@ $("modalManualGuardar").addEventListener("click", async () => {
   if (esCheque && !lookup["N° de Cheque"]) { setStatus(st, "Completá el N° de Cheque.", "hint msg-error"); return; }
   if (!esCheque && !lookup["Monto"]) { setStatus(st, "Completá el monto.", "hint msg-error"); return; }
   if (!esCheque) lookup["Monto"] = aplicarSigno(lookup["Monto"], lookup["Condición"]);
+  // Ingreso: emisor y su CUIT, sin destinatario ni CBU/banco de destino; egreso: sin emisor.
+  if (!esCheque && lookup["Condición"] === "Ingreso") { lookup["Destinatario"] = ""; lookup["Cuenta Destino"] = ""; lookup["Banco Destino"] = ""; }
+  else if (!esCheque) lookup["Ordenante"] = "";
   // Entre cuentas propias: la otra cuenta sale del listado y queda también como contraparte.
   if (!esCheque) {
     if (lookup["Entre Cuentas Propias"] !== "Sí") lookup["Otra Cuenta Propia"] = "";
@@ -15869,7 +15882,11 @@ function renderDetalle(f, recargar) {
       ["Fecha", fechaMov(f)], ["Condición", f["Condición"]], ["Moneda", f["Moneda"]],
       ["Importe", textoImporte(monto, moneda)], ["N° de referencia", String(f["N° de Referencia"] || "").indexOf("RES-") === 0 ? "" : f["N° de Referencia"], "mono"], ["Concepto", f["Concepto"]]
     ]));
-    secciones.push(seccionDetalle("Destino", [
+    // Ingreso cargado con emisor (sin destinatario): el CUIT es el del emisor.
+    if (f["Condición"] === "Ingreso" && f["Ordenante"] && !f["Destinatario"]) secciones.push(seccionDetalle("Emisor", [
+      ["Emisor", f["Ordenante"]], ["CUIT", f["CUIT Destino"], "mono"]
+    ]));
+    else secciones.push(seccionDetalle("Destino", [
       ["Destinatario", f["Destinatario"]], ["CUIT", f["CUIT Destino"], "mono"], ["CBU / cuenta", f["Cuenta Destino"], "mono"], ["Banco", f["Banco Destino"]]
     ]));
     secciones.push(seccionDetalle("Planilla de flujo", [
