@@ -1732,17 +1732,22 @@ function actualizarEstadoCheque_(d, u) {
     hoja.getRange(idx + 2, iDeb + 1).setNumberFormat('@').setValue(debito);
     hoja.getRange(idx + 2, iHora + 1).setNumberFormat('@').setValue(hora);
     const desc = {};
+    // Endosado: a quién se endosó (columna Destino), si vino.
+    const destino = claveTexto(estado) === 'endosado' ? String(d.destino || '').trim() : '';
+    if (destino) desc['Destino'] = destino;
     if (descontado) {
       desc['Tasa de Descuento'] = String(tasa).replace('.', ',');
       desc['Tipo de Tasa'] = tipoTasa;
       desc['Neto Descontado'] = neto === null ? '' : neto.toFixed(2).replace('.', ',');
-      Object.keys(desc).forEach(h => hoja.getRange(idx + 2, H.indexOf(h) + 1).setNumberFormat('@').setValue(desc[h]));
     }
+    Object.keys(desc).forEach(h => hoja.getRange(idx + 2, H.indexOf(h) + 1).setNumberFormat('@').setValue(desc[h]));
+    if (destino) antes['Destino'] = fila[H.indexOf('Destino')] || '';
     const cuando = (debito && ESTADOS_ABIERTOS_SRV.indexOf(claveTexto(estado)) < 0 ? ' (' + debito + (hora ? ' ' + hora : '') + ')' : '') +
-      (descontado ? ' · ' + desc['Tasa de Descuento'] + '% ' + tipoTasa + (desc['Neto Descontado'] ? ' · neto $ ' + desc['Neto Descontado'] : '') : '');
+      (descontado ? ' · ' + desc['Tasa de Descuento'] + '% ' + tipoTasa + (desc['Neto Descontado'] ? ' · neto $ ' + desc['Neto Descontado'] : '') : '') +
+      (destino ? ' · a ' + destino : '');
     registrar_(u, 'Cambio de estado de cheque', (fila[iTipo] || 'Cheque') + ' N° ' + fila[COL_NUMERO_CHEQUE] + ' · ' + (fila[iEstado] || 'sin estado') + ' → ' + estado + cuando,
       fila[iId] || fila[COL_NUMERO_CHEQUE], antes, Object.assign({ 'Estado': estado, 'Fecha de Débito': debito, 'Hora de Débito': hora }, desc));
-    return { ok: true, estado: estado, fechaDebito: debito, horaDebito: hora, tasa: desc['Tasa de Descuento'] || '', tipoTasa: desc['Tipo de Tasa'] || '', neto: desc['Neto Descontado'] || '' };
+    return { ok: true, estado: estado, fechaDebito: debito, horaDebito: hora, tasa: desc['Tasa de Descuento'] || '', tipoTasa: desc['Tipo de Tasa'] || '', neto: desc['Neto Descontado'] || '', destino: destino || fila[H.indexOf('Destino')] || '' };
   });
 }
 

@@ -4034,6 +4034,10 @@
           <label><span id="manualFechaDebitoEt">Fecha</span><input id="manualFechaDebito" type="date"></label>
           <label>Hora<input id="manualHoraDebito" type="time" step="60"></label>
         </div>
+        <!-- Solo con Endosado: a quién se endosó (columna Destino). -->
+        <div class="row" id="manualEndosoCheque" hidden>
+          <label>Endosado a (destinatario)<input data-campo="Destino" id="manualDestinoEndoso" type="text" list="listaDestinatarios" autocomplete="off" placeholder="Escribí o elegí un destinatario usado antes"></label>
+        </div>
       </div>
 
       <!-- Efectivo: movimiento de caja cargado a mano (va a la pestaña Efectivo y a Movimientos). -->
@@ -4148,6 +4152,10 @@
       <div class="row" id="estChCuando">
         <label><span id="estChFechaEt">Fecha</span><input type="date" id="estChFecha"></label>
         <label>Hora<input type="time" id="estChHora" step="60"></label>
+      </div>
+      <!-- Solo para Endosado: a quién se endosó (columna Destino). -->
+      <div class="row" id="estChEndoso" hidden>
+        <label>Endosado a (destinatario)<input type="text" id="estChDestino" list="listaDestinatarios" autocomplete="off" placeholder="Escribí o elegí un destinatario usado antes"></label>
       </div>
       <!-- Solo para Descontado: la tasa, su tipo y lo que se recibe. -->
       <div id="estChDescuento" hidden>
@@ -8170,6 +8178,7 @@ function actualizarCamposManual() {
     const pintarCuando = () => {
       const abierto = estadoAbiertoCheque(sel.value);
       $("manualCuandoCheque").hidden = abierto;
+      $("manualEndosoCheque").hidden = normalizar(sel.value).trim() !== "ENDOSADO";
       $("manualFechaDebitoEt").textContent = etiquetaFechaEstado(sel.value);
       if (!abierto && !$("manualFechaDebito").value) {
         const ahora = new Date();
@@ -8438,6 +8447,7 @@ function limpiarCamposManual() {
   $("manualFechaDebito").value = "";
   $("manualHoraDebito").value = "";
   $("manualCuandoCheque").hidden = true;
+  $("manualEndosoCheque").hidden = true;
   pintarMontoManual();
   limpiarEfectivoManual();
   pintarOtraCuentaManual();
@@ -8517,6 +8527,11 @@ $("modalManualGuardar").addEventListener("click", async () => {
     if (otra) lookup["Contraparte"] = etiquetaCuentaPropia(otra);
   }
   // Cheque cargado ya pagado, depositado, endosado…: la fecha y la hora en que pasó.
+  // Endosado: a quién (columna Destino); con otro estado no se guarda destinatario.
+  if (esCheque) {
+    if (normalizar(lookup["Estado"] || "").trim() !== "ENDOSADO") lookup["Destino"] = "";
+    else if (!lookup["Destino"]) { setStatus(st, "Completá a quién se endosó el cheque.", "hint msg-error"); return; }
+  }
   if (esCheque && !estadoAbiertoCheque(lookup["Estado"])) {
     if (!$("manualFechaDebito").value) { setStatus(st, "Elegí la " + etiquetaFechaEstado(lookup["Estado"]).toLowerCase() + ".", "hint msg-error"); return; }
     lookup["Fecha de Débito"] = isoADma($("manualFechaDebito").value);
@@ -8551,6 +8566,7 @@ $("modalManualGuardar").addEventListener("click", async () => {
       toast("Comprobante cargado a mano." + numero, "ok");
       recordarConceptos([lookup["Concepto"]]);
       if (esCheque ? tipoCheque === "Emitido" : lookup["Condición"] !== "Ingreso") recordarDestinatarios([esCheque ? lookup["Titular"] : lookup["Destinatario"]]);
+      if (esCheque && lookup["Destino"]) recordarDestinatarios([lookup["Destino"]]);
       limpiarCamposManual();
       if (esCheque) {
         chequesCargados = false;
@@ -8913,7 +8929,11 @@ function actualizarListaDestinatarios() {
     const iso = fechaAOrden(fecha || "");
     if (iso > x.iso) { x.iso = iso; x.t = t; }
   };
-  chequesDatos.forEach(c => { if (c["Tipo"] === "Emitido") sumar(c["Titular"], c["Fecha de Emisión"]); });
+  // Emitidos: a quién se pagó; de terceros endosados: a quién se endosaron.
+  chequesDatos.forEach(c => {
+    if (c["Tipo"] === "Emitido") sumar(c["Titular"], c["Fecha de Emisión"]);
+    else if (normalizar(c["Estado"] || "").trim() === "ENDOSADO") sumar(c["Destino"], c["Fecha de Débito"]);
+  });
   transferenciasDatos.forEach(f => { if (!esPropia(f) && f["Condición"] !== "Ingreso") sumar(f["Destinatario"], fechaMov(f)); });
   const hoy = hoyIso();
   destinatariosSesion.forEach(t => { sumar(t, ""); const x = por[normalizar(t).trim()]; x.iso = hoy; x.t = t; });
@@ -14971,6 +14991,7 @@ async function guardarEstadoCheque(c, estado, fecha, hora, extra) {
   c["Fecha de Débito"] = res.fechaDebito || "";
   c["Hora de Débito"] = res.horaDebito || "";
   if (res.tipoTasa) { c["Tasa de Descuento"] = res.tasa; c["Tipo de Tasa"] = res.tipoTasa; c["Neto Descontado"] = res.neto; }
+  if (res.destino !== undefined) c["Destino"] = res.destino;
   const cuando = res.fechaDebito && !estadoAbiertoCheque(res.estado) ? " (" + res.fechaDebito + (res.horaDebito ? " " + res.horaDebito : "") + ")" : "";
   toast("Cheque N° " + c["N° de Cheque"] + ": " + res.estado + cuando + ".", "ok");
   aplicarFiltrosCheques();
@@ -15004,8 +15025,11 @@ function abrirEstadoCheque(c, estado, alCancelar) {
     $("estChCuando").hidden = abierto;
     $("estChFechaEt").textContent = etiquetaFechaEstado(sel.value);
     $("estChDescuento").hidden = normalizar(sel.value) !== "DESCONTADO";
+    $("estChEndoso").hidden = normalizar(sel.value).trim() !== "ENDOSADO";
     calcularDescuentoModal();
   };
+  // Endosado: a quién (si ya tenía destino, se precarga).
+  $("estChDestino").value = c["Tipo"] === "Emitido" ? "" : String(c["Destino"] || "");
   sel.addEventListener("change", pintar);
   pintar();
   setStatus($("estChStatus"), "", "hint");
@@ -15080,6 +15104,12 @@ $("estChGuardar").addEventListener("click", async () => {
     if (!(numeroTasa(tasa) > 0)) { setStatus(st, "Cargá la tasa de descuento en % (por ejemplo 45,5).", "hint msg-error"); return; }
     const neto = parseImporte($("estChNeto").value);
     extra = { tasa: tasa, tipoTasa: $("estChTipoTasa").value, neto: neto > 0 ? neto.toFixed(2) : "" };
+  }
+  if (normalizar(estado).trim() === "ENDOSADO") {
+    const destino = $("estChDestino").value.trim();
+    if (!destino) { setStatus(st, "Completá a quién se endosó el cheque.", "hint msg-error"); return; }
+    extra = { destino: destino };
+    recordarDestinatarios([destino]);
   }
   const btn = $("estChGuardar");
   btn.disabled = true;
