@@ -548,6 +548,52 @@ function pdDescribirCampos_(r) {
  * {accion: 'pedidoAtajo', clave, texto, nombre, base64}. Crea el pedido con el archivo.
  * Responde {ok, mensaje} para que el Atajo muestre el mensaje como notificación.
  */
+
+/**
+ * Segundo atajo del iPhone ("Pedidos pendientes"): con la misma clave devuelve el listado en
+ * texto, para mostrarlo en el iPhone (o en el widget, o con Siri) sin abrir la app.
+ * Responde {ok, cantidad, texto, mensaje} (texto y mensaje son lo mismo).
+ */
+function pedidosDesdeAtajo_(recibido) {
+  const d = pdCamposAtajo_(recibido);
+  const u = pdUsuarioDeClave_(d.clave);
+  if (!u) {
+    const m = 'La clave del atajo no es válida. Generá una nueva en Tesorería → Pedidos → Atajo del iPhone.';
+    return { ok: false, texto: m, mensaje: m };
+  }
+  const filas = hoja_(SHEET_PEDIDOS) ? leerFilas_(SHEET_PEDIDOS, HEADERS_PEDIDOS) : [];
+  const clave = s => { const m = /^(\d{2})\/(\d{2})\/(\d{4})\s*(.*)$/.exec(String(s || '')); return m ? m[3] + m[2] + m[1] + m[4] : ''; };
+  const hoy = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  const hace = s => {
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(String(s || ''));
+    if (!m) return '';
+    const dias = Math.round((Date.parse(hoy + 'T00:00:00Z') - Date.UTC(+m[3], +m[2] - 1, +m[1])) / 86400000);
+    return dias <= 0 ? 'hoy' : dias === 1 ? 'ayer' : 'hace ' + dias + ' días';
+  };
+  const monto = (f, campo) => f[campo] ? (f['Moneda'] === 'USD' ? 'US$ ' : '$ ') + f[campo] : '';
+  const corto = s => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > 90 ? t.substring(0, 88) + '…' : t; };
+  const quien = s => String(s || '').replace(/\s*\(.*\)\s*$/, '').split(' ')[0];
+
+  const pend = filas.filter(f => (f['Estado'] || 'Pendiente') === 'Pendiente').sort((a, b) => clave(a['Fecha']) < clave(b['Fecha']) ? -1 : 1);
+  const pagados = filas.filter(f => f['Estado'] === 'Pagado')
+    .sort((a, b) => (clave(b['Fecha de pago']) + clave(b['Actualizado'])) < (clave(a['Fecha de pago']) + clave(a['Actualizado'])) ? -1 : 1).slice(0, 5);
+  const l = [];
+  l.push(pend.length ? (pend.length === 1 ? '1 pedido pendiente' : pend.length + ' pedidos pendientes') : 'No hay pedidos pendientes ✓');
+  pend.slice(0, 30).forEach(f => {
+    l.push('');
+    l.push('#' + f['N°'] + (monto(f, 'Monto') ? ' · ' + monto(f, 'Monto') : '') + ' · ' + corto(f['Texto'] || f['Destinatario'] || '(solo archivo)'));
+    l.push('   ' + [f['Tipo'], quien(f['Pedido por']), hace(f['Fecha'])].filter(Boolean).join(' · '));
+  });
+  if (pend.length > 30) l.push('', '… y ' + (pend.length - 30) + ' más (ver en la app).');
+  if (pagados.length) {
+    l.push('', '— Últimos pagados —');
+    pagados.forEach(f => l.push('#' + f['N°'] + ' · ' + (f['Fecha de pago'] || '') + (monto(f, 'Monto pagado') || monto(f, 'Monto') ? ' · ' + (monto(f, 'Monto pagado') || monto(f, 'Monto')) : '') +
+      ' · ' + corto(f['Texto'] || f['Destinatario'] || '')));
+  }
+  const texto = l.join('\n');
+  return { ok: true, cantidad: pend.length, texto: texto, mensaje: texto };
+}
+
 function pedidoDesdeAtajo_(recibido) {
   const d = pdCamposAtajo_(recibido);
   const u = pdUsuarioDeClave_(d.clave);

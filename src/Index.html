@@ -2935,6 +2935,7 @@
   .pd-lote-tabla .pd-x { height: 28px; width: 28px; padding: 0; border-radius: 50%; background: transparent; color: var(--muted); box-shadow: none; font-size: 18px; }
   .pd-lote-tabla .pd-x:hover { background: rgba(var(--bad-rgb), .12); color: var(--bad); }
   .pd-lote-estado { margin-right: auto; font-size: 12.5px; color: var(--muted); }
+  .atajo-sub { margin: 22px 0 6px; padding-top: 16px; border-top: 1px solid var(--border); font-size: 15px; }
   .atajo-clave { margin-bottom: 14px; }
   .atajo-fila { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
   .atajo-et { flex: none; width: 120px; font-size: 12.5px; color: var(--muted); }
@@ -4914,6 +4915,20 @@
         <li>Agregá <b>Obtener valor de diccionario</b>: clave <code>mensaje</code>. Y después <b>Mostrar notificación</b> con ese <b>Valor de diccionario</b>.</li>
       </ol>
       <p class="hint">Para usarlo: en WhatsApp mantené apretado el PDF → <b>Compartir</b> → <b>Tesorería</b> (si no está, deslizá hasta el final de la lista de acciones). Escribí el pedido y listo: aparece en Pedidos con el PDF, a tu nombre.</p>
+      <h4 class="atajo-sub">Segundo atajo: ver los pedidos pendientes</h4>
+      <p class="hint" style="margin-top:0">Muestra la lista en el iPhone sin abrir la app: los pendientes (los más viejos arriba) y los últimos 5 pagados. Usa la misma dirección y la misma clave.</p>
+      <ol class="atajo-pasos">
+        <li>En <b>Atajos</b> tocá <b>+</b> y ponele de nombre <b>Pedidos pendientes</b>. Este <b>no</b> va en la hoja de compartir.</li>
+        <li>Agregá <b>Obtener contenido de URL</b>. URL: la misma dirección de arriba. Tocá la flecha: <b>Método POST</b>, <b>Cuerpo de solicitud: JSON</b>, y 2 campos de tipo <b>Texto</b>:
+          <ul>
+            <li><code>accion</code> → <code>pedidosAtajo</code> (con <b>s</b>)</li>
+            <li><code>clave</code> → tu clave: la misma del primer atajo (copiala de su campo <code>clave</code>; si generás una nueva, cambiala en los dos)</li>
+          </ul>
+        </li>
+        <li>Agregá <b>Obtener valor de diccionario</b>: clave <code>texto</code>.</li>
+        <li>Agregá <b>Mostrar resultado</b> con ese <b>Valor de diccionario</b>.</li>
+      </ol>
+      <p class="hint">Para usarlo: tocalo en la app Atajos, decí <b>“Oye Siri, pedidos pendientes”</b>, o ponelo en la pantalla de inicio: mantené apretado un lugar vacío → <b>+</b> (arriba) → <b>Atajos</b> → elegí <b>Pedidos pendientes</b>.</p>
     </div>
   </div>
 </div>

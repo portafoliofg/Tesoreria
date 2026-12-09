@@ -184,9 +184,10 @@ function doPost(e) {
   let pedido = {};
   try { pedido = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) {}
   // Atajo del iPhone (Pedidos.gs): entra con su clave personal, no con una sesión.
-  if (String(pedido.accion || pedido.Accion || pedido['Acción'] || pedido['acción'] || '').trim().toLowerCase() === 'pedidoatajo') {
+  const accionAtajo = String(pedido.accion || pedido.Accion || pedido['Acción'] || pedido['acción'] || '').trim().toLowerCase();
+  if (accionAtajo === 'pedidoatajo' || accionAtajo === 'pedidosatajo') {
     let r;
-    try { r = pedidoDesdeAtajo_(pedido); } catch (err) { r = { ok: false, mensaje: 'Error en Tesorería: ' + err.message }; }
+    try { r = accionAtajo === 'pedidosatajo' ? pedidosDesdeAtajo_(pedido) : pedidoDesdeAtajo_(pedido); } catch (err) { r = { ok: false, mensaje: 'Error en Tesorería: ' + err.message }; }
     return ContentService.createTextOutput(respuesta(r)).setMimeType(ContentService.MimeType.JSON);
   }
   const texto = ACCIONES_SITIO.indexOf(String(pedido.accion || '')) >= 0
