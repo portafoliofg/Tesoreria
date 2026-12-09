@@ -267,7 +267,7 @@ const ACCIONES = {
   obtenerFlujo: obtenerFlujo_,
   guardarSaldos: guardarSaldos_,
   obtenerConciliacion: obtenerConciliacion_,
-  importarPlanilla: importarPlanilla_,
+  importarPlanilla: (d, u) => { const r = importarPlanilla_(d, u); if (r && r.ok) pdVincularEnSilencio_(u); return r; },
   obtenerCompromisos: obtenerCompromisos_,
   guardarCompromiso: guardarCompromiso_,
   eliminarCompromiso: eliminarCompromiso_,
@@ -2146,9 +2146,17 @@ function subirComprobante_(d, u) {
   const carpeta = d.tipo === 'resumen'
     ? subcarpeta_(subcarpeta_(raiz, CARPETA_RESUMENES), d.banco || 'Sin banco')
     : subcarpeta_(raiz, d.carpeta || 'Sin nombre');
-  const nombre = nombreLibre_(carpeta, nombreSeguro_(d.nombre || 'comprobante'));
-  const archivo = carpeta.createFile(Utilities.newBlob(bytes, String(d.mime || 'application/octet-stream'), nombre));
-  archivo.setDescription('Cargado por ' + nombreDe_(u) + ' el ' + ahoraTexto_());
+  // El mismo PDF ya subido como comprobante de pago de un pedido: se usa ese archivo (no se duplica).
+  const igual = d.tipo === 'mov' && typeof pdArchivoIgual_ === 'function' ? pdArchivoIgual_(pdHash_(bytes)) : null;
+  let nombre, archivo;
+  if (igual) {
+    archivo = igual;
+    nombre = igual.getName();
+  } else {
+    nombre = nombreLibre_(carpeta, nombreSeguro_(d.nombre || 'comprobante'));
+    archivo = carpeta.createFile(Utilities.newBlob(bytes, String(d.mime || 'application/octet-stream'), nombre));
+    archivo.setDescription('Cargado por ' + nombreDe_(u) + ' el ' + ahoraTexto_());
+  }
   const id = archivo.getId();
 
   return conLock_(() => {
@@ -2179,7 +2187,8 @@ function subirComprobante_(d, u) {
         });
       }
     }
-    registrar_(u, 'Archivo de comprobante', nombre + ' → ' + carpeta.getName() + ' · ' + marcados + ' registro(s) vinculado(s)',
+    if (d.tipo === 'mov' && marcados && typeof pdComprobanteDesdeMovimiento_ === 'function') pdComprobanteDesdeMovimiento_((d.internos || []).map(String), id, nombre, String(d.mime || ''));
+    registrar_(u, 'Archivo de comprobante', nombre + (igual ? ' (el mismo archivo del comprobante del pedido)' : ' → ' + carpeta.getName()) + ' · ' + marcados + ' registro(s) vinculado(s)',
       d.tipo === 'cheque' ? String(d.cheque || '') : (d.internos || []).join(', '), '', { 'Archivo': nombre, 'Carpeta': carpeta.getName(), 'ID': id });
     return { ok: true, id: id, nombre: nombre, carpeta: carpeta.getName(), url: archivo.getUrl() };
   });
@@ -4927,6 +4936,7 @@ function guardarTransferenciasConOrdenes_(d, u) {
   ULTIMOS_MOVS_GUARDADOS_ = [];
   const r = guardarTransferencias_(d, u);
   ordenesEnSilencio_(ULTIMOS_MOVS_GUARDADOS_.map(pagoDeMovimiento_).filter(Boolean));
+  if (r && r.agregadas) pdVincularEnSilencio_(u);
   return r;
 }
 

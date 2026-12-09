@@ -11360,7 +11360,7 @@ function pdMensaje(f) {
   if (est === "Pagado") {
     const p = el("div", "pd-pago");
     p.append(el("div", "pd-pago-t", "✓ Pagado el " + (f["Fecha de pago"] || "") + (f["Monto pagado"] ? " · " + pdSimbolo(f, "Monto pagado") : "")));
-    const det = [f["Medio"], f["Cuenta"], f["N° de operación"] ? "Op. " + f["N° de operación"] : "", f["Pagado por"] ? "por " + pdNombreCorto(f["Pagado por"]) : ""].filter(Boolean).join(" · ");
+    const det = [f["Medio"], f["Cuenta"], f["N° de operación"] ? "Op. " + f["N° de operación"] : "", f["Movimiento"] ? "Mov. N° " + f["Movimiento"] : "", f["Pagado por"] ? "por " + pdNombreCorto(f["Pagado por"]) : ""].filter(Boolean).join(" · ");
     if (det) p.append(el("div", null, det));
     if (f["Notas de pago"]) p.append(el("div", "pd-txt", f["Notas de pago"]));
     const comps = pdArchivosDe(f["Comprobantes de pago"]);

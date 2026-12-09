@@ -14,7 +14,7 @@
 const SHEET_PEDIDOS = 'Pedidos';
 const HEADERS_PEDIDOS = ['ID', 'N°', 'Fecha', 'Pedido por', 'Texto', 'Tipo', 'Destinatario', 'Moneda', 'Monto', 'Archivos',
   'Estado', 'Fecha de pago', 'Cuenta', 'Medio', 'N° de operación', 'Monto pagado', 'Comprobantes de pago', 'Notas de pago',
-  'Pagado por', 'Actualizado'];
+  'Pagado por', 'Actualizado', 'Movimiento'];
 const TIPOS_PEDIDO = ['Pago', 'Transferencia', 'Depósito', 'Cheque', 'Efectivo', 'Otro'];
 const ESTADOS_PEDIDO = ['Pendiente', 'Pagado', 'Anulado'];
 const MEDIOS_PAGO_PEDIDO = ['Transferencia', 'Depósito', 'Cheque', 'E-cheq', 'Efectivo', 'Débito', 'Otro'];
@@ -107,26 +107,68 @@ function subirArchivoPedido_(d, u) {
   if (previo.idx < 0) return { ok: false, error: 'No se encontró el pedido. Tocá Actualizar.' };
   if (pdArchivos_(previo.filas[previo.idx][col]).length >= MAX_ARCHIVOS_PEDIDO) return { ok: false, error: 'El pedido ya tiene demasiados archivos.' };
 
-  const mes = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM');
-  const carpeta = subcarpeta_(subcarpeta_(carpetaRaiz_(), CARPETA_PEDIDOS), mes);
-  const nPedido = previo.filas[previo.idx]['N°'];
-  const nombre = nombreLibre_(carpeta, nombreSeguro_('Pedido ' + nPedido + (d.rol === 'pago' ? ' - pago - ' : ' - ') + (d.nombre || 'archivo')));
-  const archivo = carpeta.createFile(Utilities.newBlob(bytes, String(d.mime || 'application/octet-stream'), nombre));
-  archivo.setDescription('Pedido #' + nPedido + ' · cargado por ' + nombreDe_(u) + ' el ' + ahoraTexto_());
-  const dato = { id: archivo.getId(), nombre: pdTexto_(d.nombre || nombre, 160), mime: String(d.mime || '') };
+  const hash = pdHash_(bytes);
+  if (pdArchivos_(previo.filas[previo.idx][col]).some(a => a.h === hash)) return { ok: false, error: 'Ese archivo ya está en el pedido.' };
+  // Comprobante de pago que ya está en Drive como comprobante del movimiento: se usa ese archivo.
+  let reusado = null;
+  if (d.rol === 'pago') {
+    const pv = previo.filas[previo.idx];
+    const movs = leerFilas_(SHEET_TRANSFERENCIAS, HEADERS_TRANSFERENCIAS);
+    const k = pv['Movimiento'] ? movs.findIndex(m => m['N° Interno'] === pv['Movimiento']) : pdIndiceMovimiento_(pv, movs, {});
+    const idMov = k >= 0 ? movs[k]['Comprobante'] : '';
+    if (idMov && pdHashArchivo_(idMov) === hash) { try { reusado = DriveApp.getFileById(idMov); } catch (e) {} }
+    if (reusado && pdArchivos_(pv[col]).some(a => a.id === idMov)) return { ok: false, error: 'Ese archivo ya está en el pedido.' };
+  }
+
+  let archivo, nombre;
+  if (reusado) {
+    archivo = reusado;
+    nombre = reusado.getName();
+  } else {
+    const mes = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM');
+    const carpeta = subcarpeta_(subcarpeta_(carpetaRaiz_(), CARPETA_PEDIDOS), mes);
+    const nPedido = previo.filas[previo.idx]['N°'];
+    nombre = nombreLibre_(carpeta, nombreSeguro_('Pedido ' + nPedido + (d.rol === 'pago' ? ' - pago - ' : ' - ') + (d.nombre || 'archivo')));
+    archivo = carpeta.createFile(Utilities.newBlob(bytes, String(d.mime || 'application/octet-stream'), nombre));
+    archivo.setDescription('Pedido #' + nPedido + ' · cargado por ' + nombreDe_(u) + ' el ' + ahoraTexto_());
+  }
+  const dato = { id: archivo.getId(), nombre: pdTexto_(d.nombre || nombre, 160), mime: String(d.mime || ''), h: hash };
+  if (reusado) dato.mov = 1;
 
   return conLock_(() => {
     const b = pdBuscar_(id);
-    if (b.idx < 0) { try { archivo.setTrashed(true); } catch (e) {} return { ok: false, error: 'No se encontró el pedido. Tocá Actualizar.' }; }
-    const f = Object.assign({}, b.filas[b.idx]);
+    if (b.idx < 0) { if (!reusado) { try { archivo.setTrashed(true); } catch (e) {} } return { ok: false, error: 'No se encontró el pedido. Tocá Actualizar.' }; }
+    let f = Object.assign({}, b.filas[b.idx]);
     const lista = pdArchivos_(f[col]);
     lista.push(dato);
     f[col] = JSON.stringify(lista);
     f['Actualizado'] = ahoraTexto_();
     pdEscribir_(b.hoja, b.idx, f);
-    registrar_(u, d.rol === 'pago' ? 'Pedido: comprobante de pago' : 'Pedido: archivo', pdResumen_(f) + ' · ' + nombre, id, '', { 'Archivo': nombre, 'ID': dato.id });
+    registrar_(u, d.rol === 'pago' ? 'Pedido: comprobante de pago' : 'Pedido: archivo', pdResumen_(f) + ' · ' + nombre +
+      (reusado ? ' (el mismo archivo del movimiento)' : ''), id, '', { 'Archivo': nombre, 'ID': dato.id });
+    if (d.rol === 'pago') f = pdAlMovimiento_(f, b.idx, u);
     return { ok: true, pedido: f, archivo: dato };
   });
+}
+
+/**
+ * Después de un cambio en el pago: si el pedido ya tiene movimiento y a ese movimiento le falta
+ * el comprobante, se lo pone; si no tiene movimiento, lo busca. Devuelve el pedido actualizado.
+ */
+function pdAlMovimiento_(f, idx, u) {
+  if (f['Estado'] !== 'Pagado') return f;
+  if (!f['Movimiento']) {
+    const c = pdVincularMovimientos_([f['ID']], u);
+    return c.length ? c[0] : f;
+  }
+  const comps = pdArchivos_(f['Comprobantes de pago']);
+  if (!comps.length) return f;
+  const hojaMov = obtenerHoja_(SHEET_TRANSFERENCIAS, HEADERS_TRANSFERENCIAS);
+  const fila = buscarFila_(hojaMov, COL_INTERNO, v => v === f['Movimiento']);
+  if (fila && !String(hojaMov.getRange(fila, COL_COMPROBANTE_TRANS + 1).getDisplayValue()).trim()) {
+    hojaMov.getRange(fila, COL_COMPROBANTE_TRANS + 1).setNumberFormat('@').setValue(comps[0].id);
+  }
+  return f;
 }
 
 /** d: {id, archivo (ID de Drive)}: lo saca del pedido y lo manda a la papelera de Drive. */
@@ -146,7 +188,16 @@ function quitarArchivoPedido_(d, u) {
     if (!quitado) return { ok: false, error: 'Ese archivo no está en el pedido.' };
     f['Actualizado'] = ahoraTexto_();
     pdEscribir_(b.hoja, b.idx, f);
-    try { const a = DriveApp.getFileById(arch); if (dentroDeCarpetaRaiz_(a)) a.setTrashed(true); } catch (e) {}
+    // Si el archivo vino del movimiento (Carga), sigue siendo de él: solo se saca del pedido. Si se
+    // subió en el pedido, se saca también del movimiento que lo usaba y va a la papelera.
+    if (!quitado.mov) {
+      const hojaMov = hoja_(SHEET_TRANSFERENCIAS);
+      if (hojaMov && hojaMov.getLastRow() > 1) {
+        const col = hojaMov.getRange(2, COL_COMPROBANTE_TRANS + 1, hojaMov.getLastRow() - 1, 1).getDisplayValues();
+        col.forEach((v, i) => { if (String(v[0]).trim() === arch) hojaMov.getRange(i + 2, COL_COMPROBANTE_TRANS + 1).setValue(''); });
+      }
+      try { const a = DriveApp.getFileById(arch); if (dentroDeCarpetaRaiz_(a)) a.setTrashed(true); } catch (e) {}
+    }
     registrar_(u, 'Pedido: archivo quitado', pdResumen_(f) + ' · ' + quitado.nombre, id, quitado.nombre, '');
     return { ok: true, pedido: f };
   });
@@ -200,7 +251,7 @@ function registrarPagoPedido_(d, u) {
     pdEscribir_(b.hoja, b.idx, f);
     registrar_(u, 'Pedido pagado', pdResumen_(f) + ' · ' + fecha + (f['Cuenta'] ? ' · ' + f['Cuenta'] : '') +
       (f['Monto pagado'] ? ' · ' + f['Monto pagado'] : ''), id, antes, 'Pagado');
-    return { ok: true, pedido: f };
+    return { ok: true, pedido: pdAlMovimiento_(f, b.idx, u) };
   });
 }
 
@@ -216,7 +267,8 @@ function cambiarEstadoPedido_(d, u) {
     const f = Object.assign({}, b.filas[b.idx]);
     const antes = f['Estado'];
     f['Estado'] = estado;
-    if (estado === 'Pendiente') ['Fecha de pago', 'Cuenta', 'Medio', 'N° de operación', 'Monto pagado', 'Notas de pago', 'Pagado por'].forEach(h => { f[h] = ''; });
+    if (estado === 'Anulado') f['Movimiento'] = '';
+    if (estado === 'Pendiente') ['Fecha de pago', 'Cuenta', 'Medio', 'N° de operación', 'Monto pagado', 'Notas de pago', 'Pagado por', 'Movimiento'].forEach(h => { f[h] = ''; });
     f['Actualizado'] = ahoraTexto_();
     pdEscribir_(b.hoja, b.idx, f);
     registrar_(u, estado === 'Anulado' ? 'Pedido anulado' : 'Pedido reabierto', pdResumen_(f), id, antes, estado);
@@ -229,6 +281,150 @@ function archivoDePedido_(id) {
   if (!hoja_(SHEET_PEDIDOS)) return false;
   return leerFilas_(SHEET_PEDIDOS, HEADERS_PEDIDOS).some(f =>
     pdArchivos_(f['Archivos']).some(a => a.id === id) || pdArchivos_(f['Comprobantes de pago']).some(a => a.id === id));
+}
+
+
+// ======================= Comprobante del pago ↔ movimiento =======================
+// El pago de un pedido es un egreso de la hoja Transferencias (cargado en Carga, desde el
+// extracto o la planilla). Cuando se encuentra ese movimiento, su columna Comprobante apunta al
+// MISMO archivo de Drive del pedido (nunca se copia), y el pedido guarda en "Movimiento" su
+// N° Interno. Al revés también: si el movimiento ya tenía comprobante y el pedido no, el pedido
+// usa ese archivo. Y si en Carga se sube un PDF idéntico (mismo hash) al del pedido, se reusa.
+
+/** Hash del contenido, para reconocer el mismo PDF subido dos veces. */
+function pdHash_(bytes) {
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, bytes));
+}
+
+function pdHashArchivo_(id) {
+  try { return pdHash_(DriveApp.getFileById(id).getBlob().getBytes()); } catch (e) { return ''; }
+}
+
+function pdDigitos_(s) { return String(s || '').replace(/\D/g, ''); }
+
+function pdMsFecha_(s) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(String(s || '').trim());
+  return m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) : 0;
+}
+
+/**
+ * Índice (en movs) del egreso que corresponde al pago del pedido, o -1. Mismo importe y moneda,
+ * hasta 4 días de diferencia; desempata el N° de operación y la cuenta. Si quedan dos
+ * igual de buenos no elige ninguno (mejor sin vincular que vincular mal).
+ */
+function pdIndiceMovimiento_(f, movs, tomados) {
+  const monto = Math.abs(importeANumero(f['Monto pagado'] || f['Monto'] || ''));
+  const tf = pdMsFecha_(f['Fecha de pago']);
+  if (!monto || !tf) return -1;
+  const moneda = f['Moneda'] === 'USD' ? 'USD' : 'Pesos';
+  let cand = [];
+  movs.forEach((m, i) => {
+    if (tomados[m['N° Interno']] || m['Condición'] !== 'Egreso') return;
+    if ((m['Moneda'] === 'USD' ? 'USD' : 'Pesos') !== moneda) return;
+    if (Math.abs(Math.abs(importeANumero(m['Monto'])) - monto) >= 0.5) return;
+    const tm = pdMsFecha_(m['Fecha del Movimiento']);
+    const dias = tm ? Math.abs(tm - tf) / 86400000 : 99;
+    if (dias > 4) return;
+    cand.push({ i: i, dias: dias, m: m });
+  });
+  if (!cand.length) return -1;
+  const op = pdDigitos_(f['N° de operación']);
+  if (op.length >= 4) {
+    const conOp = cand.filter(c => { const r = pdDigitos_(c.m['N° de Referencia']); return r.length >= 4 && (r === op || r.endsWith(op) || op.endsWith(r)); });
+    if (conOp.length === 1) return conOp[0].i;
+    if (conOp.length > 1) cand = conOp;
+  }
+  const cta = pdDigitos_(f['Cuenta']);
+  if (cta) {
+    const conCta = cand.filter(c => { const n = pdDigitos_(c.m['N° de Cuenta']); return n && cta.indexOf(n) >= 0; });
+    if (conCta.length) cand = conCta;
+  }
+  cand.sort((a, b) => a.dias - b.dias);
+  if (cand.length > 1 && cand[1].dias === cand[0].dias) return -1;
+  return cand[0].i;
+}
+
+/**
+ * Vincula los pedidos pagados que todavía no tienen movimiento (o solo los de `ids`). Llamar
+ * dentro de conLock_. Devuelve los pedidos que cambiaron.
+ */
+function pdVincularMovimientos_(ids, u) {
+  if (!hoja_(SHEET_PEDIDOS)) return [];
+  const hojaPd = obtenerHoja_(SHEET_PEDIDOS, HEADERS_PEDIDOS);
+  const pedidos = leerFilas_(SHEET_PEDIDOS, HEADERS_PEDIDOS);
+  const pend = pedidos.map((f, i) => ({ f: f, i: i })).filter(x => x.f['Estado'] === 'Pagado' && !x.f['Movimiento'] &&
+    (!ids || ids.indexOf(x.f['ID']) >= 0));
+  if (!pend.length) return [];
+  const hojaMov = obtenerHoja_(SHEET_TRANSFERENCIAS, HEADERS_TRANSFERENCIAS);
+  const movs = leerFilas_(SHEET_TRANSFERENCIAS, HEADERS_TRANSFERENCIAS);
+  const tomados = {};
+  pedidos.forEach(f => { if (f['Movimiento']) tomados[f['Movimiento']] = true; });
+  const cambiados = [];
+  pend.forEach(x => {
+    const k = pdIndiceMovimiento_(x.f, movs, tomados);
+    if (k < 0) return;
+    const m = movs[k];
+    const f = Object.assign({}, x.f);
+    const comps = pdArchivos_(f['Comprobantes de pago']);
+    let detalle = '';
+    if (!m['Comprobante'] && comps.length) {
+      hojaMov.getRange(k + 2, COL_COMPROBANTE_TRANS + 1).setNumberFormat('@').setValue(comps[0].id);
+      m['Comprobante'] = comps[0].id;
+      detalle = 'el movimiento usa el comprobante del pedido';
+    } else if (m['Comprobante'] && !comps.length) {
+      let nombre = 'Comprobante del movimiento ' + m['N° Interno'], mime = '';
+      try { const a = DriveApp.getFileById(m['Comprobante']); nombre = a.getName(); mime = a.getMimeType(); } catch (e) {}
+      f['Comprobantes de pago'] = JSON.stringify([{ id: m['Comprobante'], nombre: nombre, mime: mime, mov: 1 }]);
+      detalle = 'el pedido usa el comprobante del movimiento';
+    }
+    tomados[m['N° Interno']] = true;
+    f['Movimiento'] = m['N° Interno'];
+    f['Actualizado'] = ahoraTexto_();
+    pdEscribir_(hojaPd, x.i, f);
+    registrar_(u, 'Pedido vinculado a movimiento', pdResumen_(f) + ' → movimiento N° ' + m['N° Interno'] + (detalle ? ' · ' + detalle : ''),
+      f['ID'], '', m['N° Interno']);
+    cambiados.push(f);
+  });
+  return cambiados;
+}
+
+/** Después de guardar movimientos: nunca corta ni cambia la respuesta del guardado. */
+function pdVincularEnSilencio_(u) {
+  try { conLock_(() => pdVincularMovimientos_(null, u).length, true); } catch (e) { Logger.log('Pedidos ↔ movimientos: ' + e.message); }
+}
+
+/**
+ * Para subirComprobante_ (Carga): si el mismo archivo ya está como comprobante de un pedido,
+ * devuelve ese archivo de Drive para no guardarlo dos veces.
+ */
+function pdArchivoIgual_(hash) {
+  if (!hash || !hoja_(SHEET_PEDIDOS)) return null;
+  let igual = null;
+  // Los comprobantes de antes de guardar el hash se revisan solo si el pago es de los últimos 60 días.
+  const desde = Date.now() - 60 * 86400000;
+  leerFilas_(SHEET_PEDIDOS, HEADERS_PEDIDOS).some(f => pdArchivos_(f['Comprobantes de pago']).some(a => {
+    const h = a.h || (pdMsFecha_(f['Fecha de pago']) >= desde ? pdHashArchivo_(a.id) : '');
+    if (h === hash) { try { igual = DriveApp.getFileById(a.id); } catch (e) { igual = null; } }
+    return !!igual;
+  }));
+  return igual;
+}
+
+
+/**
+ * subirComprobante_ (Carga) le puso comprobante a movimientos: el pedido vinculado a alguno de
+ * ellos que no tenga comprobante de pago usa ese mismo archivo. Llamar dentro de conLock_.
+ */
+function pdComprobanteDesdeMovimiento_(internos, idArchivo, nombre, mime) {
+  if (!hoja_(SHEET_PEDIDOS) || !internos.length) return;
+  const hoja = obtenerHoja_(SHEET_PEDIDOS, HEADERS_PEDIDOS);
+  leerFilas_(SHEET_PEDIDOS, HEADERS_PEDIDOS).forEach((f, i) => {
+    if (!f['Movimiento'] || internos.indexOf(f['Movimiento']) < 0) return;
+    const comps = pdArchivos_(f['Comprobantes de pago']);
+    if (comps.some(a => a.id === idArchivo) || comps.length) return;
+    const g = Object.assign({}, f, { 'Comprobantes de pago': JSON.stringify([{ id: idArchivo, nombre: nombre, mime: mime, mov: 1 }]), 'Actualizado': ahoraTexto_() });
+    pdEscribir_(hoja, i, g);
+  });
 }
 
 // ======================= Atajo del iPhone =======================
