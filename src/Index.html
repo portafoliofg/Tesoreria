@@ -2895,6 +2895,25 @@
   .pd-env-t { font-weight: 600; }
   .pd-env-msj { display: block; font-size: 12.5px; color: var(--muted); }
   .pd-env-msj textarea { width: 100%; margin-top: 4px; font-size: 13px; }
+  .pd-burbuja { position: fixed; right: 22px; bottom: 22px; z-index: 40; width: 330px; max-height: min(60vh, 520px); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 18px 18px 4px 18px; box-shadow: var(--shadow-lg); overflow: hidden; animation: pdBurbujaEntra .25s ease-out; }
+  .pd-burbuja[hidden] { display: none; }
+  .pd-burbuja.min { width: auto; border-radius: 999px; background: transparent; border: none; box-shadow: none; overflow: visible; }
+  @keyframes pdBurbujaEntra { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }
+  .pd-burbuja-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 12px 9px 16px; background: var(--primary); color: #fff; font-size: 13.5px; }
+  .pd-burbuja-x { height: 26px; width: 26px; padding: 0; border-radius: 50%; background: rgba(255,255,255,.16); color: #fff; box-shadow: none; font-size: 16px; line-height: 1; }
+  .pd-burbuja-x:hover { background: rgba(255,255,255,.3); }
+  .pd-burbuja-lista { overflow: auto; padding: 6px; }
+  .pd-burbuja-item { display: block; width: 100%; height: auto; text-align: left; padding: 8px 10px; margin: 0 0 4px; border-radius: 12px; background: var(--surface-2); color: var(--text); box-shadow: none; border: none; font-weight: 400; }
+  .pd-burbuja-item:hover { background: var(--primary-soft); }
+  .pd-burbuja-l1 { display: flex; gap: 6px; align-items: baseline; font-size: 13px; font-weight: 600; }
+  .pd-burbuja-txt { overflow: hidden; text-overflow: ellipsis; }
+  .pd-burbuja-l2 { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .pd-burbuja-pie { height: auto; padding: 9px 14px; border: none; border-top: 1px solid var(--border); border-radius: 0; background: var(--surface); color: var(--primary); box-shadow: none; font-size: 12.5px; font-weight: 600; text-align: right; }
+  .pd-burbuja-pie:hover { background: var(--surface-2); }
+  .pd-burbuja-boton { position: relative; height: 54px; width: 54px; padding: 0; border-radius: 50%; background: var(--primary); color: #fff; box-shadow: var(--shadow-lg); font-size: 22px; }
+  .pd-burbuja-n { position: absolute; top: -4px; right: -4px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--bad); color: #fff; font-size: 12px; font-weight: 700; line-height: 22px; }
+  .pd-msg.pd-resaltar { box-shadow: 0 0 0 3px var(--primary); transition: box-shadow .3s; }
+  @media (max-width: 900px) { .pd-burbuja:not(.min) { width: calc(100vw - 32px); right: 16px; bottom: 16px; max-height: 50vh; } }
   #modalPdLote .modal { max-width: 1320px; width: calc(100vw - 32px); }
   .pd-lote-tabla td input[type=text] { border-color: var(--border-strong); background-color: var(--surface); padding: 0 8px; }
   .pd-lote-soltar { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 18px; margin-bottom: 14px; border: 2px dashed var(--border-strong); border-radius: var(--radius); color: var(--muted); font-size: 13.5px; background: var(--surface-2); }
@@ -3054,6 +3073,8 @@
         <button id="inicioCargar" type="button">Cargar comprobantes</button>
       </div>
     </div>
+    <!-- Pedidos pendientes: globo en el margen derecho (pdPintarBurbuja). -->
+    <aside class="pd-burbuja" id="pdBurbuja" hidden aria-label="Pedidos pendientes"></aside>
     <!-- Extras de las interfaces Libro, Bolsillo y Calendario (ver renderExtrasInterfaz). -->
     <div class="fi-libro" id="fraseLibro"></div>
     <div class="fi-bolsillo" id="totalBolsillo"></div>
@@ -11257,7 +11278,85 @@ function pdPintarCuenta() {
   const b = $("navPedidosCuenta");
   b.hidden = !n;
   b.textContent = n > 99 ? "99+" : String(n);
+  pdPintarBurbuja();
 }
+
+// ----- Burbuja de Inicio: pedidos pendientes -----
+// En el margen derecho de Inicio, como un globo de chat: los pedidos que faltan pagar (los más
+// viejos arriba). Se puede achicar a un botón redondo; queda así entre visitas.
+const PD_BURBUJA_MIN = "pdBurbujaMin";
+
+function pdHaceDias(fecha) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(String(fecha || ""));
+  if (!m) return "";
+  const dias = Math.round((new Date(hoyIso() + "T00:00:00") - new Date(m[3] + "-" + m[2] + "-" + m[1] + "T00:00:00")) / 86400000);
+  return dias <= 0 ? "hoy" : dias === 1 ? "ayer" : "hace " + dias + " días";
+}
+
+function pdIrAPedido(id) {
+  const nav = document.querySelector('.nav-item[data-vista="pedidos"]');
+  if (nav) nav.click(); else mostrarVista("pedidos");
+  const radio = document.querySelector('input[name="pdFiltro"][value="pendientes"]');
+  if (radio && !radio.checked) { radio.checked = true; renderPedidos(); }
+  if (!id) return;
+  let intentos = 0;
+  const buscar = () => {
+    const caja = document.querySelector('#pdMensajes .pd-msg[data-id="' + id + '"]');
+    if (caja) {
+      caja.scrollIntoView({ block: "center", behavior: "smooth" });
+      caja.classList.add("pd-resaltar");
+      setTimeout(() => caja.classList.remove("pd-resaltar"), 2200);
+    } else if (++intentos < 20) setTimeout(buscar, 150);
+  };
+  setTimeout(buscar, 60);
+}
+
+function pdPintarBurbuja() {
+  const box = $("pdBurbuja");
+  if (!box) return;
+  const pend = pdDatos.filter(f => (f["Estado"] || "Pendiente") === "Pendiente")
+    .sort((a, b) => pdClaveFecha(a["Fecha"]) < pdClaveFecha(b["Fecha"]) ? -1 : 1);
+  box.replaceChildren();
+  box.hidden = !pend.length;
+  if (!pend.length) return;
+  let min = false;
+  try { min = localStorage.getItem(PD_BURBUJA_MIN) === "1"; } catch (e) {}
+  box.classList.toggle("min", min);
+  const titulo = pend.length === 1 ? "1 pedido pendiente" : pend.length + " pedidos pendientes";
+  if (min) {
+    const b = el("button", "pd-burbuja-boton");
+    b.type = "button";
+    b.title = titulo + " · tocá para ver";
+    b.append(el("span", "pd-burbuja-ico", "💬"), el("span", "pd-burbuja-n", String(pend.length)));
+    b.addEventListener("click", () => { try { localStorage.removeItem(PD_BURBUJA_MIN); } catch (e) {} pdPintarBurbuja(); });
+    box.append(b);
+    return;
+  }
+  const cab = el("div", "pd-burbuja-cab");
+  cab.append(el("b", null, titulo));
+  const achicar = el("button", "pd-burbuja-x", "–");
+  achicar.type = "button";
+  achicar.title = "Achicar";
+  achicar.addEventListener("click", () => { try { localStorage.setItem(PD_BURBUJA_MIN, "1"); } catch (e) {} pdPintarBurbuja(); });
+  cab.append(achicar);
+  const lista = el("div", "pd-burbuja-lista");
+  pend.slice(0, 8).forEach(f => {
+    const it = el("button", "pd-burbuja-item");
+    it.type = "button";
+    const txt = String(f["Destinatario"] || f["Texto"] || "(sin texto)").replace(/\s+/g, " ");
+    const l1 = el("div", "pd-burbuja-l1");
+    l1.append(el("span", "pd-num", "#" + f["N°"]), el("span", "pd-burbuja-txt", txt.length > 60 ? txt.substring(0, 58) + "…" : txt));
+    it.append(l1, el("div", "pd-burbuja-l2", [f["Monto"] ? pdSimbolo(f) : "", f["Tipo"] || "", pdNombreCorto(f["Pedido por"]), pdHaceDias(f["Fecha"])].filter(Boolean).join(" · ")));
+    it.addEventListener("click", () => pdIrAPedido(f["ID"]));
+    lista.append(it);
+  });
+  const pie = el("button", "pd-burbuja-pie", pend.length > 8 ? "Ver los " + pend.length + " en Pedidos →" : "Ir a Pedidos →");
+  pie.type = "button";
+  pie.addEventListener("click", () => pdIrAPedido(""));
+  box.append(cab, lista, pie);
+}
+
+
 
 function pdFiltroActual() {
   return (document.querySelector('input[name="pdFiltro"]:checked') || {}).value || "pendientes";
@@ -17887,6 +17986,7 @@ async function pintarInicioGuardado(vigente) {
 
 async function cargarInicio() {
   const vez = ++vecesInicio;
+  if (!pdCargados) cargarPedidos(false).catch(() => {});
   let llegoServidor = false;
   const vigente = () => !llegoServidor && vez === vecesInicio && !!usuarioActual;
   const nombre = usuarioActual ? String(usuarioActual.nombre || usuarioActual.usuario).split(" ")[0] : "";
