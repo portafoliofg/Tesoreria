@@ -4949,8 +4949,8 @@
       <span class="pd-lote-estado" id="pdEnvEstado"></span>
       <button type="button" class="secondary" id="pdEnvCopiar">Copiar mensaje</button>
       <button type="button" class="secondary" id="pdEnvBajar">Descargar archivos</button>
-      <button type="button" class="secondary" id="pdEnvCompartir" disabled title="Abre la ventana Compartir del sistema (en Windows aparece WhatsApp solo si tenés la app instalada)">Compartir…</button>
-      <button type="button" id="pdEnvWsp" disabled title="Abre WhatsApp con el mensaje y descarga los comprobantes para arrastrarlos al chat">WhatsApp</button>
+      <button type="button" id="pdEnvCompartir" disabled title="Abre la ventana Compartir del sistema (en Windows aparece WhatsApp solo si tenés la app instalada)">Compartir…</button>
+      <button type="button" class="secondary" id="pdEnvWsp" disabled title="Abre WhatsApp con el mensaje y descarga los comprobantes para arrastrarlos al chat">WhatsApp</button>
     </div>
   </div>
 </div>
@@ -12042,12 +12042,18 @@ let pdEnvMarcados = {};   // id de pedido → true
 let pdEnvArchivos = {};   // id de archivo de Drive → {nombre, mime, base64} | "bajando" | {error}
 let pdEnvEditado = false;
 
+// Qué es el archivo según cómo se pagó: "Cheque de pago", "Comprobante de depósito"…
+const PD_ENV_NOMBRE_MEDIO = {
+  "Cheque": "Cheque de pago", "E-cheq": "E-cheq de pago", "Depósito": "Comprobante de depósito",
+  "Efectivo": "Recibo de pago en efectivo", "Débito": "Comprobante de débito"
+};
+
+// Debajo del comprobante: Comprobante de pago para "Pago a Juan Dotti por caja chica".
 function pdEnvConcepto(f) {
-  const l1 = "Pedido #" + f["N°"] + (f["Destinatario"] ? " · " + f["Destinatario"] : "") +
-    (f["Monto pagado"] || f["Monto"] ? " — " + pdSimbolo(f, f["Monto pagado"] ? "Monto pagado" : "Monto") : "");
-  const l2 = ["Pagado el " + (f["Fecha de pago"] || ""), f["Medio"], f["Cuenta"], f["N° de operación"] ? "Op. " + f["N° de operación"] : ""].filter(Boolean).join(" · ");
-  const txt = String(f["Texto"] || "").replace(/\s+/g, " ").trim();
-  return [l1, l2, txt ? "Concepto: " + txt : ""].filter(Boolean).join("\n");
+  const medio = f["Medio"] || (["Cheque", "Depósito", "Efectivo"].indexOf(f["Tipo"]) >= 0 ? f["Tipo"] : "");
+  const nombre = PD_ENV_NOMBRE_MEDIO[medio] || "Comprobante de pago";
+  const concepto = String(f["Texto"] || "").replace(/\s+/g, " ").trim() || f["Destinatario"] || ("pedido #" + f["N°"]);
+  return nombre + " para \"" + concepto + "\"";
 }
 
 function pdEnvPedidos() {
@@ -12099,7 +12105,7 @@ function pdEnvPintar() {
     lista.append(fila);
   });
   const elegidos = pdEnvElegidos();
-  if (!pdEnvEditado) $("pdEnvTexto").value = elegidos.map(pdEnvConcepto).join("\n\n");
+  if (!pdEnvEditado) $("pdEnvTexto").value = elegidos.map(pdEnvConcepto).join("\n");
   const ids = [].concat.apply([], elegidos.map(f => pdArchivosDe(f["Comprobantes de pago"])));
   const bajando = ids.filter(a => pdEnvArchivos[a.id] === "bajando" || !pdEnvArchivos[a.id]).length;
   const errores = ids.filter(a => pdEnvArchivos[a.id] && pdEnvArchivos[a.id].error).length;
