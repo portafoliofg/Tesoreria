@@ -428,6 +428,24 @@
           } else difundir(app.contentWindow, msg);
         });
       }
+      function compartirDesdeApp(d, fuente, origen) {
+        function responder(r) { r.tipo = "bgp-enviar-resultado"; try { fuente.postMessage(r, origen); } catch (x) {} }
+        try {
+          var files = d.archivos.map(function (a) {
+            var bin = atob(String(a.base64 || "")), bytes = new Uint8Array(bin.length);
+            for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            return new File([bytes], String(a.nombre || "comprobante.pdf"), { type: String(a.mime || "application/pdf") });
+          });
+          if (!navigator.canShare || !navigator.canShare({ files: files })) {
+            responder({ ok: false, error: "Este navegador no puede compartir archivos." });
+            return;
+          }
+          navigator.share({ files: files, text: String(d.texto || "") }).then(function () { responder({ ok: true }); }, function (err) {
+            responder(err && err.name === "AbortError" ? { ok: false, cancelado: true } : { ok: false, error: (err && err.name === "NotAllowedError") ? "El navegador no dejó abrir Compartir." : "No se pudo compartir." });
+          });
+        } catch (err) { responder({ ok: false, error: "No se pudo compartir." }); }
+      }
+
       window.addEventListener("message", function (e) {
         if (!ORIGEN_APP.test(e.origin) || !e.data || !esDeLaApp(e.source)) return;
         if (e.data.tipo === "bgp-pide-sesion") {
@@ -440,6 +458,10 @@
             compartido = null;
             clearInterval(relojCompartido);
           }
+        } else if (e.data.tipo === "bgp-enviar" && Array.isArray(e.data.archivos)) {
+          // "Enviar comprobantes" en Pedidos: la app está en un iframe de Google que no puede abrir
+          // Compartir; lo abre el sitio (el clic de la app cuenta como gesto del usuario acá también).
+          compartirDesdeApp(e.data, e.source, e.origin);
         } else if (e.data.tipo === "bgp-token" && typeof e.data.token === "string") {
           // La app cambió la contraseña: el servidor cerró las sesiones viejas y le dio un token nuevo.
           BGPSesion.reemplazarToken(e.data.token);

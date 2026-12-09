@@ -2885,6 +2885,16 @@
   .pd-soltar { position: absolute; inset: 0; background: rgba(var(--primary-rgb), .12); border: 2px dashed var(--primary); border-radius: var(--radius); display: flex; align-items: center; justify-content: center; font-weight: 600; color: var(--primary); font-size: 15px; pointer-events: none; z-index: 5; }
   .pd-soltar[hidden] { display: none; }
   .pd-vacio { margin: auto; text-align: center; color: var(--muted); font-size: 13.5px; max-width: 420px; line-height: 1.5; }
+  .pd-env-filtro { display: flex; align-items: flex-end; gap: 14px; margin-bottom: 10px; }
+  .pd-env-filtro label { font-size: 12.5px; color: var(--muted); }
+  .pd-env-filtro select { margin-top: 4px; height: 34px; }
+  .pd-env-lista { max-height: 300px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 12px; }
+  .pd-env-fila { display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px; border-bottom: 1px solid var(--border); cursor: pointer; font-size: 13px; }
+  .pd-env-fila:last-child { border-bottom: none; }
+  .pd-env-fila input { margin-top: 2px; width: 17px; height: 17px; accent-color: var(--primary); flex: none; }
+  .pd-env-t { font-weight: 600; }
+  .pd-env-msj { display: block; font-size: 12.5px; color: var(--muted); }
+  .pd-env-msj textarea { width: 100%; margin-top: 4px; font-size: 13px; }
   #modalPdLote .modal { max-width: 1320px; width: calc(100vw - 32px); }
   .pd-lote-tabla td input[type=text] { border-color: var(--border-strong); background-color: var(--surface); padding: 0 8px; }
   .pd-lote-soltar { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 18px; margin-bottom: 14px; border: 2px dashed var(--border-strong); border-radius: var(--radius); color: var(--muted); font-size: 13.5px; background: var(--surface-2); }
@@ -3215,6 +3225,7 @@
         </div>
         <input type="search" id="pdBuscar" class="pd-buscar" placeholder="Buscar…" aria-label="Buscar en los pedidos">
         <button type="button" id="pdLoteBtn" title="Elegir varios comprobantes del banco y asignar cada uno a su pedido">Comprobantes de pago</button>
+        <button class="secondary" type="button" id="pdEnvBtn" title="Mandar los comprobantes de varios pedidos pagados juntos, con sus conceptos">Enviar comprobantes</button>
         <button class="secondary" type="button" id="pdAtajo" title="Mandar PDF desde WhatsApp en el iPhone (Compartir → Tesorería)">Atajo del iPhone</button>
         <button class="secondary" type="button" id="pdActualizar">Actualizar</button>
       </div>
@@ -4905,6 +4916,40 @@
       <span class="pd-lote-estado" id="pdLoteEstado"></span>
       <button type="button" class="secondary" data-cerrar="modalPdLote">Cancelar</button>
       <button type="button" id="pdLoteGuardar" disabled>Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Pedidos: enviar comprobantes de pago con sus conceptos (pdEnv*). -->
+<div class="modal-overlay" id="modalPdEnviar">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="pdEnvTitulo">
+    <div class="modal__head">
+      <div><h3 id="pdEnvTitulo">Enviar comprobantes</h3><div class="sub-dato">Marcá los pedidos pagados: se mandan sus comprobantes juntos, con el concepto de cada uno en el mensaje (por WhatsApp, mail o lo que elijas).</div></div>
+      <button class="modal__close" data-cerrar="modalPdEnviar" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="pd-env-filtro">
+        <label>Mostrar
+          <select id="pdEnvRango">
+            <option value="hoy">Pagados hoy</option>
+            <option value="7">Últimos 7 días</option>
+            <option value="30">Últimos 30 días</option>
+            <option value="todos">Todos los pagados</option>
+          </select>
+        </label>
+        <button type="button" class="link-btn" id="pdEnvTodos">Marcar todos</button>
+        <button type="button" class="link-btn" id="pdEnvNinguno">Ninguno</button>
+      </div>
+      <div class="pd-env-lista" id="pdEnvLista"></div>
+      <label class="pd-env-msj">Mensaje
+        <textarea id="pdEnvTexto" rows="7"></textarea>
+      </label>
+    </div>
+    <div class="modal__foot">
+      <span class="pd-lote-estado" id="pdEnvEstado"></span>
+      <button type="button" class="secondary" id="pdEnvCopiar">Copiar mensaje</button>
+      <button type="button" class="secondary" id="pdEnvBajar">Descargar archivos</button>
+      <button type="button" id="pdEnvCompartir" disabled>Enviar…</button>
     </div>
   </div>
 </div>
@@ -11337,6 +11382,7 @@ function pdMensaje(f) {
       boton("Agregar archivo", "secondary small", () => pdElegirArchivos(f, "pedido"));
       boton("Anular", "secondary small", () => pdCambiarEstado(f, "Anulado"));
     } else if (est === "Pagado") {
+      if (pdArchivosDe(f["Comprobantes de pago"]).length) boton("Enviar comprobante", "small", () => pdEnvAbrir(f), "Mandar el comprobante con el concepto (WhatsApp, mail…)");
       boton("Agregar comprobante", "secondary small", () => pdElegirArchivos(f, "pago"), "Sumar otro comprobante del pago");
       boton("Reabrir", "secondary small", () => pdCambiarEstado(f, "Pendiente"), "Vuelve a Pendiente y borra los datos del pago");
     } else {
@@ -11987,6 +12033,159 @@ $("pdLoteGuardar").addEventListener("click", pdLoteGuardar);
   z.addEventListener("drop", e => { if (!conArchivos(e)) return; e.preventDefault(); z.classList.remove("sobre"); pdLoteAgregar(e.dataTransfer.files); });
 })();
 
+// ----- Enviar comprobantes de pago con sus conceptos -----
+// Se marcan pedidos pagados; sus comprobantes se bajan de Drive (de antemano, así el botón
+// "Enviar…" abre en el acto la hoja de Compartir del sistema: WhatsApp, mail, etc.). Dentro de
+// bgpsammar.com la app vive en un iframe de Google que no puede compartir: se le pasa al sitio.
+let pdEnvMarcados = {};   // id de pedido → true
+let pdEnvArchivos = {};   // id de archivo de Drive → {nombre, mime, base64} | "bajando" | {error}
+let pdEnvEditado = false;
+
+function pdEnvConcepto(f) {
+  const l1 = "Pedido #" + f["N°"] + (f["Destinatario"] ? " · " + f["Destinatario"] : "") +
+    " — " + pdSimbolo(f, f["Monto pagado"] ? "Monto pagado" : "Monto");
+  const l2 = ["Pagado el " + (f["Fecha de pago"] || ""), f["Medio"], f["Cuenta"], f["N° de operación"] ? "Op. " + f["N° de operación"] : ""].filter(Boolean).join(" · ");
+  const txt = String(f["Texto"] || "").replace(/\s+/g, " ").trim();
+  return [l1, l2, txt ? "Concepto: " + txt : ""].filter(Boolean).join("\n");
+}
+
+function pdEnvPedidos() {
+  const rango = $("pdEnvRango").value;
+  const desde = rango === "hoy" ? hoyIso() : rango === "todos" ? "" : sumarDiasIso(hoyIso(), -parseInt(rango, 10));
+  const iso = dma => { const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(String(dma || "")); return m ? m[3] + "-" + m[2] + "-" + m[1] : ""; };
+  return pdDatos.filter(f => f["Estado"] === "Pagado" && (!desde || iso(f["Fecha de pago"]) >= desde || pdEnvMarcados[f["ID"]]))
+    .sort((a, b) => iso(b["Fecha de pago"]).localeCompare(iso(a["Fecha de pago"])) || (parseInt(b["N°"], 10) || 0) - (parseInt(a["N°"], 10) || 0));
+}
+
+function pdEnvElegidos() {
+  return pdDatos.filter(f => pdEnvMarcados[f["ID"]] && f["Estado"] === "Pagado");
+}
+
+async function pdEnvBajar(a) {
+  if (pdEnvArchivos[a.id]) return;
+  pdEnvArchivos[a.id] = "bajando";
+  try {
+    const r = await runJson("verComprobante", { id: a.id });
+    pdEnvArchivos[a.id] = { nombre: r.nombre || a.nombre || "comprobante.pdf", mime: r.mime || a.mime || "application/pdf", base64: r.base64 };
+  } catch (e) {
+    pdEnvArchivos[a.id] = { error: msgErr(e) };
+  }
+  pdEnvPintar();
+}
+
+function pdEnvPintar() {
+  const lista = $("pdEnvLista");
+  lista.replaceChildren();
+  const peds = pdEnvPedidos();
+  if (!peds.length) lista.append(el("div", "pd-vacio", "No hay pedidos pagados en ese período."));
+  peds.forEach(f => {
+    const comps = pdArchivosDe(f["Comprobantes de pago"]);
+    const fila = el("label", "pd-env-fila");
+    const ch = el("input");
+    ch.type = "checkbox";
+    ch.checked = !!pdEnvMarcados[f["ID"]];
+    ch.disabled = !comps.length;
+    ch.addEventListener("change", () => {
+      if (ch.checked) pdEnvMarcados[f["ID"]] = true; else delete pdEnvMarcados[f["ID"]];
+      if (ch.checked) comps.forEach(pdEnvBajar);
+      pdEnvPintar();
+    });
+    const t = el("div");
+    t.append(el("div", "pd-env-t", "#" + f["N°"] + " · " + (f["Destinatario"] || String(f["Texto"] || "").substring(0, 60)) + " — " + pdSimbolo(f, f["Monto pagado"] ? "Monto pagado" : "Monto")));
+    t.append(el("div", "pd-lote-leido", "Pagado el " + (f["Fecha de pago"] || "") + " · " +
+      (comps.length ? comps.length + " comprobante(s)" : "sin comprobante: subilo primero")));
+    fila.append(ch, t);
+    lista.append(fila);
+  });
+  const elegidos = pdEnvElegidos();
+  if (!pdEnvEditado) $("pdEnvTexto").value = elegidos.map(pdEnvConcepto).join("\n\n");
+  const ids = [].concat.apply([], elegidos.map(f => pdArchivosDe(f["Comprobantes de pago"])));
+  const bajando = ids.filter(a => pdEnvArchivos[a.id] === "bajando" || !pdEnvArchivos[a.id]).length;
+  const errores = ids.filter(a => pdEnvArchivos[a.id] && pdEnvArchivos[a.id].error).length;
+  $("pdEnvCompartir").disabled = !ids.length || bajando > 0;
+  $("pdEnvBajar").disabled = !ids.length || bajando > 0;
+  $("pdEnvCompartir").textContent = ids.length ? "Enviar " + (ids.length - errores) + " comprobante(s)…" : "Enviar…";
+  $("pdEnvEstado").textContent = bajando ? "Preparando " + bajando + " archivo(s)…" : (errores ? errores + " archivo(s) no se pudieron bajar" : "");
+}
+
+function pdEnvAbrir(pedido) {
+  pdEnvMarcados = {};
+  pdEnvEditado = false;
+  if (pedido) {
+    pdEnvMarcados[pedido["ID"]] = true;
+    pdArchivosDe(pedido["Comprobantes de pago"]).forEach(pdEnvBajar);
+    $("pdEnvRango").value = "todos";
+  } else $("pdEnvRango").value = "hoy";
+  pdEnvPintar();
+  abrirModal("modalPdEnviar");
+}
+
+function pdEnvListos() {
+  const out = [];
+  pdEnvElegidos().forEach(f => pdArchivosDe(f["Comprobantes de pago"]).forEach(a => {
+    const x = pdEnvArchivos[a.id];
+    if (x && x.base64) out.push(x);
+  }));
+  return out;
+}
+
+// Respuesta del sitio cuando no pudo abrir Compartir (navegador sin esa función).
+function pdEnvRespuestaSitio(msg) {
+  if (msg.ok) { toast("Listo.", "ok"); return; }
+  if (msg.cancelado) return;
+  toast((msg.error || "Este navegador no puede compartir archivos.") + " Usá Descargar archivos y Copiar mensaje.", "error");
+}
+
+async function pdEnvCompartir() {
+  const archivos = pdEnvListos();
+  const texto = $("pdEnvTexto").value;
+  if (!archivos.length) return;
+  if (window.top !== window) {
+    // El clic se propaga al sitio, que abre Compartir con estos archivos.
+    avisarSitio({ tipo: "bgp-enviar", texto: texto, archivos: archivos });
+    return;
+  }
+  try {
+    const files = archivos.map(a => new File([base64ABlob(a.base64, a.mime)], a.nombre, { type: a.mime }));
+    if (!navigator.canShare || !navigator.canShare({ files: files })) throw new Error("Este navegador no puede compartir archivos.");
+    await navigator.share({ files: files, text: texto });
+  } catch (e) {
+    if (e && e.name === "AbortError") return;
+    toast(msgErr(e) + " Usá Descargar archivos y Copiar mensaje.", "error");
+  }
+}
+
+function pdEnvDescargar() {
+  pdEnvListos().forEach((a, i) => setTimeout(() => {
+    const u = URL.createObjectURL(base64ABlob(a.base64, a.mime));
+    const link = el("a");
+    link.href = u;
+    link.download = a.nombre;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 30000);
+  }, i * 400));
+}
+
+async function pdEnvCopiar() {
+  const v = $("pdEnvTexto").value;
+  try { await navigator.clipboard.writeText(v); toast("Mensaje copiado.", "ok"); }
+  catch (e) { $("pdEnvTexto").select(); document.execCommand("copy"); toast("Mensaje copiado.", "ok"); }
+}
+
+$("pdEnvBtn").addEventListener("click", () => { if (!pdCargados) cargarPedidos(false).then(() => pdEnvAbrir()); else pdEnvAbrir(); });
+$("pdEnvRango").addEventListener("change", pdEnvPintar);
+$("pdEnvTodos").addEventListener("click", () => {
+  pdEnvPedidos().forEach(f => { const c = pdArchivosDe(f["Comprobantes de pago"]); if (c.length) { pdEnvMarcados[f["ID"]] = true; c.forEach(pdEnvBajar); } });
+  pdEnvPintar();
+});
+$("pdEnvNinguno").addEventListener("click", () => { pdEnvMarcados = {}; pdEnvPintar(); });
+$("pdEnvTexto").addEventListener("input", () => { pdEnvEditado = true; });
+$("pdEnvCompartir").addEventListener("click", pdEnvCompartir);
+$("pdEnvBajar").addEventListener("click", pdEnvDescargar);
+$("pdEnvCopiar").addEventListener("click", pdEnvCopiar);
+
 // Archivos compartidos desde WhatsApp (Compartir → Tesorería en el celular): bgpsammar.com los
 // recibe (sw.js) y los pasa con un mensaje "bgp-compartido". Quedan adjuntos en la caja de escribir.
 const pdCompartidosVistos = {};
@@ -12034,6 +12233,8 @@ window.addEventListener("message", e => {
     guardarToken(String(e.data.token));
     if (usuarioActual) limpiarDatosEnPantalla();
     arrancar();
+  } else if (e.data.tipo === "bgp-enviar-resultado") {
+    pdEnvRespuestaSitio(e.data);
   } else if (e.data.tipo === "bgp-compartido") {
     pdRecibirCompartido(e.data);
   } else if (e.data.tipo === "bgp-salir" && usuarioActual) {
