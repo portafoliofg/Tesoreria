@@ -22,7 +22,7 @@
       "text": "text",
       "url": "url",
       "files": [
-        { "name": "archivos", "accept": ["application/pdf", ".pdf", "image/*", "image/jpeg", "image/png"] }
+        { "name": "archivos", "accept": ["application/pdf", "image/*"] }
       ]
     }
   }
