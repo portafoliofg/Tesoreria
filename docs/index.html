@@ -440,6 +440,7 @@
             responder({ ok: false, error: "Este navegador no puede compartir archivos." });
             return;
           }
+          responder({ abierto: true });
           navigator.share({ files: files, text: String(d.texto || "") }).then(function () { responder({ ok: true }); }, function (err) {
             responder(err && err.name === "AbortError" ? { ok: false, cancelado: true } : { ok: false, error: (err && err.name === "NotAllowedError") ? "El navegador no dejó abrir Compartir." : "No se pudo compartir." });
           });

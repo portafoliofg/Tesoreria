@@ -4949,7 +4949,8 @@
       <span class="pd-lote-estado" id="pdEnvEstado"></span>
       <button type="button" class="secondary" id="pdEnvCopiar">Copiar mensaje</button>
       <button type="button" class="secondary" id="pdEnvBajar">Descargar archivos</button>
-      <button type="button" id="pdEnvCompartir" disabled>Enviar…</button>
+      <button type="button" class="secondary" id="pdEnvCompartir" disabled title="Abre la ventana Compartir del sistema (en Windows aparece WhatsApp solo si tenés la app instalada)">Compartir…</button>
+      <button type="button" id="pdEnvWsp" disabled title="Abre WhatsApp con el mensaje y descarga los comprobantes para arrastrarlos al chat">WhatsApp</button>
     </div>
   </div>
 </div>
@@ -12104,7 +12105,9 @@ function pdEnvPintar() {
   const errores = ids.filter(a => pdEnvArchivos[a.id] && pdEnvArchivos[a.id].error).length;
   $("pdEnvCompartir").disabled = !ids.length || bajando > 0;
   $("pdEnvBajar").disabled = !ids.length || bajando > 0;
-  $("pdEnvCompartir").textContent = ids.length ? "Enviar " + (ids.length - errores) + " comprobante(s)…" : "Enviar…";
+  $("pdEnvCompartir").textContent = "Compartir…";
+  $("pdEnvWsp").disabled = !ids.length || bajando > 0;
+  $("pdEnvWsp").textContent = ids.length ? "WhatsApp (" + (ids.length - errores) + " comprobante(s))" : "WhatsApp";
   $("pdEnvEstado").textContent = bajando ? "Preparando " + bajando + " archivo(s)…" : (errores ? errores + " archivo(s) no se pudieron bajar" : "");
 }
 
@@ -12130,10 +12133,26 @@ function pdEnvListos() {
 }
 
 // Respuesta del sitio cuando no pudo abrir Compartir (navegador sin esa función).
+let pdEnvReloj = null;
+
+// WhatsApp no recibe archivos por un link: se abre con el mensaje escrito (elegís el chat) y los
+// comprobantes se descargan para arrastrarlos. En la PC es lo que siempre anda.
+function pdEnvWhatsapp() {
+  const texto = $("pdEnvTexto").value;
+  const n = pdEnvListos().length;
+  if (!n) return;
+  window.open("https://api.whatsapp.com/send?text=" + encodeURIComponent(texto), "_blank");
+  try { navigator.clipboard.writeText(texto).catch(() => {}); } catch (e) {}
+  pdEnvDescargar();
+  toast("Se abrió WhatsApp con el mensaje y se descargaron " + n + " comprobante(s): elegí el chat y arrastrá los archivos desde Descargas.", "ok");
+}
+
 function pdEnvRespuestaSitio(msg) {
+  if (pdEnvReloj) { clearTimeout(pdEnvReloj); pdEnvReloj = null; }
+  if (msg.abierto) return;
   if (msg.ok) { toast("Listo.", "ok"); return; }
   if (msg.cancelado) return;
-  toast((msg.error || "Este navegador no puede compartir archivos.") + " Usá Descargar archivos y Copiar mensaje.", "error");
+  toast((msg.error || "Este navegador no puede compartir archivos.") + " Usá el botón WhatsApp.", "error");
 }
 
 async function pdEnvCompartir() {
@@ -12143,6 +12162,9 @@ async function pdEnvCompartir() {
   if (window.top !== window) {
     // El clic se propaga al sitio, que abre Compartir con estos archivos.
     avisarSitio({ tipo: "bgp-enviar", texto: texto, archivos: archivos });
+    // Si en 3 segundos el sitio no avisó que abrió Compartir, no se va a abrir.
+    if (pdEnvReloj) clearTimeout(pdEnvReloj);
+    pdEnvReloj = setTimeout(() => { pdEnvReloj = null; toast("No se abrió la ventana Compartir. Usá el botón WhatsApp.", "error"); }, 3000);
     return;
   }
   try {
@@ -12151,7 +12173,7 @@ async function pdEnvCompartir() {
     await navigator.share({ files: files, text: texto });
   } catch (e) {
     if (e && e.name === "AbortError") return;
-    toast(msgErr(e) + " Usá Descargar archivos y Copiar mensaje.", "error");
+    toast(msgErr(e) + " Usá el botón WhatsApp.", "error");
   }
 }
 
@@ -12185,6 +12207,7 @@ $("pdEnvTexto").addEventListener("input", () => { pdEnvEditado = true; });
 $("pdEnvCompartir").addEventListener("click", pdEnvCompartir);
 $("pdEnvBajar").addEventListener("click", pdEnvDescargar);
 $("pdEnvCopiar").addEventListener("click", pdEnvCopiar);
+$("pdEnvWsp").addEventListener("click", pdEnvWhatsapp);
 
 // Archivos compartidos desde WhatsApp (Compartir → Tesorería en el celular): bgpsammar.com los
 // recibe (sw.js) y los pasa con un mensaje "bgp-compartido". Quedan adjuntos en la caja de escribir.
