@@ -298,17 +298,70 @@ function pdMimeDeBytes_(bytes) {
   return { mime: 'application/octet-stream', ext: '' };
 }
 
+/** Nombre de campo comparable: "Texto ", "TEXTO", "Base 64" → "texto", "base64". */
+function pdClaveCampo_(k) {
+  return claveTexto(k).replace(/[^a-z0-9]/g, '');
+}
+
+/** Valor de un campo del Atajo como texto (un número, una lista o un diccionario también sirven). */
+function pdValorCampo_(v) {
+  if (v == null) return '';
+  if (typeof v === 'string') return v;
+  if (typeof v === 'number' || typeof v === 'boolean') return String(v);
+  if (Array.isArray(v)) return v.map(pdValorCampo_).filter(Boolean).join('\n');
+  return '';
+}
+
+/**
+ * Los campos del Atajo sin depender de cómo se escribieron los nombres (el teclado del iPhone
+ * pone mayúscula a la primera letra: "Texto", "Base64"). Si el archivo vino en un campo con
+ * otro nombre, se reconoce por ser un texto largo en base64.
+ */
+function pdCamposAtajo_(r) {
+  const d = {};
+  Object.keys(r || {}).forEach(k => {
+    const n = pdClaveCampo_(k);
+    const v = pdValorCampo_(r[k]);
+    if (n === 'clave' || n === 'key') d.clave = v;
+    else if (n === 'texto' || n === 'text' || n === 'pedido' || n === 'mensaje') d.texto = v;
+    else if (n === 'nombre' || n === 'name' || n === 'archivo') d.nombre = v;
+    else if (n === 'base64' || n === 'base' || n === 'pdf' || n === 'file') d.base64 = v;
+  });
+  if (!d.base64) {
+    Object.keys(r || {}).forEach(k => {
+      const v = pdValorCampo_(r[k]).replace(/\s+/g, '');
+      if (!d.base64 && v.length > 200 && /^[A-Za-z0-9+\/=_-]+$/.test(v)) d.base64 = v;
+    });
+  }
+  return d;
+}
+
+/** "accion, clave, Texto (vacío), base64 (12.345 letras)": para el aviso cuando falta algo. */
+function pdDescribirCampos_(r) {
+  return Object.keys(r || {}).map(k => {
+    const v = r[k];
+    if (pdClaveCampo_(k) === 'clave' || pdClaveCampo_(k) === 'accion') return k;
+    if (v != null && typeof v === 'object' && !Array.isArray(v)) return k + ' (diccionario)';
+    const t = pdValorCampo_(v);
+    return k + (t ? ' (' + t.length + ' letras)' : ' (vacío)');
+  }).join(', ') || 'ninguno';
+}
+
 /**
  * Lo que manda el Atajo (campos sueltos, más fácil de armar en el iPhone):
  * {accion: 'pedidoAtajo', clave, texto, nombre, base64}. Crea el pedido con el archivo.
  * Responde {ok, mensaje} para que el Atajo muestre el mensaje como notificación.
  */
-function pedidoDesdeAtajo_(d) {
+function pedidoDesdeAtajo_(recibido) {
+  const d = pdCamposAtajo_(recibido);
   const u = pdUsuarioDeClave_(d.clave);
   if (!u) return { ok: false, mensaje: 'La clave del atajo no es válida. Generá una nueva en Tesorería → Pedidos → Atajo del iPhone.' };
   const texto = pdTexto_(d.texto, 4000);
   const base64 = String(d.base64 || '').replace(/\s+/g, '');
-  if (!texto && !base64) return { ok: false, mensaje: 'No llegó ni el texto ni el archivo.' };
+  if (!texto && !base64) {
+    return { ok: false, mensaje: 'No llegó ni el texto ni el archivo. Campos recibidos: ' + pdDescribirCampos_(recibido) +
+      '. Revisá en "Obtener contenido de URL" que los campos texto y base64 tengan las variables (burbujas de color).' };
+  }
   let bytes = null, tipoArch = null, nombre = '';
   if (base64) {
     try { bytes = Utilities.base64Decode(base64); } catch (e) { return { ok: false, mensaje: 'El archivo no llegó bien. Revisá el paso "Codificar en Base64" del atajo.' }; }

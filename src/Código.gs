@@ -184,7 +184,7 @@ function doPost(e) {
   let pedido = {};
   try { pedido = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) {}
   // Atajo del iPhone (Pedidos.gs): entra con su clave personal, no con una sesión.
-  if (pedido.accion === 'pedidoAtajo') {
+  if (String(pedido.accion || pedido.Accion || pedido['Acción'] || pedido['acción'] || '').trim().toLowerCase() === 'pedidoatajo') {
     let r;
     try { r = pedidoDesdeAtajo_(pedido); } catch (err) { r = { ok: false, mensaje: 'Error en Tesorería: ' + err.message }; }
     return ContentService.createTextOutput(respuesta(r)).setMimeType(ContentService.MimeType.JSON);

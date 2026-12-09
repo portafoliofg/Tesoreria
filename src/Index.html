@@ -2885,6 +2885,27 @@
   .pd-soltar { position: absolute; inset: 0; background: rgba(var(--primary-rgb), .12); border: 2px dashed var(--primary); border-radius: var(--radius); display: flex; align-items: center; justify-content: center; font-weight: 600; color: var(--primary); font-size: 15px; pointer-events: none; z-index: 5; }
   .pd-soltar[hidden] { display: none; }
   .pd-vacio { margin: auto; text-align: center; color: var(--muted); font-size: 13.5px; max-width: 420px; line-height: 1.5; }
+  #modalPdLote .modal { max-width: 1320px; width: calc(100vw - 32px); }
+  .pd-lote-tabla td input[type=text] { border-color: var(--border-strong); background-color: var(--surface); padding: 0 8px; }
+  .pd-lote-soltar { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 18px; margin-bottom: 14px; border: 2px dashed var(--border-strong); border-radius: var(--radius); color: var(--muted); font-size: 13.5px; background: var(--surface-2); }
+  .pd-lote-soltar.sobre { border-color: var(--primary); background: var(--primary-soft); color: var(--primary); }
+  .pd-lote-tabla { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .pd-lote-tabla th { text-align: left; font-size: 11.5px; font-weight: 600; color: var(--muted); padding: 6px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  .pd-lote-tabla td { padding: 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  .pd-lote-tabla td select, .pd-lote-tabla td input { margin-top: 0; height: 34px; font-size: 13px; }
+  .pd-lote-tabla td:nth-child(1) { min-width: 180px; max-width: 240px; }
+  .pd-lote-tabla td:nth-child(2) { min-width: 240px; }
+  .pd-lote-tabla td:nth-child(3) { width: 140px; }
+  .pd-lote-tabla td:nth-child(4) { min-width: 170px; }
+  .pd-lote-tabla td:nth-child(5) { width: 130px; }
+  .pd-lote-tabla td:nth-child(6) { width: 130px; }
+  .pd-lote-tabla td:nth-child(7) { width: 70px; text-align: center; }
+  .pd-lote-arch .link-btn { white-space: normal; text-align: left; word-break: break-word; }
+  .pd-lote-leido { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+  .pd-lote-aviso { color: var(--warn); }
+  .pd-lote-tabla .pd-x { height: 28px; width: 28px; padding: 0; border-radius: 50%; background: transparent; color: var(--muted); box-shadow: none; font-size: 18px; }
+  .pd-lote-tabla .pd-x:hover { background: rgba(var(--bad-rgb), .12); color: var(--bad); }
+  .pd-lote-estado { margin-right: auto; font-size: 12.5px; color: var(--muted); }
   .atajo-clave { margin-bottom: 14px; }
   .atajo-fila { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
   .atajo-et { flex: none; width: 120px; font-size: 12.5px; color: var(--muted); }
@@ -3193,6 +3214,7 @@
           <label><input type="radio" name="pdFiltro" value="todos"><span>Todos</span></label>
         </div>
         <input type="search" id="pdBuscar" class="pd-buscar" placeholder="Buscar…" aria-label="Buscar en los pedidos">
+        <button type="button" id="pdLoteBtn" title="Elegir varios comprobantes del banco y asignar cada uno a su pedido">Comprobantes de pago</button>
         <button class="secondary" type="button" id="pdAtajo" title="Mandar PDF desde WhatsApp en el iPhone (Compartir → Tesorería)">Atajo del iPhone</button>
         <button class="secondary" type="button" id="pdActualizar">Actualizar</button>
       </div>
@@ -4860,6 +4882,29 @@
         <li>Agregá <b>Obtener valor de diccionario</b>: clave <code>mensaje</code>. Y después <b>Mostrar notificación</b> con ese <b>Valor de diccionario</b>.</li>
       </ol>
       <p class="hint">Para usarlo: en WhatsApp mantené apretado el PDF → <b>Compartir</b> → <b>Tesorería</b> (si no está, deslizá hasta el final de la lista de acciones). Escribí el pedido y listo: aparece en Pedidos con el PDF, a tu nombre.</p>
+    </div>
+  </div>
+</div>
+
+<!-- Pedidos: varios comprobantes de pago de una vez, cada uno a su pedido (pdLote*). -->
+<div class="modal-overlay" id="modalPdLote">
+  <div class="modal ancho pd-lote-modal" role="dialog" aria-modal="true" aria-labelledby="pdLoteTitulo">
+    <div class="modal__head">
+      <div><h3 id="pdLoteTitulo">Comprobantes de pago</h3><div class="sub-dato">Elegí los comprobantes que bajaste del banco: se leen solos y cada uno se asigna al pedido con el mismo importe. Revisá y guardá todos juntos.</div></div>
+      <button class="modal__close" data-cerrar="modalPdLote" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="pd-lote-soltar" id="pdLoteSoltar">
+        <div><b>Arrastrá acá los comprobantes</b> (PDF o fotos) o</div>
+        <button type="button" class="secondary small" id="pdLoteElegir">Elegir archivos</button>
+        <input type="file" id="pdLoteArchivos" accept="application/pdf,.pdf,image/*" multiple hidden>
+      </div>
+      <div id="pdLoteLista"></div>
+    </div>
+    <div class="modal__foot">
+      <span class="pd-lote-estado" id="pdLoteEstado"></span>
+      <button type="button" class="secondary" data-cerrar="modalPdLote">Cancelar</button>
+      <button type="button" id="pdLoteGuardar" disabled>Guardar</button>
     </div>
   </div>
 </div>
@@ -11663,6 +11708,284 @@ $("pdAtajo").addEventListener("click", () => {
   runJson("estadoAtajo", {}).then(pdPintarAtajo)
     .catch(err => $("atajoClaveBox").replaceChildren(nodoError("No se pudo leer: " + msgErr(err))));
 });
+
+// ----- Varios comprobantes de pago de una vez (desde la PC) -----
+// Se eligen o arrastran los comprobantes que bajaron del home banking. Cada uno se lee con el mismo
+// lector de la Carga (texto del PDF, o OCR si es una foto) y se asigna al pedido pendiente con el
+// mismo importe. Se revisa en una tabla y "Guardar" registra el pago de cada pedido y le sube su
+// comprobante (Drive: Pedidos/AAAA-MM). Un pedido puede llevar varios comprobantes.
+let pdLote = [];        // [{id, archivo, estado: "leyendo"|"listo"|"error", leido, pedidoId, fecha, cuenta, operacion, monto, error}]
+let pdLoteGuardando = false;
+let pdLoteN = 0;
+
+function pdNumeroMonto(s) {
+  return Math.abs(parseImporte(String(s || ""))) || 0;
+}
+
+function pdEtiquetaPedido(f) {
+  const partes = ["#" + f["N°"]];
+  if (f["Destinatario"]) partes.push(f["Destinatario"]);
+  if (f["Monto"]) partes.push(pdSimbolo(f));
+  const txt = String(f["Texto"] || "").replace(/\s+/g, " ");
+  if (!f["Destinatario"] && txt) partes.push(txt.length > 48 ? txt.substring(0, 46) + "…" : txt);
+  if ((f["Estado"] || "Pendiente") === "Pagado") partes.push("(ya pagado: suma el comprobante)");
+  return partes.join(" · ");
+}
+
+function pdLotePedidosElegibles() {
+  return pdDatos.filter(f => (f["Estado"] || "Pendiente") !== "Anulado")
+    .sort((a, b) => {
+      const pa = (a["Estado"] || "Pendiente") === "Pendiente" ? 0 : 1, pb = (b["Estado"] || "Pendiente") === "Pendiente" ? 0 : 1;
+      return pa - pb || (parseInt(b["N°"], 10) || 0) - (parseInt(a["N°"], 10) || 0);
+    });
+}
+
+// Pedido pendiente que mejor corresponde al comprobante: mismo importe (y moneda), y si hay
+// varios, el que comparte más palabras con el destinatario o el texto. Sin repetir los ya usados.
+function pdLoteSugerir(leido, usados) {
+  if (!leido || !leido.monto) return "";
+  const cand = pdDatos.filter(f => (f["Estado"] || "Pendiente") === "Pendiente" && !usados[f["ID"]] &&
+    Math.abs(pdNumeroMonto(f["Monto"]) - leido.monto) < 0.5 && (f["Moneda"] || "Pesos") === leido.moneda);
+  if (cand.length <= 1) return cand.length ? cand[0]["ID"] : "";
+  const palabras = s => normalizar(s || "").split(/[^A-Z0-9]+/).filter(w => w.length >= 4);
+  const delComp = palabras(leido.destinatario + " " + leido.texto.substring(0, 1500));
+  const puntaje = f => palabras(f["Destinatario"] + " " + f["Texto"]).filter(w => delComp.indexOf(w) >= 0).length;
+  cand.sort((a, b) => puntaje(b) - puntaje(a));
+  return cand[0]["ID"];
+}
+
+// N° de operación cuando el lector no lo encontró: "Número de operación: 9911", "Comprobante N° 123456"…
+function pdOperacionDeTexto(texto) {
+  const m = /(?:operaci[oó]n|comprobante|referencia|transacci[oó]n|control)\b[^\d\n]{0,25}(\d[\d-]{3,})/i.exec(String(texto || ""));
+  return m ? m[1] : "";
+}
+
+async function pdLoteLeer(archivo) {
+  let texto = "";
+  const esPdf = mimeDe(archivo) === "application/pdf";
+  if (esPdf) texto = await textoDePdf(archivo);
+  if (texto.length < 60) {
+    try { texto = await ocrFromFile(archivo, await workerOcrNumero(0), {}); } catch (e) { if (!texto) throw e; }
+  }
+  const banco = detectarBanco(texto);
+  const p = clasificarYParsear(texto, banco ? banco.nombre : "", "Transferencia");
+  const d = p.datos || {};
+  const cuenta = p.ladoOrigen ? buscarCuentaPara(p.ladoOrigen, null) : null;
+  const fechaDma = String(d["Fecha del Movimiento"] || "").trim().split(" ")[0];
+  return {
+    texto: texto,
+    monto: pdNumeroMonto(d["Monto"]),
+    moneda: monedaDeTexto(d["Moneda"] || "") === "USD" ? "USD" : "Pesos",
+    fecha: /^\d{2}\/\d{2}\/\d{4}$/.test(fechaDma) ? fechaDma : "",
+    destinatario: String(d["Destinatario"] || d["Contraparte"] || "").trim(),
+    operacion: String(d["N° de Referencia"] || "").trim() || pdOperacionDeTexto(texto),
+    cuenta: cuenta ? (cuenta["Banco"] || "") + " · " + etiquetaCuenta(cuenta) : ""
+  };
+}
+
+function pdLoteAbrir(archivosIniciales) {
+  if (pdLoteGuardando) { abrirModal("modalPdLote"); return; }
+  pdLote = [];
+  pdLotePintar();
+  abrirModal("modalPdLote");
+  if (archivosIniciales && archivosIniciales.length) pdLoteAgregar(archivosIniciales);
+}
+
+async function pdLoteAgregar(files) {
+  const lista = Array.from(files || []).filter(Boolean);
+  if (!lista.length || !pdArchivosValidos(lista)) return;
+  if (!pdCargados) await cargarPedidos(false);
+  const nuevos = lista.map(a => ({ id: ++pdLoteN, archivo: a, estado: "leyendo", leido: null, pedidoId: "", fecha: "", cuenta: "", operacion: "", monto: "" }));
+  pdLote = pdLote.concat(nuevos);
+  pdLotePintar();
+  // De a uno: el OCR es pesado y así se ve el avance.
+  for (const it of nuevos) {
+    try {
+      it.leido = await pdLoteLeer(it.archivo);
+      const usados = {};
+      pdLote.forEach(x => { if (x !== it && x.pedidoId) usados[x.pedidoId] = true; });
+      it.pedidoId = pdLoteSugerir(it.leido, usados);
+      it.fecha = it.leido.fecha;
+      it.cuenta = it.leido.cuenta;
+      it.operacion = it.leido.operacion;
+      it.monto = it.leido.monto ? montoTexto(it.leido.monto) : "";
+      it.estado = "listo";
+    } catch (e) {
+      it.estado = "listo";
+      it.leido = null;
+      it.error = "No se pudo leer: elegí el pedido a mano.";
+    }
+    pdLotePintar();
+  }
+}
+
+function pdLoteFila(it, pedidos, cuentas) {
+  const tr = el("tr");
+  // Archivo: se puede abrir para mirarlo antes de asignarlo.
+  const tdA = el("td", "pd-lote-arch");
+  const ver = el("button", "link-btn", it.archivo.name);
+  ver.type = "button";
+  ver.title = "Abrir el comprobante";
+  ver.addEventListener("click", () => { const u = URL.createObjectURL(it.archivo); window.open(u, "_blank"); setTimeout(() => URL.revokeObjectURL(u), 60000); });
+  tdA.append(ver);
+  if (it.estado === "leyendo") tdA.append(el("div", "pd-lote-leido", "Leyendo…"));
+  else if (it.leido) {
+    const l = it.leido;
+    tdA.append(el("div", "pd-lote-leido", [l.fecha, l.monto ? (l.moneda === "USD" ? "US$ " : "$ ") + montoTexto(l.monto) : "", l.destinatario].filter(Boolean).join(" · ") || "No se encontraron datos"));
+  }
+  if (it.error) tdA.append(el("div", "pd-lote-leido msg-error", it.error));
+  tr.append(tdA);
+
+  const tdP = el("td");
+  const sel = pdSelect([{ v: "", t: "Elegí el pedido…" }].concat(pedidos.map(f => ({ v: f["ID"], t: pdEtiquetaPedido(f) }))), it.pedidoId);
+  sel.disabled = it.estado === "leyendo" || pdLoteGuardando;
+  sel.addEventListener("change", () => {
+    it.pedidoId = sel.value;
+    const f = pdDatos.find(x => x["ID"] === sel.value);
+    if (f && !it.monto && f["Monto"]) it.monto = f["Monto"];
+    pdLotePintar();
+  });
+  tdP.append(sel);
+  const f = pdDatos.find(x => x["ID"] === it.pedidoId);
+  if (f && it.leido && it.leido.monto && f["Monto"] && (Math.abs(pdNumeroMonto(f["Monto"]) - it.leido.monto) >= 0.5 || (f["Moneda"] || "Pesos") !== it.leido.moneda)) {
+    tdP.append(el("div", "pd-lote-leido pd-lote-aviso", "Ojo: el pedido es por " + pdSimbolo(f) + " y el comprobante por " + (it.leido.moneda === "USD" ? "US$ " : "$ ") + montoTexto(it.leido.monto) + "."));
+  }
+  tr.append(tdP);
+
+  const tdF = el("td");
+  const fecha = el("input");
+  fecha.type = "date";
+  fecha.value = it.fecha ? dmaAIsoCliente(it.fecha) : hoyIso();
+  if (!it.fecha) it.fecha = isoADma(fecha.value);
+  fecha.disabled = pdLoteGuardando;
+  fecha.addEventListener("change", () => { it.fecha = fecha.value ? isoADma(fecha.value) : ""; });
+  tdF.append(fecha);
+  tr.append(tdF);
+
+  const tdC = el("td");
+  const cta = pdSelect(cuentas, it.cuenta);
+  if (it.cuenta && cta.value !== it.cuenta) { const op = el("option", null, it.cuenta); op.value = it.cuenta; cta.append(op); cta.value = it.cuenta; }
+  cta.disabled = pdLoteGuardando;
+  cta.addEventListener("change", () => { it.cuenta = cta.value; });
+  tdC.append(cta);
+  tr.append(tdC);
+
+  const tdO = el("td");
+  const op = pdInput(it.operacion, "N° de operación");
+  op.disabled = pdLoteGuardando;
+  op.addEventListener("input", () => { it.operacion = op.value; });
+  tdO.append(op);
+  tr.append(tdO);
+
+  const tdM = el("td");
+  const monto = pdInput(it.monto, "0,00");
+  monto.inputMode = "decimal";
+  monto.disabled = pdLoteGuardando;
+  monto.addEventListener("input", () => { it.monto = monto.value; });
+  tdM.append(monto);
+  tr.append(tdM);
+
+  const tdX = el("td");
+  if (it.estado === "guardado") tdX.append(el("span", "badge badge-guardado", "Guardado"));
+  else if (it.estado === "fallo") { const b = el("span", "badge badge-error", "Error"); b.title = it.error || ""; tdX.append(b); }
+  else {
+    const x = el("button", "pd-x", "×");
+    x.type = "button";
+    x.title = "Sacar de la lista";
+    x.disabled = pdLoteGuardando;
+    x.addEventListener("click", () => { pdLote = pdLote.filter(y => y !== it); pdLotePintar(); });
+    tdX.append(x);
+  }
+  tr.append(tdX);
+  return tr;
+}
+
+function dmaAIsoCliente(dma) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(dma || ""));
+  return m ? m[3] + "-" + m[2] + "-" + m[1] : "";
+}
+
+function pdLotePintar() {
+  const box = $("pdLoteLista");
+  box.replaceChildren();
+  const pendientes = pdLote.filter(it => it.estado !== "guardado");
+  if (pdLote.length) {
+    const pedidos = pdLotePedidosElegibles();
+    const cuentas = pdOpcionesCuenta();
+    const tabla = el("table", "pd-lote-tabla");
+    const cab = el("tr");
+    ["Comprobante", "Pedido", "Fecha de pago", "Cuenta", "N° de operación", "Monto", ""].forEach(t => cab.append(el("th", null, t)));
+    const thead = el("thead");
+    thead.append(cab);
+    const tbody = el("tbody");
+    pdLote.forEach(it => tbody.append(pdLoteFila(it, pedidos, cuentas)));
+    tabla.append(thead, tbody);
+    box.append(envolverTabla(tabla));
+  }
+  const listos = pendientes.filter(it => it.estado === "listo" && it.pedidoId);
+  const leyendo = pdLote.filter(it => it.estado === "leyendo").length;
+  const sinPedido = pendientes.filter(it => it.estado === "listo" && !it.pedidoId).length;
+  const pedidosDistintos = {};
+  listos.forEach(it => { pedidosDistintos[it.pedidoId] = true; });
+  $("pdLoteGuardar").disabled = pdLoteGuardando || !listos.length || leyendo > 0;
+  $("pdLoteGuardar").textContent = listos.length
+    ? "Guardar " + listos.length + " comprobante(s) en " + Object.keys(pedidosDistintos).length + " pedido(s)"
+    : "Guardar";
+  $("pdLoteEstado").textContent = leyendo ? "Leyendo " + leyendo + " comprobante(s)…"
+    : (sinPedido ? sinPedido + " sin pedido (no se guardan)" : "");
+}
+
+async function pdLoteGuardar() {
+  const filas = pdLote.filter(it => it.estado === "listo" && it.pedidoId);
+  if (!filas.length || pdLoteGuardando) return;
+  pdLoteGuardando = true;
+  pdLotePintar();
+  const pagadosAhora = {};
+  let ok = 0, mal = 0;
+  for (const it of filas) {
+    $("pdLoteEstado").textContent = "Guardando " + (ok + mal + 1) + " de " + filas.length + "…";
+    try {
+      let f = pdDatos.find(x => x["ID"] === it.pedidoId);
+      if (!f) throw new Error("El pedido ya no está. Tocá Actualizar.");
+      // El primer comprobante de un pedido pendiente registra el pago; los demás se suman.
+      if ((f["Estado"] || "Pendiente") === "Pendiente" && !pagadosAhora[f["ID"]]) {
+        const fecha = it.fecha || isoADma(hoyIso());
+        const r = await runJson("registrarPagoPedido", { id: f["ID"], fecha: fecha, cuenta: it.cuenta || "",
+          medio: ["Transferencia", "Depósito", "Cheque", "Efectivo"].indexOf(f["Tipo"]) >= 0 ? f["Tipo"] : "Transferencia",
+          operacion: it.operacion || "", monto: it.monto || "", notas: "" });
+        pagadosAhora[f["ID"]] = true;
+        pdReemplazar(r.pedido);
+      }
+      const base64 = await archivoABase64(it.archivo);
+      const s = await runJson("subirArchivoPedido", { id: it.pedidoId, rol: "pago", nombre: it.archivo.name || "comprobante.pdf", mime: mimeDe(it.archivo), base64: base64 });
+      pdReemplazar(s.pedido);
+      it.estado = "guardado";
+      ok++;
+    } catch (e) {
+      it.estado = "fallo";
+      it.error = msgErr(e);
+      mal++;
+    }
+    pdLotePintar();
+  }
+  pdLoteGuardando = false;
+  pdLotePintar();
+  $("pdLoteEstado").textContent = ok + " guardado(s)" + (mal ? " · " + mal + " con error (pasá el mouse por “Error”)" : "");
+  toast(ok + " comprobante(s) guardados en " + Object.keys(pagadosAhora).length + " pedido(s) pagado(s)" + (mal ? "; " + mal + " con error." : "."), mal ? "error" : "ok");
+  if (!mal) setTimeout(() => { if (!pdLoteGuardando && pdLote.every(it => it.estado === "guardado")) cerrarModal("modalPdLote"); }, 1400);
+}
+
+$("pdLoteBtn").addEventListener("click", () => pdLoteAbrir());
+$("pdLoteElegir").addEventListener("click", () => $("pdLoteArchivos").click());
+$("pdLoteArchivos").addEventListener("change", () => { pdLoteAgregar($("pdLoteArchivos").files); $("pdLoteArchivos").value = ""; });
+$("pdLoteGuardar").addEventListener("click", pdLoteGuardar);
+(function () {
+  const z = $("pdLoteSoltar");
+  const conArchivos = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf("Files") >= 0;
+  z.addEventListener("dragover", e => { if (!conArchivos(e)) return; e.preventDefault(); z.classList.add("sobre"); });
+  z.addEventListener("dragleave", () => z.classList.remove("sobre"));
+  z.addEventListener("drop", e => { if (!conArchivos(e)) return; e.preventDefault(); z.classList.remove("sobre"); pdLoteAgregar(e.dataTransfer.files); });
+})();
 
 // Archivos compartidos desde WhatsApp (Compartir → Tesorería en el celular): bgpsammar.com los
 // recibe (sw.js) y los pasa con un mensaje "bgp-compartido". Quedan adjuntos en la caja de escribir.
