@@ -4929,6 +4929,16 @@
         <li>Agregá <b>Mostrar resultado</b> con ese <b>Valor de diccionario</b>.</li>
       </ol>
       <p class="hint">Para usarlo: tocalo en la app Atajos, decí <b>“Oye Siri, pedidos pendientes”</b>, o ponelo en la pantalla de inicio: mantené apretado un lugar vacío → <b>+</b> (arriba) → <b>Atajos</b> → elegí <b>Pedidos pendientes</b>.</p>
+      <h4 class="atajo-sub">Widget que dice “Sin pedidos” o “Tenés N pedidos”</h4>
+      <p class="hint" style="margin-top:0">El widget de Atajos solo muestra un botón. Para ver el texto en la pantalla de inicio se usa la app gratuita <b>Scriptable</b>; se actualiza sola cada 15 minutos aprox. (lo decide el iPhone) y al tocarlo abre Tesorería.</p>
+      <ol class="atajo-pasos">
+        <li>Instalá <b>Scriptable</b> desde la App Store.</li>
+        <li>Tocá <b>Copiar script del widget</b> (abajo) y mandatelo al iPhone (por ejemplo por WhatsApp a vos mismo). Si la clave no aparece arriba, el script dice <code>PEGÁ ACÁ TU CLAVE</code>: reemplazalo por tu clave, entre las comillas.</li>
+        <li>En Scriptable tocá <b>+</b>, pegá el script y ponele de nombre <b>Pedidos</b> (arriba). Tocá ▶ para probarlo.</li>
+        <li>En la pantalla de inicio: mantené apretado un lugar vacío → <b>+</b> → <b>Scriptable</b> → elegí el tamaño → <b>Agregar</b>. Después mantené apretado el widget → <b>Editar widget</b> → <b>Script: Pedidos</b>.</li>
+      </ol>
+      <div class="pd-acciones"><button type="button" class="small" id="atajoWidgetCopiar">Copiar script del widget</button></div>
+      <textarea id="atajoWidgetTexto" rows="8" hidden readonly style="width:100%;margin-top:8px;font-family:monospace;font-size:11.5px"></textarea>
     </div>
   </div>
 </div>
@@ -11834,6 +11844,7 @@ function pdSeleccionar(nodo) {
 
 function pdPintarAtajo(res) {
   const box = $("atajoClaveBox");
+  pdAtajoUltimo = { url: res.url || pdAtajoUltimo.url, clave: res.clave || "" };
   box.replaceChildren();
   box.append(pdCopiarFila("Dirección (URL)", res.url));
   if (res.clave) {
@@ -11869,6 +11880,77 @@ $("pdAtajo").addEventListener("click", () => {
   runJson("estadoAtajo", {}).then(pdPintarAtajo)
     .catch(err => $("atajoClaveBox").replaceChildren(nodoError("No se pudo leer: " + msgErr(err))));
 });
+
+// ----- Widget de pedidos (Scriptable, iPhone) -----
+// El widget de Atajos solo muestra un botón; para que diga "Sin pedidos" o "Tenés N pedidos" se usa
+// la app gratuita Scriptable. Este es el script que se copia ahí (con la dirección y la clave).
+let pdAtajoUltimo = { url: "", clave: "" };
+
+function pdScriptWidget(url, clave) {
+  return [
+    "// Tesorería · Pedidos pendientes (widget de Scriptable)",
+    "const URL_APP = " + JSON.stringify(url) + ";",
+    "const CLAVE = " + JSON.stringify(clave || "PEGÁ ACÁ TU CLAVE") + ";",
+    "",
+    "let r;",
+    "try {",
+    "  const req = new Request(URL_APP);",
+    "  req.method = \"POST\";",
+    "  req.headers = { \"Content-Type\": \"application/json\" };",
+    "  req.body = JSON.stringify({ accion: \"pedidosAtajo\", clave: CLAVE });",
+    "  r = await req.loadJSON();",
+    "} catch (e) {",
+    "  r = { ok: false, resumen: \"Sin conexión con Tesorería\" };",
+    "}",
+    "const chico = config.widgetFamily === \"small\";",
+    "const w = new ListWidget();",
+    "w.backgroundColor = new Color(r.ok && r.cantidad ? \"#7a3b12\" : \"#1f3d2b\");",
+    "w.url = \"https://bgpsammar.com\";",
+    "w.setPadding(14, 14, 12, 14);",
+    "const tit = w.addText(\"Pedidos\");",
+    "tit.font = Font.semiboldSystemFont(11);",
+    "tit.textColor = new Color(\"#ffffff\", 0.7);",
+    "w.addSpacer(4);",
+    "const res = w.addText(r.ok ? r.resumen : (r.resumen || r.mensaje || \"Sin datos\"));",
+    "res.font = Font.boldSystemFont(chico ? 15 : 17);",
+    "res.textColor = Color.white();",
+    "res.minimumScaleFactor = 0.7;",
+    "(r.items || []).slice(0, chico ? 2 : (config.widgetFamily === \"large\" ? 10 : 3)).forEach(t => {",
+    "  w.addSpacer(3);",
+    "  const l = w.addText(t);",
+    "  l.font = Font.systemFont(chico ? 11 : 12);",
+    "  l.textColor = new Color(\"#ffffff\", 0.9);",
+    "  l.lineLimit = 1;",
+    "});",
+    "w.addSpacer();",
+    "const f = new DateFormatter();",
+    "f.dateFormat = \"HH:mm\";",
+    "const pie = w.addText(\"Actualizado \" + f.string(new Date()));",
+    "pie.font = Font.systemFont(9);",
+    "pie.textColor = new Color(\"#ffffff\", 0.6);",
+    "w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);",
+    "if (config.runsInWidget) Script.setWidget(w);",
+    "else await w.presentMedium();",
+    "Script.complete();"
+  ].join("\n");
+}
+
+function pdCopiarScriptWidget() {
+  const s = pdScriptWidget(pdAtajoUltimo.url, pdAtajoUltimo.clave);
+  const listo = () => toast(pdAtajoUltimo.clave ? "Script copiado con tu clave." : "Script copiado. Reemplazá PEGÁ ACÁ TU CLAVE por tu clave.", "ok");
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(listo, () => pdMostrarScriptWidget(s));
+  else pdMostrarScriptWidget(s);
+}
+
+function pdMostrarScriptWidget(s) {
+  const t = $("atajoWidgetTexto");
+  t.hidden = false;
+  t.value = s;
+  t.focus();
+  t.select();
+}
+
+$("atajoWidgetCopiar").addEventListener("click", pdCopiarScriptWidget);
 
 // ----- Varios comprobantes de pago de una vez (desde la PC) -----
 // Se eligen o arrastran los comprobantes que bajaron del home banking. Cada uno se lee con el mismo

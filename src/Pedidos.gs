@@ -591,7 +591,11 @@ function pedidosDesdeAtajo_(recibido) {
       ' · ' + corto(f['Texto'] || f['Destinatario'] || '')));
   }
   const texto = l.join('\n');
-  return { ok: true, cantidad: pend.length, texto: texto, mensaje: texto };
+  // Para el widget (Scriptable): una frase y una línea corta por pedido.
+  const resumen = pend.length ? 'Tenés ' + (pend.length === 1 ? '1 pedido pendiente' : pend.length + ' pedidos pendientes') : 'Sin pedidos pendientes';
+  const items = pend.slice(0, 10).map(f => '#' + f['N°'] + (monto(f, 'Monto') ? ' · ' + monto(f, 'Monto') : '') + ' · ' +
+    corto(f['Destinatario'] || f['Texto'] || '(solo archivo)'));
+  return { ok: true, cantidad: pend.length, texto: texto, mensaje: texto, resumen: resumen, items: items };
 }
 
 function pedidoDesdeAtajo_(recibido) {
