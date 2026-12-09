@@ -11853,6 +11853,14 @@ function pdPintarAtajo(res) {
   } else {
     box.append(el("p", "hint", res.tiene ? "Ya tenés una clave generada (no se muestra de nuevo). Si armás el atajo en otro iPhone o la perdiste, generá una nueva." : "Generá tu clave personal: con ella el atajo carga los pedidos a tu nombre."));
   }
+  // El script del widget (Scriptable), a mano: los pasos están más abajo en la ventana.
+  const fw = el("div", "atajo-fila");
+  fw.append(el("span", "atajo-et", "Widget"), el("code", "atajo-val", res.clave ? "Script para Scriptable (con tu clave)" : "Script para Scriptable (le falta tu clave)"));
+  const bw = el("button", "small", "Copiar script del widget");
+  bw.type = "button";
+  bw.addEventListener("click", pdCopiarScriptWidget);
+  fw.append(bw);
+  box.append(fw);
   const acc = el("div", "pd-acciones");
   const gen = el("button", "small", res.tiene ? "Generar una clave nueva" : "Generar mi clave");
   gen.type = "button";
@@ -11946,6 +11954,7 @@ function pdMostrarScriptWidget(s) {
   const t = $("atajoWidgetTexto");
   t.hidden = false;
   t.value = s;
+  t.scrollIntoView({ block: "center" });
   t.focus();
   t.select();
 }
