@@ -230,3 +230,100 @@ function archivoDePedido_(id) {
   return leerFilas_(SHEET_PEDIDOS, HEADERS_PEDIDOS).some(f =>
     pdArchivos_(f['Archivos']).some(a => a.id === id) || pdArchivos_(f['Comprobantes de pago']).some(a => a.id === id));
 }
+
+// ======================= Atajo del iPhone =======================
+// En iPhone una página web no puede aparecer en "Compartir". En su lugar, un Atajo de Apple
+// ("Tesorería", en la hoja de compartir) manda el PDF y el texto del pedido directo acá, con un
+// POST a la dirección de la app (doPost, accion "pedidoAtajo"). Para saber quién lo manda, cada
+// usuario genera en Pedidos una clave personal; se guarda solo su hash (Propiedades del script,
+// ATAJO_<id de usuario>). Generar una nueva invalida la anterior.
+const PROP_ATAJO = 'ATAJO_';
+const URL_APP_RESPALDO = 'https://script.google.com/macros/s/AKfycbzHN2YsUy94lXMT0RcSLfnuXQzx9j9ov4MleXNQhyPAKr7-tEwLIGEmnYcKaeA7pmh2IQ/exec';
+
+function pdHashAtajo_(clave) {
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'atajo|' + String(clave || '').trim(), Utilities.Charset.UTF_8));
+}
+
+function pdUrlApp_() {
+  try { const u = ScriptApp.getService().getUrl(); if (u && /\/exec$/.test(u)) return u; } catch (e) {}
+  return URL_APP_RESPALDO;
+}
+
+/** ¿Tiene clave el usuario? Y la dirección que va en el Atajo. */
+function estadoAtajo_(d, u) {
+  return { ok: true, tiene: !!propiedades_().getProperty(PROP_ATAJO + u['ID']), url: pdUrlApp_() };
+}
+
+/** d.quitar: borra la clave. Si no, genera una nueva (se muestra una sola vez). */
+function claveAtajo_(d, u) {
+  const p = propiedades_();
+  if (d && d.quitar) {
+    p.deleteProperty(PROP_ATAJO + u['ID']);
+    registrar_(u, 'Atajo del iPhone', 'Clave del atajo quitada', u['ID'], '', '');
+    return { ok: true, tiene: false, url: pdUrlApp_() };
+  }
+  const clave = (Utilities.getUuid() + Utilities.getUuid()).split('-').join('').substring(0, 40);
+  p.setProperty(PROP_ATAJO + u['ID'], pdHashAtajo_(clave));
+  registrar_(u, 'Atajo del iPhone', 'Clave del atajo generada', u['ID'], '', '');
+  return { ok: true, tiene: true, clave: clave, url: pdUrlApp_() };
+}
+
+function pdUsuarioDeClave_(clave) {
+  const c = String(clave || '').trim();
+  if (c.length < 20) return null;
+  const hash = pdHashAtajo_(c);
+  const props = propiedades_();
+  return leerUsuarios_().find(x => x['Activo'] === 'Sí' && props.getProperty(PROP_ATAJO + x['ID']) === hash) || null;
+}
+
+/** Tipo y monto del texto ("Transferir $ 850.000…", "Depositar U$S 2.000"), como en la pantalla. */
+function pdLeerTexto_(t) {
+  const n = claveTexto(t);
+  let tipo = 'Pago';
+  if (n.indexOf('deposit') >= 0) tipo = 'Depósito';
+  else if (n.indexOf('transfer') >= 0) tipo = 'Transferencia';
+  else if (/e-?cheq|cheque/.test(n)) tipo = 'Cheque';
+  else if (n.indexOf('efectivo') >= 0) tipo = 'Efectivo';
+  const m = /(u\$s|us\$|usd|\$)\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)/i.exec(String(t || ''));
+  return { tipo: tipo, monto: m ? m[2] : '', moneda: m && /u/i.test(m[1]) ? 'USD' : 'Pesos' };
+}
+
+/** Tipo de archivo por sus primeros bytes (el Atajo no siempre manda la extensión). */
+function pdMimeDeBytes_(bytes) {
+  const b = i => (bytes[i] + 256) % 256;
+  if (bytes.length > 4 && b(0) === 0x25 && b(1) === 0x50 && b(2) === 0x44 && b(3) === 0x46) return { mime: 'application/pdf', ext: '.pdf' };
+  if (bytes.length > 3 && b(0) === 0xFF && b(1) === 0xD8) return { mime: 'image/jpeg', ext: '.jpg' };
+  if (bytes.length > 4 && b(0) === 0x89 && b(1) === 0x50 && b(2) === 0x4E && b(3) === 0x47) return { mime: 'image/png', ext: '.png' };
+  if (bytes.length > 12 && b(4) === 0x66 && b(5) === 0x74 && b(6) === 0x79 && b(7) === 0x70) return { mime: 'image/heic', ext: '.heic' };
+  return { mime: 'application/octet-stream', ext: '' };
+}
+
+/**
+ * Lo que manda el Atajo (campos sueltos, más fácil de armar en el iPhone):
+ * {accion: 'pedidoAtajo', clave, texto, nombre, base64}. Crea el pedido con el archivo.
+ * Responde {ok, mensaje} para que el Atajo muestre el mensaje como notificación.
+ */
+function pedidoDesdeAtajo_(d) {
+  const u = pdUsuarioDeClave_(d.clave);
+  if (!u) return { ok: false, mensaje: 'La clave del atajo no es válida. Generá una nueva en Tesorería → Pedidos → Atajo del iPhone.' };
+  const texto = pdTexto_(d.texto, 4000);
+  const base64 = String(d.base64 || '').replace(/\s+/g, '');
+  if (!texto && !base64) return { ok: false, mensaje: 'No llegó ni el texto ni el archivo.' };
+  let bytes = null, tipoArch = null, nombre = '';
+  if (base64) {
+    try { bytes = Utilities.base64Decode(base64); } catch (e) { return { ok: false, mensaje: 'El archivo no llegó bien. Revisá el paso "Codificar en Base64" del atajo.' }; }
+    if (bytes.length > MAX_BYTES_COMPROBANTE) return { ok: false, mensaje: 'El archivo supera los 25 MB.' };
+    tipoArch = pdMimeDeBytes_(bytes);
+    nombre = pdTexto_(d.nombre, 150) || 'archivo';
+    if (tipoArch.ext && !/\.[a-z0-9]{2,5}$/i.test(nombre)) nombre += tipoArch.ext;
+  }
+  const leido = pdLeerTexto_(texto);
+  const c = crearPedido_({ texto: texto, tipo: leido.tipo, monto: leido.monto, moneda: leido.moneda, conArchivos: !!bytes }, u);
+  if (!c.ok) return { ok: false, mensaje: c.error };
+  let aviso = '';
+  if (bytes) {
+    const s = subirArchivoPedido_({ id: c.pedido['ID'], rol: 'pedido', nombre: nombre, mime: tipoArch.mime, base64: base64 }, u);
+    if (!s.ok) aviso = ' (el archivo no se pudo guardar: ' + s.error + ')';
+  }
+  return { ok: true, numero: c.pedido['N°'], mensaje: 'Pedido #' + c.pedido['N°'] + ' cargado en Tesorería' + (bytes && !aviso ? ' con ' + nombre : '') + '.' + aviso };
+}

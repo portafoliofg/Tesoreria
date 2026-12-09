@@ -183,6 +183,12 @@ const ACCIONES_SITIO = ['estado', 'login', 'loginGoogle', 'logout', 'obtenerProp
 function doPost(e) {
   let pedido = {};
   try { pedido = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (err) {}
+  // Atajo del iPhone (Pedidos.gs): entra con su clave personal, no con una sesión.
+  if (pedido.accion === 'pedidoAtajo') {
+    let r;
+    try { r = pedidoDesdeAtajo_(pedido); } catch (err) { r = { ok: false, mensaje: 'Error en Tesorería: ' + err.message }; }
+    return ContentService.createTextOutput(respuesta(r)).setMimeType(ContentService.MimeType.JSON);
+  }
   const texto = ACCIONES_SITIO.indexOf(String(pedido.accion || '')) >= 0
     ? api(JSON.stringify(pedido))
     : respuesta({ ok: false, error: 'Acción no permitida.' });
@@ -325,6 +331,8 @@ const ACCIONES = {
   actualizarPedido: (d, u) => actualizarPedido_(d, u),
   registrarPagoPedido: (d, u) => registrarPagoPedido_(d, u),
   cambiarEstadoPedido: (d, u) => cambiarEstadoPedido_(d, u),
+  estadoAtajo: (d, u) => estadoAtajo_(d, u),
+  claveAtajo: (d, u) => claveAtajo_(d, u),
   cotizacionesDolar: cotizacionesDolar_,
   // Vista Análisis: configuración compartida y dólar histórico (Analisis.gs).
   obtenerAnalisis: (d, u) => obtenerAnalisis_(d, u),

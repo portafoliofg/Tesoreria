@@ -2885,6 +2885,14 @@
   .pd-soltar { position: absolute; inset: 0; background: rgba(var(--primary-rgb), .12); border: 2px dashed var(--primary); border-radius: var(--radius); display: flex; align-items: center; justify-content: center; font-weight: 600; color: var(--primary); font-size: 15px; pointer-events: none; z-index: 5; }
   .pd-soltar[hidden] { display: none; }
   .pd-vacio { margin: auto; text-align: center; color: var(--muted); font-size: 13.5px; max-width: 420px; line-height: 1.5; }
+  .atajo-clave { margin-bottom: 14px; }
+  .atajo-fila { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .atajo-et { flex: none; width: 120px; font-size: 12.5px; color: var(--muted); }
+  .atajo-val { flex: 1; min-width: 0; overflow-wrap: anywhere; font-family: var(--font-code); font-size: 12px; background: var(--surface-3); padding: 6px 8px; border-radius: var(--radius-xs); user-select: all; }
+  .atajo-pasos { margin: 6px 0 12px 20px; font-size: 13.5px; line-height: 1.55; color: var(--text); }
+  .atajo-pasos li { margin-bottom: 6px; }
+  .atajo-pasos ul { margin: 4px 0 0 18px; }
+  .atajo-pasos code { font-family: var(--font-code); font-size: 12px; background: var(--surface-3); padding: 1px 5px; border-radius: 4px; }
   .pd-subiendo { font-size: 12px; color: var(--muted); }
   @media (max-width: 760px) {
     .pd-chat { height: calc(100vh - 190px); }
@@ -3185,6 +3193,7 @@
           <label><input type="radio" name="pdFiltro" value="todos"><span>Todos</span></label>
         </div>
         <input type="search" id="pdBuscar" class="pd-buscar" placeholder="Buscar…" aria-label="Buscar en los pedidos">
+        <button class="secondary" type="button" id="pdAtajo" title="Mandar PDF desde WhatsApp en el iPhone (Compartir → Tesorería)">Atajo del iPhone</button>
         <button class="secondary" type="button" id="pdActualizar">Actualizar</button>
       </div>
     </div>
@@ -4821,6 +4830,36 @@
     <div class="modal__foot">
       <a class="boton secondary" id="visorDrive" target="_blank" rel="noopener" hidden>Abrir en Drive</a>
       <a class="boton" id="visorDescargar" hidden>Descargar</a>
+    </div>
+  </div>
+</div>
+
+<!-- Atajo del iPhone para mandar PDF a Pedidos desde "Compartir" (Pedidos.gs, pedidoDesdeAtajo_). -->
+<div class="modal-overlay" id="modalAtajo">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="atajoTitulo">
+    <div class="modal__head">
+      <div><h3 id="atajoTitulo">Atajo del iPhone</h3><div class="sub-dato">En iPhone, Tesorería aparece en “Compartir” a través de un Atajo de Apple. Se arma una sola vez.</div></div>
+      <button class="modal__close" data-cerrar="modalAtajo" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div id="atajoClaveBox" class="atajo-clave"></div>
+      <ol class="atajo-pasos">
+        <li>Abrí la app <b>Atajos</b> en el iPhone y tocá <b>+</b> para crear uno nuevo. Ponele de nombre <b>Tesorería</b>.</li>
+        <li>Tocá <b>ⓘ</b> (abajo) y activá <b>Mostrar en hoja de compartir</b>. En los tipos que recibe, dejá <b>Archivos</b>, <b>PDF</b> e <b>Imágenes</b>.</li>
+        <li>Agregá la acción <b>Solicitar entrada</b>: tipo <b>Texto</b>, pregunta “¿Qué hay que pagar?”.</li>
+        <li>Agregá <b>Codificar en Base64</b>: que codifique la <b>Entrada del atajo</b>; en “Saltos de línea” elegí <b>Ninguno</b>.</li>
+        <li>Agregá <b>Obtener contenido de URL</b>. URL: la dirección de arriba. Tocá la flecha: <b>Método POST</b>, <b>Cuerpo de solicitud: JSON</b>, y agregá 5 campos de tipo <b>Texto</b>:
+          <ul>
+            <li><code>accion</code> → <code>pedidoAtajo</code></li>
+            <li><code>clave</code> → tu clave (la de arriba)</li>
+            <li><code>texto</code> → la variable <b>Entrada proporcionada</b></li>
+            <li><code>nombre</code> → la variable <b>Entrada del atajo</b>, tocándola y eligiendo <b>Nombre</b></li>
+            <li><code>base64</code> → la variable <b>Texto codificado en Base64</b></li>
+          </ul>
+        </li>
+        <li>Agregá <b>Obtener valor de diccionario</b>: clave <code>mensaje</code>. Y después <b>Mostrar notificación</b> con ese <b>Valor de diccionario</b>.</li>
+      </ol>
+      <p class="hint">Para usarlo: en WhatsApp mantené apretado el PDF → <b>Compartir</b> → <b>Tesorería</b> (si no está, deslizá hasta el final de la lista de acciones). Escribí el pedido y listo: aparece en Pedidos con el PDF, a tu nombre.</p>
     </div>
   </div>
 </div>
@@ -11561,6 +11600,69 @@ $("pdBuscar").addEventListener("input", () => { pdBajarAlFinal = true; renderPed
     pdAgregarAdjuntos(e.dataTransfer.files);
   });
 })();
+
+// ----- Atajo del iPhone (Pedidos.gs: estadoAtajo, claveAtajo, pedidoDesdeAtajo_) -----
+function pdCopiarFila(etiqueta, valor) {
+  const fila = el("div", "atajo-fila");
+  fila.append(el("span", "atajo-et", etiqueta));
+  const v = el("code", "atajo-val", valor);
+  const b = el("button", "secondary small", "Copiar");
+  b.type = "button";
+  b.addEventListener("click", () => {
+    const listo = () => { b.textContent = "Copiado"; setTimeout(() => { b.textContent = "Copiar"; }, 1600); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(valor).then(listo, () => pdSeleccionar(v));
+    else pdSeleccionar(v);
+  });
+  fila.append(v, b);
+  return fila;
+}
+
+function pdSeleccionar(nodo) {
+  const r = document.createRange();
+  r.selectNodeContents(nodo);
+  const s = window.getSelection();
+  s.removeAllRanges();
+  s.addRange(r);
+  toast("Seleccionado: copialo con Ctrl+C.", "ok");
+}
+
+function pdPintarAtajo(res) {
+  const box = $("atajoClaveBox");
+  box.replaceChildren();
+  box.append(pdCopiarFila("Dirección (URL)", res.url));
+  if (res.clave) {
+    box.append(pdCopiarFila("Tu clave", res.clave));
+    box.append(el("p", "hint", "Copiala ahora y pegala en el atajo: por seguridad no se vuelve a mostrar. Si la perdés, generá otra (la anterior deja de andar)."));
+  } else {
+    box.append(el("p", "hint", res.tiene ? "Ya tenés una clave generada (no se muestra de nuevo). Si armás el atajo en otro iPhone o la perdiste, generá una nueva." : "Generá tu clave personal: con ella el atajo carga los pedidos a tu nombre."));
+  }
+  const acc = el("div", "pd-acciones");
+  const gen = el("button", "small", res.tiene ? "Generar una clave nueva" : "Generar mi clave");
+  gen.type = "button";
+  gen.addEventListener("click", () => {
+    if (res.tiene && !confirm("¿Generar una clave nueva? El atajo con la clave anterior deja de andar.")) return;
+    gen.disabled = true;
+    runJson("claveAtajo", {}).then(pdPintarAtajo).catch(err => { gen.disabled = false; toast("No se pudo generar: " + msgErr(err), "error"); });
+  });
+  acc.append(gen);
+  if (res.tiene) {
+    const q = el("button", "secondary small", "Quitar la clave");
+    q.type = "button";
+    q.addEventListener("click", () => {
+      if (!confirm("¿Quitar la clave? El atajo deja de andar.")) return;
+      runJson("claveAtajo", { quitar: true }).then(pdPintarAtajo).catch(err => toast("No se pudo quitar: " + msgErr(err), "error"));
+    });
+    acc.append(q);
+  }
+  box.append(acc);
+}
+
+$("pdAtajo").addEventListener("click", () => {
+  $("atajoClaveBox").replaceChildren(nodoCargando(false));
+  abrirModal("modalAtajo");
+  runJson("estadoAtajo", {}).then(pdPintarAtajo)
+    .catch(err => $("atajoClaveBox").replaceChildren(nodoError("No se pudo leer: " + msgErr(err))));
+});
 
 // Archivos compartidos desde WhatsApp (Compartir → Tesorería en el celular): bgpsammar.com los
 // recibe (sw.js) y los pasa con un mensaje "bgp-compartido". Quedan adjuntos en la caja de escribir.
