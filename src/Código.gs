@@ -317,6 +317,14 @@ const ACCIONES = {
   obtenerCalendario: (d, u) => obtenerCalendario_(d, u),
   suscripcionCalendario: (d, u) => suscripcionCalendario_(d, u),
   enlaceExcelCheques: (d, u) => enlaceExcelCheques_(d, u), // cheques para Excel (ExcelCheques.gs)
+  // Pedidos de pago, depósito y transferencia: el chat con los PDF reenviados desde WhatsApp (Pedidos.gs).
+  obtenerPedidos: (d, u) => obtenerPedidos_(d, u),
+  crearPedido: (d, u) => crearPedido_(d, u),
+  subirArchivoPedido: (d, u) => subirArchivoPedido_(d, u),
+  quitarArchivoPedido: (d, u) => quitarArchivoPedido_(d, u),
+  actualizarPedido: (d, u) => actualizarPedido_(d, u),
+  registrarPagoPedido: (d, u) => registrarPagoPedido_(d, u),
+  cambiarEstadoPedido: (d, u) => cambiarEstadoPedido_(d, u),
   cotizacionesDolar: cotizacionesDolar_,
   // Vista Análisis: configuración compartida y dólar histórico (Analisis.gs).
   obtenerAnalisis: (d, u) => obtenerAnalisis_(d, u),
@@ -2193,7 +2201,8 @@ function verComprobante_(d) {
   const id = String(d.id || '');
   if (!id) return { ok: false, error: 'Falta el archivo.' };
   const vinculado = leerFilas_(SHEET_TRANSFERENCIAS, HEADERS_TRANSFERENCIAS).some(f => f['Comprobante'] === id) ||
-    leerFilas_(SHEET_CHEQUES, HEADERS_CHEQUES).some(f => f['Comprobante'] === id);
+    leerFilas_(SHEET_CHEQUES, HEADERS_CHEQUES).some(f => f['Comprobante'] === id) ||
+    (typeof archivoDePedido_ === 'function' && archivoDePedido_(id));
   if (!vinculado) return { ok: false, error: 'Ese archivo no está vinculado a ningún registro.' };
   const archivo = DriveApp.getFileById(id);
   // La columna Comprobante la puede escribir el navegador al guardar un movimiento: sin este

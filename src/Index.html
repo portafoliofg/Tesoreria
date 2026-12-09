@@ -2837,6 +2837,62 @@
     :root[data-tema="relieve"] .viz-plot svg { filter: drop-shadow(0 3px 3px rgba(var(--r3-sombra), .2)); }
     :root[data-tema="relieve"] tbody tr:hover { transform: none; }
   }
+  /* ---------- Pedidos (chat) ---------- */
+  .nav-cuenta { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 99px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+  .pd-filtro { margin-top: 0; min-width: 280px; }
+  .pd-buscar { width: 180px; height: 38px; padding: 0 12px; font: inherit; font-size: 13.5px; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
+  .pd-buscar:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 4px rgba(var(--primary-rgb), .14); }
+  .pd-chat { position: relative; display: flex; flex-direction: column; padding: 0; overflow: hidden; height: calc(100vh - 230px); min-height: 420px; }
+  .pd-mensajes { flex: 1; overflow-y: auto; padding: 18px 18px 8px; display: flex; flex-direction: column; gap: 10px;
+    background: var(--surface-2); background-image: radial-gradient(rgba(var(--primary-rgb), .05) 1px, transparent 1px); background-size: 16px 16px; }
+  .pd-dia { align-self: center; font-size: 11.5px; font-weight: 600; color: var(--muted); background: var(--surface); border: 1px solid var(--border); padding: 3px 12px; border-radius: 99px; margin: 6px 0; }
+  .pd-msg { align-self: flex-start; max-width: min(620px, 92%); background: var(--surface); border: 1px solid var(--border); border-radius: 4px 14px 14px 14px; padding: 10px 12px 8px; box-shadow: var(--shadow); }
+  .pd-msg.mio { align-self: flex-end; background: color-mix(in srgb, var(--primary) 9%, var(--surface)); border-radius: 14px 4px 14px 14px; }
+  .pd-msg.pagado { border-left: 3px solid var(--ok); }
+  .pd-msg.anulado { opacity: .62; }
+  .pd-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .pd-cab b { color: var(--text); font-weight: 600; }
+  .pd-num { font-family: var(--font-code); font-size: 11.5px; color: var(--faint); }
+  .pd-estado { margin-left: auto; }
+  .pd-txt { white-space: pre-wrap; word-break: break-word; font-size: 14px; line-height: 1.45; color: var(--text); }
+  .pd-datos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .pd-monto { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); }
+  .pd-arch { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .pd-file { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface-3); border: 1px solid var(--border); cursor: pointer; text-align: left; height: auto; color: var(--text); font-weight: 500; box-shadow: none; width: 100%; justify-content: flex-start; white-space: normal; }
+  .pd-file:hover { background: var(--surface-2); border-color: var(--border-strong); }
+  .pd-file .pd-ico { flex: none; width: 34px; height: 40px; border-radius: 4px; background: #c0283d; color: #fff; font-size: 10px; font-weight: 700; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 5px; }
+  .pd-file .pd-ico.img { background: var(--primary); }
+  .pd-file .pd-fn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .pd-file .pd-x { flex: none; height: 24px; width: 24px; padding: 0; border-radius: 50%; background: transparent; color: var(--muted); box-shadow: none; }
+  .pd-file .pd-x:hover { background: rgba(var(--bad-rgb), .12); color: var(--bad); }
+  .pd-pago { margin-top: 10px; padding: 9px 11px; border-radius: var(--radius-sm); background: rgba(var(--ok-rgb), .08); font-size: 13px; color: var(--text); }
+  .pd-pago .pd-pago-t { font-weight: 600; color: var(--ok); margin-bottom: 3px; }
+  .pd-acciones { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+  .pd-hora { font-size: 11px; color: var(--faint); text-align: right; margin-top: 4px; }
+  .pd-form { margin-top: 10px; padding: 12px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface); }
+  .pd-form .row > label { flex: 1 1 150px; }
+  .pd-form textarea { height: 60px; }
+  .pd-redactar { border-top: 1px solid var(--border); padding: 10px 12px 8px; background: var(--surface); }
+  .pd-barra { display: flex; align-items: flex-end; gap: 8px; }
+  .pd-barra textarea { margin-top: 0; min-height: 42px; height: 42px; max-height: 180px; resize: none; border-radius: 21px; padding: 10px 16px; line-height: 1.4; }
+  .pd-clip, .pd-enviar { flex: none; width: 42px; height: 42px; padding: 0; border-radius: 50%; }
+  .pd-clip { background: transparent; color: var(--muted); box-shadow: none; }
+  .pd-clip:hover { background: var(--surface-3); color: var(--text); }
+  .pd-ayuda { font-size: 11.5px; color: var(--faint); margin: 6px 4px 0; }
+  .pd-adjuntos { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .pd-adjuntos .pd-file { width: auto; max-width: 320px; padding: 5px 8px; }
+  .pd-adjuntos .pd-file .pd-ico { width: 24px; height: 28px; font-size: 8px; padding-bottom: 3px; }
+  .pd-soltar { position: absolute; inset: 0; background: rgba(var(--primary-rgb), .12); border: 2px dashed var(--primary); border-radius: var(--radius); display: flex; align-items: center; justify-content: center; font-weight: 600; color: var(--primary); font-size: 15px; pointer-events: none; z-index: 5; }
+  .pd-soltar[hidden] { display: none; }
+  .pd-vacio { margin: auto; text-align: center; color: var(--muted); font-size: 13.5px; max-width: 420px; line-height: 1.5; }
+  .pd-subiendo { font-size: 12px; color: var(--muted); }
+  @media (max-width: 760px) {
+    .pd-chat { height: calc(100vh - 190px); }
+    .pd-filtro { min-width: 0; flex: 1 1 100%; }
+    .pd-buscar { flex: 1; width: auto; }
+    .pd-ayuda { display: none; }
+    .pd-msg { max-width: 96%; }
+  }
 </style>
 <script>
 // Aplica tema y modo guardados antes de dibujar la página (evita el parpadeo).
@@ -2911,6 +2967,7 @@
     <div class="nav-grupo">Operación</div>
     <button class="nav-item active" data-vista="inicio" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10.5L12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1v-8.5z"/></svg>Inicio</button>
     <button class="nav-item" data-vista="cargar" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>Carga</button>
+    <button class="nav-item" data-vista="pedidos" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11.5a8 8 0 0 1-11.6 7.1L4 20l1.4-4.1A8 8 0 1 1 20 11.5z"/><path d="M9 10h6M9 13.5h4"/></svg>Pedidos<span class="nav-cuenta" id="navPedidosCuenta" hidden></span></button>
     <button class="nav-item" data-vista="transferencias" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13M14 4l4 4-4 4"/><path d="M20 16H7M10 12l-4 4 4 4"/></svg>Movimientos</button>
     <button class="nav-item" data-vista="cheques" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 14h5M7 10h3"/><path d="M15 14h2"/></svg>Cheques</button>
     <button class="nav-item" data-vista="inversiones" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19h16"/><path d="M6 16v-5M10 16V8M14 16v-3M18 16V5"/></svg>FCI y Bolsa</button>
@@ -3112,6 +3169,41 @@
   </section>
 
   <!-- ===================== VISTA: MOVIMIENTOS ===================== -->
+  <!-- ===================== VISTA: PEDIDOS ===================== -->
+  <!-- Chat de pedidos de pago, depósito y transferencia (Pedidos.gs). Los PDF se reenvían desde
+       WhatsApp con "Compartir" (bgpsammar.com los pasa a la app), se arrastran o se adjuntan. -->
+  <section id="vista-pedidos" class="view">
+    <div class="page-head">
+      <div>
+        <h1>Pedidos</h1>
+        <p class="sub">Como un chat de WhatsApp: reenviá acá el PDF que te mandaron, escribí el pedido y mandalo. Cuando se paga, completá el pago en el mismo mensaje.</p>
+      </div>
+      <div class="actions" style="margin-top:0">
+        <div class="segmented pd-filtro" id="pdFiltro" role="radiogroup" aria-label="Qué pedidos mostrar">
+          <label><input type="radio" name="pdFiltro" value="pendientes" checked><span>Pendientes</span></label>
+          <label><input type="radio" name="pdFiltro" value="pagados"><span>Pagados</span></label>
+          <label><input type="radio" name="pdFiltro" value="todos"><span>Todos</span></label>
+        </div>
+        <input type="search" id="pdBuscar" class="pd-buscar" placeholder="Buscar…" aria-label="Buscar en los pedidos">
+        <button class="secondary" type="button" id="pdActualizar">Actualizar</button>
+      </div>
+    </div>
+    <div class="pd-chat card" id="pdChat">
+      <div class="pd-mensajes" id="pdMensajes" aria-live="polite"></div>
+      <form class="pd-redactar" id="pdRedactar" autocomplete="off">
+        <div class="pd-adjuntos" id="pdAdjuntos" hidden></div>
+        <div class="pd-barra">
+          <button type="button" class="pd-clip" id="pdClip" title="Adjuntar PDF o foto" aria-label="Adjuntar archivo"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/></svg></button>
+          <input type="file" id="pdArchivo" accept="application/pdf,.pdf,image/*" multiple hidden>
+          <textarea id="pdTexto" rows="1" placeholder="Escribí el pedido: a quién, cuánto y por qué (por ejemplo: Transferir $ 850.000 a Agro Sur por la factura 0003-1234)"></textarea>
+          <button type="submit" class="pd-enviar" id="pdEnviar" title="Enviar (Enter)" aria-label="Enviar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l16-8-6 16-2.5-6.5L4 12z"/></svg></button>
+        </div>
+        <div class="pd-ayuda">Enter envía · Shift+Enter baja de línea · Arrastrá el PDF desde WhatsApp Web o pegalo con Ctrl+V · En el celular: en WhatsApp, Compartir → Tesorería.</div>
+      </form>
+      <div class="pd-soltar" id="pdSoltar" hidden><div>Soltá el archivo para adjuntarlo al pedido</div></div>
+    </div>
+  </section>
+
   <section id="vista-transferencias" class="view">
     <div class="page-head">
       <div>
@@ -6543,7 +6635,7 @@ function setStatus(node, text, cls) {
 }
 
 // ---------------- Navegación ----------------
-const vistas = ["inicio", "cargar", "transferencias", "cheques", "inversiones", "compromisos", "mensuales", "tarjetas", "planes", "efectivo", "facturas", "estructura", "analisis", "flujo", "estadisticas", "mercados", "cuentas", "conciliacion", "reportes", "alertas", "auditoria", "usuarios", "notas"];
+const vistas = ["inicio", "cargar", "pedidos", "transferencias", "cheques", "inversiones", "compromisos", "mensuales", "tarjetas", "planes", "efectivo", "facturas", "estructura", "analisis", "flujo", "estadisticas", "mercados", "cuentas", "conciliacion", "reportes", "alertas", "auditoria", "usuarios", "notas"];
 document.querySelectorAll(".nav-item").forEach(btn => {
   btn.addEventListener("click", () => mostrarVista(btn.dataset.vista));
 });
@@ -6572,6 +6664,7 @@ function mostrarVista(nombre) {
   if (nombre === "mercados") cargarMercados(false); // MERCADOS
   if (nombre === "compromisos") cargarCompromisos(false);
   if (["mensuales", "tarjetas", "planes", "efectivo"].indexOf(nombre) >= 0) cargarVistaPlanilla(nombre, false);
+  if (nombre === "pedidos") cargarPedidos(false);
   if (nombre === "facturas") cargarFacturas(false);
   if (nombre === "estructura") cargarEstructura(false);
   else { estrGuardarRubrosYa(); if (estrPanel) estrCerrarPanel(); }
@@ -10834,7 +10927,7 @@ if (mqClaro) {
 }
 
 // ---------------- Encabezado ----------------
-const TITULOS_VISTA = { inicio: "Inicio", cargar: "Carga de comprobantes", transferencias: "Movimientos", cheques: "Cheques", cuentas: "Bancos y cuentas", alertas: "Alertas", auditoria: "Auditoría", usuarios: "Usuarios", notas: "Notas del administrador", conciliacion: "Conciliación bancaria", flujo: "Saldos y flujo de fondos", reportes: "Reportes", compromisos: "Compromisos", facturas: "Facturas", estructura: "Estructura", inversiones: "FCI y Bolsa", analisis: "Análisis", estadisticas: "Estadísticas", mercados: "Mercados" };
+const TITULOS_VISTA = { inicio: "Inicio", cargar: "Carga de comprobantes", pedidos: "Pedidos", transferencias: "Movimientos", cheques: "Cheques", cuentas: "Bancos y cuentas", alertas: "Alertas", auditoria: "Auditoría", usuarios: "Usuarios", notas: "Notas del administrador", conciliacion: "Conciliación bancaria", flujo: "Saldos y flujo de fondos", reportes: "Reportes", compromisos: "Compromisos", facturas: "Facturas", estructura: "Estructura", inversiones: "FCI y Bolsa", analisis: "Análisis", estadisticas: "Estadísticas", mercados: "Mercados" };
 
 function alCambiarVista(nombre) {
   actualizarBarraSeleccion();
@@ -10909,6 +11002,8 @@ function iniciarApp(usuario, arranque) {
 // Al salir o vencer la sesión no queda nada a la vista.
 function limpiarDatosEnPantalla() {
   results = [];
+  pdDatos = [];
+  pdCargados = false;
   transferenciasDatos = [];
   chequesDatos = [];
   alertas = [];
@@ -10975,6 +11070,527 @@ $("btnSalir").addEventListener("click", () => {
   avisarSitio({ tipo: "bgp-salir" });
 });
 
+// ---------------- Vista: Pedidos (chat) ----------------
+// Un chat como el de WhatsApp: el PDF que llegó por WhatsApp se reenvía acá (Compartir → Tesorería
+// en el celular; en la PC se arrastra o se pega), se escribe el pedido y se manda. Cada mensaje es
+// un pedido (hoja "Pedidos", Pedidos.gs) que después se completa a mano con el pago.
+var pdDatos = [];       // var: limpiarDatosEnPantalla (definida antes) los vacía
+var pdCargados = false;
+let pdCargando = null;
+let pdAdjuntos = [];            // archivos (File) esperando en la caja de escribir
+const pdSubiendo = {};          // id de pedido → archivos que se están subiendo
+let pdAbierto = null;           // {id, modo: "pago"|"datos"}: formulario abierto dentro de un mensaje
+let pdBajarAlFinal = true;
+const PD_TIPOS = ["Pago", "Transferencia", "Depósito", "Cheque", "Efectivo", "Otro"];
+const PD_MEDIOS = ["Transferencia", "Depósito", "Cheque", "E-cheq", "Efectivo", "Débito", "Otro"];
+const PD_MAX_BYTES = 25 * 1024 * 1024;
+
+function cargarPedidos(forzar) {
+  if (pdCargados && !forzar) { renderPedidos(); return Promise.resolve(); }
+  if (pdCargando) return pdCargando;
+  if (!pdCargados) $("pdMensajes").replaceChildren(nodoCargando(true));
+  pdCargando = runJson("obtenerPedidos", {}).then(res => {
+    pdDatos = res.filas || [];
+    pdCargados = true;
+    pdBajarAlFinal = true;
+    renderPedidos();
+  }).catch(err => {
+    $("pdMensajes").replaceChildren(nodoError("No se pudieron traer los pedidos: " + msgErr(err)));
+  }).then(() => { pdCargando = null; });
+  return pdCargando;
+}
+
+function pdArchivosDe(celda) {
+  try { const a = JSON.parse(celda || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+
+// "05/12/2026 14:03:22" → "2026-12-05 14:03:22" (para ordenar).
+function pdClaveFecha(s) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})\s*(.*)$/.exec(String(s || "").trim());
+  return m ? m[3] + "-" + m[2] + "-" + m[1] + " " + m[4] : "";
+}
+
+function pdEsMio(f) {
+  return !!usuarioActual && String(f["Pedido por"] || "").endsWith("(" + usuarioActual.usuario + ")");
+}
+
+function pdNombreCorto(s) {
+  return String(s || "").replace(/\s*\([^)]*\)\s*$/, "");
+}
+
+function pdPendientes() {
+  return pdDatos.filter(f => (f["Estado"] || "Pendiente") === "Pendiente").length;
+}
+
+function pdPintarCuenta() {
+  const n = pdPendientes();
+  const b = $("navPedidosCuenta");
+  b.hidden = !n;
+  b.textContent = n > 99 ? "99+" : String(n);
+}
+
+function pdFiltroActual() {
+  return (document.querySelector('input[name="pdFiltro"]:checked') || {}).value || "pendientes";
+}
+
+function pdFiltrados() {
+  const filtro = pdFiltroActual();
+  const q = normalizar($("pdBuscar").value || "");
+  return pdDatos.filter(f => {
+    const est = f["Estado"] || "Pendiente";
+    if (filtro === "pendientes" && est !== "Pendiente") return false;
+    if (filtro === "pagados" && est !== "Pagado") return false;
+    if (!q) return true;
+    const txt = [f["N°"], f["Texto"], f["Destinatario"], f["Tipo"], f["Monto"], f["Pedido por"], f["Cuenta"], f["N° de operación"],
+      pdArchivosDe(f["Archivos"]).map(a => a.nombre).join(" ")].join(" ");
+    return normalizar(txt).indexOf(q) >= 0;
+  }).sort((a, b) => pdClaveFecha(a["Fecha"]) < pdClaveFecha(b["Fecha"]) ? -1 : 1);
+}
+
+function renderPedidos() {
+  pdPintarCuenta();
+  const box = $("pdMensajes");
+  const lista = pdFiltrados();
+  const arriba = box.scrollTop;
+  box.replaceChildren();
+  if (!lista.length) {
+    box.append(el("div", "pd-vacio", pdDatos.length
+      ? (pdFiltroActual() === "pendientes" ? "No hay pedidos pendientes." : "No hay pedidos con ese filtro.")
+      : "Todavía no hay pedidos. Reenviá acá el PDF que te llegó por WhatsApp, escribí qué hay que pagar y mandalo."));
+    return;
+  }
+  let dia = "";
+  lista.forEach(f => {
+    const d = String(f["Fecha"] || "").substring(0, 10);
+    if (d !== dia) { dia = d; box.append(el("div", "pd-dia", pdTextoDia(d))); }
+    box.append(pdMensaje(f));
+  });
+  if (pdBajarAlFinal) { box.scrollTop = box.scrollHeight; pdBajarAlFinal = false; }
+  else box.scrollTop = arriba;
+}
+
+function pdTextoDia(dma) {
+  const iso = pdClaveFecha(dma).trim();
+  if (iso === hoyIso()) return "Hoy";
+  if (iso === sumarDiasIso(hoyIso(), -1)) return "Ayer";
+  return dma;
+}
+
+function pdSimbolo(f, campo) {
+  const m = f[campo || "Monto"];
+  return m ? (f["Moneda"] === "USD" ? "US$ " : "$ ") + m : "";
+}
+
+function pdBotonArchivo(a, pedido, quitable) {
+  const b = el("div", "pd-file");
+  b.setAttribute("role", "button");
+  b.tabIndex = 0;
+  const esImg = String(a.mime || "").indexOf("image/") === 0;
+  b.append(el("span", "pd-ico" + (esImg ? " img" : ""), esImg ? "IMG" : "PDF"), el("span", "pd-fn", a.nombre || "archivo"));
+  b.title = "Abrir " + (a.nombre || "el archivo");
+  b.addEventListener("click", () => abrirComprobante(a.id));
+  b.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); abrirComprobante(a.id); } });
+  if (quitable) {
+    const x = el("button", "pd-x", "×");
+    x.type = "button";
+    x.title = "Quitar este archivo del pedido";
+    x.addEventListener("click", e => {
+      e.stopPropagation();
+      if (!confirm("¿Quitar \"" + a.nombre + "\" del pedido #" + pedido["N°"] + "? El archivo va a la papelera de Drive.")) return;
+      runJson("quitarArchivoPedido", { id: pedido["ID"], archivo: a.id })
+        .then(res => { pdReemplazar(res.pedido); toast("Archivo quitado.", "ok"); })
+        .catch(err => toast("No se pudo quitar: " + msgErr(err), "error"));
+    });
+    b.append(x);
+  }
+  return b;
+}
+
+function pdMensaje(f) {
+  const est = f["Estado"] || "Pendiente";
+  const caja = el("div", "pd-msg" + (pdEsMio(f) ? " mio" : "") + (est === "Pagado" ? " pagado" : "") + (est === "Anulado" ? " anulado" : ""));
+  caja.dataset.id = f["ID"];
+  const cab = el("div", "pd-cab");
+  cab.append(el("span", "pd-num", "#" + f["N°"]), el("b", null, pdNombreCorto(f["Pedido por"])), el("span", "pill", f["Tipo"] || "Pago"));
+  cab.append(el("span", "badge pd-estado " + (est === "Pagado" ? "badge-guardado" : est === "Anulado" ? "badge-texto" : "badge-pendiente"), est));
+  caja.append(cab);
+  if (f["Texto"]) caja.append(el("div", "pd-txt", f["Texto"]));
+  const datos = el("div", "pd-datos");
+  if (f["Destinatario"]) datos.append(el("span", "chip", "A: " + f["Destinatario"]));
+  if (f["Monto"]) datos.append(el("span", "chip pd-monto", pdSimbolo(f)));
+  if (datos.childNodes.length) caja.append(datos);
+
+  const archivos = pdArchivosDe(f["Archivos"]);
+  if (archivos.length || pdSubiendo[f["ID"]]) {
+    const arch = el("div", "pd-arch");
+    archivos.forEach(a => arch.append(pdBotonArchivo(a, f, est !== "Anulado")));
+    if (pdSubiendo[f["ID"]]) arch.append(el("div", "pd-subiendo", "Subiendo " + pdSubiendo[f["ID"]] + " archivo(s) a Drive…"));
+    caja.append(arch);
+  }
+
+  if (est === "Pagado") {
+    const p = el("div", "pd-pago");
+    p.append(el("div", "pd-pago-t", "✓ Pagado el " + (f["Fecha de pago"] || "") + (f["Monto pagado"] ? " · " + pdSimbolo(f, "Monto pagado") : "")));
+    const det = [f["Medio"], f["Cuenta"], f["N° de operación"] ? "Op. " + f["N° de operación"] : "", f["Pagado por"] ? "por " + pdNombreCorto(f["Pagado por"]) : ""].filter(Boolean).join(" · ");
+    if (det) p.append(el("div", null, det));
+    if (f["Notas de pago"]) p.append(el("div", "pd-txt", f["Notas de pago"]));
+    const comps = pdArchivosDe(f["Comprobantes de pago"]);
+    if (comps.length) {
+      const arch = el("div", "pd-arch");
+      comps.forEach(a => arch.append(pdBotonArchivo(a, f, true)));
+      p.append(arch);
+    }
+    caja.append(p);
+  }
+
+  if (pdAbierto && pdAbierto.id === f["ID"]) caja.append(pdAbierto.modo === "pago" ? pdFormPago(f) : pdFormDatos(f));
+  else {
+    const acc = el("div", "pd-acciones");
+    const boton = (txt, cls, fn, titulo) => { const b = el("button", cls, txt); b.type = "button"; if (titulo) b.title = titulo; b.addEventListener("click", fn); acc.append(b); };
+    if (est === "Pendiente") {
+      boton("Registrar pago", "small", () => pdAbrir(f["ID"], "pago"), "Completar fecha, cuenta, medio y comprobante del pago");
+      boton("Datos", "secondary small", () => pdAbrir(f["ID"], "datos"), "Tipo, destinatario, monto y texto del pedido");
+      boton("Agregar archivo", "secondary small", () => pdElegirArchivos(f, "pedido"));
+      boton("Anular", "secondary small", () => pdCambiarEstado(f, "Anulado"));
+    } else if (est === "Pagado") {
+      boton("Agregar comprobante", "secondary small", () => pdElegirArchivos(f, "pago"), "Sumar otro comprobante del pago");
+      boton("Reabrir", "secondary small", () => pdCambiarEstado(f, "Pendiente"), "Vuelve a Pendiente y borra los datos del pago");
+    } else {
+      boton("Reabrir", "secondary small", () => pdCambiarEstado(f, "Pendiente"));
+    }
+    caja.append(acc);
+  }
+  caja.append(el("div", "pd-hora", String(f["Fecha"] || "").substring(11, 16)));
+  return caja;
+}
+
+function pdAbrir(id, modo) {
+  pdAbierto = { id: id, modo: modo };
+  renderPedidos();
+  const n = document.querySelector('.pd-msg[data-id="' + id + '"] .pd-form');
+  if (n && n.scrollIntoView) n.scrollIntoView({ block: "nearest" });
+}
+
+function pdCerrarForm() {
+  pdAbierto = null;
+  renderPedidos();
+}
+
+function pdReemplazar(p) {
+  if (!p) return;
+  const i = pdDatos.findIndex(x => x["ID"] === p["ID"]);
+  if (i >= 0) pdDatos[i] = p; else pdDatos.push(p);
+  renderPedidos();
+}
+
+function pdCampo(etiqueta, control) {
+  const l = el("label", null, etiqueta);
+  l.append(control);
+  return l;
+}
+
+function pdSelect(opciones, valor) {
+  const s = el("select");
+  opciones.forEach(o => {
+    const op = el("option", null, typeof o === "string" ? o : o.t);
+    op.value = typeof o === "string" ? o : o.v;
+    s.append(op);
+  });
+  if (valor != null) s.value = valor;
+  return s;
+}
+
+function pdInput(valor, placeholder) {
+  const i = el("input");
+  i.type = "text";
+  i.value = valor || "";
+  if (placeholder) i.placeholder = placeholder;
+  return i;
+}
+
+function pdFormDatos(f) {
+  const form = el("form", "pd-form");
+  const texto = el("textarea");
+  texto.value = f["Texto"] || "";
+  const tipo = pdSelect(PD_TIPOS, f["Tipo"] || "Pago");
+  const dest = pdInput(f["Destinatario"], "A quién se paga");
+  const moneda = pdSelect([{ v: "Pesos", t: "Pesos" }, { v: "USD", t: "Dólares" }], f["Moneda"] || "Pesos");
+  const monto = pdInput(f["Monto"], "0,00");
+  monto.inputMode = "decimal";
+  const r1 = el("div", "row"); r1.append(pdCampo("Tipo", tipo), pdCampo("Destinatario", dest));
+  const r2 = el("div", "row"); r2.append(pdCampo("Moneda", moneda), pdCampo("Monto", monto));
+  const r3 = el("div", "row"); r3.append(pdCampo("Texto del pedido", texto));
+  const acc = el("div", "pd-acciones");
+  const ok = el("button", "small", "Guardar"); ok.type = "submit";
+  const no = el("button", "secondary small", "Cancelar"); no.type = "button"; no.addEventListener("click", pdCerrarForm);
+  acc.append(ok, no);
+  form.append(r1, r2, r3, acc);
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    ok.disabled = true;
+    runJson("actualizarPedido", { id: f["ID"], cambios: { texto: texto.value, tipo: tipo.value, destinatario: dest.value, moneda: moneda.value, monto: monto.value } })
+      .then(res => { pdAbierto = null; pdReemplazar(res.pedido); toast("Pedido #" + f["N°"] + " actualizado.", "ok"); })
+      .catch(err => { ok.disabled = false; toast("No se pudo guardar: " + msgErr(err), "error"); });
+  });
+  return form;
+}
+
+function pdOpcionesCuenta() {
+  const ops = [{ v: "", t: "Elegí la cuenta…" }];
+  (catalogo.cuentas || []).forEach(c => {
+    const t = (c["Banco"] || "") + " · " + etiquetaCuenta(c);
+    ops.push({ v: t, t: t });
+  });
+  ops.push({ v: "Efectivo / caja", t: "Efectivo / caja" });
+  return ops;
+}
+
+function pdFormPago(f) {
+  const form = el("form", "pd-form");
+  form.append(el("div", "card-title", "Pago del pedido #" + f["N°"]));
+  const fecha = el("input"); fecha.type = "date"; fecha.value = hoyIso();
+  const cuenta = pdSelect(pdOpcionesCuenta(), "");
+  const medioInicial = ["Transferencia", "Depósito", "Cheque", "Efectivo"].indexOf(f["Tipo"]) >= 0 ? f["Tipo"] : "Transferencia";
+  const medio = pdSelect(PD_MEDIOS, medioInicial);
+  const op = pdInput("", "N° de operación o de cheque");
+  const monto = pdInput(f["Monto"], "0,00");
+  monto.inputMode = "decimal";
+  const notas = el("textarea"); notas.placeholder = "Notas (opcional)";
+  const archivo = el("input"); archivo.type = "file"; archivo.multiple = true; archivo.accept = "application/pdf,.pdf,image/*";
+  archivo.style.marginTop = "6px";
+  const r1 = el("div", "row"); r1.append(pdCampo("Fecha del pago", fecha), pdCampo("Cuenta", cuenta), pdCampo("Medio", medio));
+  const r2 = el("div", "row"); r2.append(pdCampo("Monto pagado" + (f["Moneda"] === "USD" ? " (US$)" : " ($)"), monto), pdCampo("N° de operación", op));
+  const r3 = el("div", "row"); r3.append(pdCampo("Comprobante del banco", archivo));
+  form.append(r1, r2, r3);
+  // Si el comprobante del banco se reenvió desde WhatsApp, está esperando en la caja de escribir.
+  let usarAdj = null;
+  if (pdAdjuntos.length) {
+    const l = el("label", "check");
+    usarAdj = el("input"); usarAdj.type = "checkbox"; usarAdj.checked = true;
+    l.append(usarAdj, document.createTextNode("Usar como comprobante lo adjuntado abajo (" + pdAdjuntos.map(a => a.name).join(", ") + ")"));
+    const r = el("div", "row"); r.append(l);
+    form.append(r);
+  }
+  const r4 = el("div", "row"); r4.append(pdCampo("Notas", notas));
+  form.append(r4);
+  const acc = el("div", "pd-acciones");
+  const ok = el("button", "small", "Marcar como pagado"); ok.type = "submit";
+  const no = el("button", "secondary small", "Cancelar"); no.type = "button"; no.addEventListener("click", pdCerrarForm);
+  acc.append(ok, no);
+  form.append(acc);
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    if (!fecha.value) { toast("Falta la fecha del pago.", "error"); return; }
+    const archivos = Array.from(archivo.files || []);
+    if (usarAdj && usarAdj.checked) archivos.push(...pdAdjuntos);
+    if (!pdArchivosValidos(archivos)) return;
+    ok.disabled = true;
+    ok.textContent = "Guardando…";
+    try {
+      const res = await runJson("registrarPagoPedido", { id: f["ID"], fecha: isoADma(fecha.value), cuenta: cuenta.value, medio: medio.value,
+        operacion: op.value, monto: monto.value, notas: notas.value });
+      if (usarAdj && usarAdj.checked) pdAdjuntos = [];
+      pdAbierto = null;
+      pdPintarAdjuntos();
+      pdReemplazar(res.pedido);
+      toast("Pedido #" + f["N°"] + " pagado.", "ok");
+      if (archivos.length) pdSubirArchivos(res.pedido, archivos, "pago");
+    } catch (err) {
+      ok.disabled = false;
+      ok.textContent = "Marcar como pagado";
+      toast("No se pudo guardar el pago: " + msgErr(err), "error");
+    }
+  });
+  return form;
+}
+
+function pdCambiarEstado(f, estado) {
+  const pregunta = estado === "Anulado" ? "¿Anular el pedido #" + f["N°"] + "?"
+    : (f["Estado"] === "Pagado" ? "¿Volver el pedido #" + f["N°"] + " a Pendiente? Se borran los datos del pago (los comprobantes quedan)." : "¿Reabrir el pedido #" + f["N°"] + "?");
+  if (!confirm(pregunta)) return;
+  runJson("cambiarEstadoPedido", { id: f["ID"], estado: estado })
+    .then(res => pdReemplazar(res.pedido))
+    .catch(err => toast("No se pudo cambiar: " + msgErr(err), "error"));
+}
+
+function pdArchivosValidos(files) {
+  for (const a of files) {
+    if (a.size > PD_MAX_BYTES) { toast("\"" + a.name + "\" supera los 25 MB.", "error"); return false; }
+    const m = mimeDe(a);
+    if (m !== "application/pdf" && m.indexOf("image/") !== 0) { toast("\"" + a.name + "\" no es un PDF ni una foto.", "error"); return false; }
+  }
+  return true;
+}
+
+function pdElegirArchivos(f, rol) {
+  const i = el("input");
+  i.type = "file"; i.multiple = true; i.accept = "application/pdf,.pdf,image/*";
+  i.addEventListener("change", () => {
+    const files = Array.from(i.files || []);
+    if (files.length && pdArchivosValidos(files)) pdSubirArchivos(f, files, rol);
+  });
+  i.click();
+}
+
+// Sube los archivos de a uno (cada uno es un pedido al servidor) y va actualizando el mensaje.
+async function pdSubirArchivos(f, files, rol) {
+  const id = f["ID"];
+  pdSubiendo[id] = (pdSubiendo[id] || 0) + files.length;
+  renderPedidos();
+  const errores = [];
+  for (const a of files) {
+    try {
+      const base64 = await archivoABase64(a);
+      const res = await runJson("subirArchivoPedido", { id: id, rol: rol, nombre: a.name || "archivo.pdf", mime: mimeDe(a), base64: base64 });
+      pdSubiendo[id]--;
+      pdReemplazar(res.pedido);
+    } catch (err) {
+      pdSubiendo[id]--;
+      errores.push((a.name || "archivo") + ": " + msgErr(err));
+    }
+  }
+  if (!pdSubiendo[id]) delete pdSubiendo[id];
+  renderPedidos();
+  if (errores.length) toast("No se subieron " + errores.length + " archivo(s). " + errores[0], "error");
+}
+
+// ----- Caja de escribir -----
+function pdAgregarAdjuntos(files) {
+  const lista = Array.from(files || []).filter(Boolean);
+  if (!lista.length || !pdArchivosValidos(lista)) return;
+  pdAdjuntos = pdAdjuntos.concat(lista).slice(0, 20);
+  pdPintarAdjuntos();
+  $("pdTexto").focus();
+  // El formulario de pago abierto ofrece usar estos archivos como comprobante.
+  if (pdAbierto && pdAbierto.modo === "pago") renderPedidos();
+}
+
+function pdPintarAdjuntos() {
+  const box = $("pdAdjuntos");
+  box.replaceChildren();
+  box.hidden = !pdAdjuntos.length;
+  pdAdjuntos.forEach((a, i) => {
+    const b = el("div", "pd-file");
+    const esImg = mimeDe(a).indexOf("image/") === 0;
+    b.append(el("span", "pd-ico" + (esImg ? " img" : ""), esImg ? "IMG" : "PDF"), el("span", "pd-fn", a.name || "archivo"));
+    const x = el("button", "pd-x", "×");
+    x.type = "button";
+    x.title = "Quitar";
+    x.addEventListener("click", () => { pdAdjuntos.splice(i, 1); pdPintarAdjuntos(); });
+    b.append(x);
+    box.append(b);
+  });
+}
+
+// Del texto del pedido salen el tipo y el monto ("$ 850.000", "U$S 1.200,50"), para no cargarlos dos veces.
+function pdLeerTexto(t) {
+  const n = normalizar(t || "");
+  let tipo = "Pago";
+  if (n.indexOf("DEPOSIT") >= 0) tipo = "Depósito";
+  else if (n.indexOf("TRANSFER") >= 0) tipo = "Transferencia";
+  else if (/E-?CHEQ|CHEQUE/.test(n)) tipo = "Cheque";
+  else if (n.indexOf("EFECTIVO") >= 0) tipo = "Efectivo";
+  const m = /(u\$s|us\$|usd|\$)\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)/i.exec(t || "");
+  return { tipo: tipo, monto: m ? m[2] : "", moneda: m && /u/i.test(m[1]) ? "USD" : "Pesos" };
+}
+
+async function pdEnviar() {
+  const caja = $("pdTexto");
+  const texto = caja.value.trim();
+  const archivos = pdAdjuntos.slice();
+  if (!texto && !archivos.length) return;
+  const boton = $("pdEnviar");
+  if (boton.disabled) return;
+  boton.disabled = true;
+  const leido = pdLeerTexto(texto);
+  try {
+    const res = await runJson("crearPedido", { texto: texto, tipo: leido.tipo, monto: leido.monto, moneda: leido.moneda, conArchivos: archivos.length > 0 });
+    caja.value = "";
+    pdAjustarAlto();
+    pdAdjuntos = [];
+    pdPintarAdjuntos();
+    // Para ver el pedido recién mandado: el filtro vuelve a Pendientes y se borra la búsqueda.
+    if (pdFiltroActual() === "pagados") document.querySelector('input[name="pdFiltro"][value="pendientes"]').checked = true;
+    $("pdBuscar").value = "";
+    pdDatos.push(res.pedido);
+    pdBajarAlFinal = true;
+    renderPedidos();
+    boton.disabled = false;
+    if (archivos.length) await pdSubirArchivos(res.pedido, archivos, "pedido");
+  } catch (err) {
+    toast("No se pudo mandar el pedido: " + msgErr(err), "error");
+  } finally {
+    boton.disabled = false;
+  }
+}
+
+function pdAjustarAlto() {
+  const t = $("pdTexto");
+  t.style.height = "42px";
+  t.style.height = Math.min(180, Math.max(42, t.scrollHeight + 2)) + "px";
+}
+
+$("pdRedactar").addEventListener("submit", e => { e.preventDefault(); pdEnviar(); });
+$("pdTexto").addEventListener("keydown", e => {
+  // En el celular Enter baja de línea (se manda con el botón), como en WhatsApp.
+  const tactil = window.matchMedia && matchMedia("(pointer: coarse)").matches;
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !tactil) { e.preventDefault(); pdEnviar(); }
+});
+$("pdTexto").addEventListener("input", pdAjustarAlto);
+$("pdTexto").addEventListener("paste", e => {
+  const files = Array.from((e.clipboardData && e.clipboardData.files) || []);
+  if (files.length) { e.preventDefault(); pdAgregarAdjuntos(files); }
+});
+$("pdClip").addEventListener("click", () => $("pdArchivo").click());
+$("pdArchivo").addEventListener("change", () => { pdAgregarAdjuntos($("pdArchivo").files); $("pdArchivo").value = ""; });
+$("pdActualizar").addEventListener("click", () => cargarPedidos(true));
+document.querySelectorAll('input[name="pdFiltro"]').forEach(r => r.addEventListener("change", () => { pdBajarAlFinal = true; renderPedidos(); }));
+$("pdBuscar").addEventListener("input", () => { pdBajarAlFinal = true; renderPedidos(); });
+(function () {
+  const chat = $("pdChat"), capa = $("pdSoltar");
+  let dentro = 0;
+  const conArchivos = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf("Files") >= 0;
+  chat.addEventListener("dragenter", e => { if (!conArchivos(e)) return; e.preventDefault(); dentro++; capa.hidden = false; });
+  chat.addEventListener("dragover", e => { if (conArchivos(e)) e.preventDefault(); });
+  chat.addEventListener("dragleave", () => { dentro = Math.max(0, dentro - 1); if (!dentro) capa.hidden = true; });
+  chat.addEventListener("drop", e => {
+    if (!conArchivos(e)) return;
+    e.preventDefault();
+    dentro = 0;
+    capa.hidden = true;
+    pdAgregarAdjuntos(e.dataTransfer.files);
+  });
+})();
+
+// Archivos compartidos desde WhatsApp (Compartir → Tesorería en el celular): bgpsammar.com los
+// recibe (sw.js) y los pasa con un mensaje "bgp-compartido". Quedan adjuntos en la caja de escribir.
+const pdCompartidosVistos = {};
+let pdCompartidoEnEspera = null;
+function pdRecibirCompartido(msg) {
+  if (!msg || !msg.id) return;
+  avisarSitio({ tipo: "bgp-compartido-ok", id: msg.id });
+  if (pdCompartidosVistos[msg.id]) return;
+  pdCompartidosVistos[msg.id] = true;
+  const files = (msg.archivos || []).map(a => {
+    try { return new File([a.datos], a.nombre || "archivo.pdf", { type: a.tipo || "application/pdf" }); } catch (e) { return null; }
+  }).filter(Boolean);
+  const aplicar = () => {
+    mostrarVista("pedidos");
+    if (files.length) pdAgregarAdjuntos(files);
+    if (msg.texto && !$("pdTexto").value) { $("pdTexto").value = String(msg.texto).substring(0, 4000); pdAjustarAlto(); }
+    toast(files.length ? files.length + " archivo(s) listos: escribí el pedido y mandalo." : "Escribí el pedido y mandalo.", "ok");
+  };
+  if (usuarioActual) { aplicar(); return; }
+  // Todavía no terminó de entrar: se aplica cuando haya usuario.
+  pdCompartidoEnEspera = aplicar;
+  const t0 = Date.now();
+  const espera = setInterval(() => {
+    if (!usuarioActual && Date.now() - t0 < 180000) return;
+    clearInterval(espera);
+    if (usuarioActual && pdCompartidoEnEspera) { const fn = pdCompartidoEnEspera; pdCompartidoEnEspera = null; setTimeout(fn, 600); }
+  }, 400);
+}
+
 // ---------------- Sesión compartida con bgpsammar.com ----------------
 // Dentro de bgpsammar.com el usuario ya ingresó en la página de afuera (los mismos
 // usuarios de esta app). Esa página manda el token por postMessage y la app lo usa,
@@ -10993,6 +11609,8 @@ window.addEventListener("message", e => {
     guardarToken(String(e.data.token));
     if (usuarioActual) limpiarDatosEnPantalla();
     arrancar();
+  } else if (e.data.tipo === "bgp-compartido") {
+    pdRecibirCompartido(e.data);
   } else if (e.data.tipo === "bgp-salir" && usuarioActual) {
     guardarToken("");
     limpiarDatosEnPantalla();

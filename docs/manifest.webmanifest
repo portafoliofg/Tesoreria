@@ -1,0 +1,29 @@
+{
+  "id": "/",
+  "name": "Tesorería · Andrés Sammartino",
+  "short_name": "Tesorería",
+  "description": "Tesorería, Propiedades e Inversiones. Compartí acá los PDF de WhatsApp para cargar pedidos de pago.",
+  "lang": "es-AR",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ebe5dd",
+  "theme_color": "#173d27",
+  "icons": [
+    { "src": "logo-as-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "logo-as-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ],
+  "share_target": {
+    "action": "/compartir",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        { "name": "archivos", "accept": ["application/pdf", ".pdf", "image/*", "image/jpeg", "image/png"] }
+      ]
+    }
+  }
+}

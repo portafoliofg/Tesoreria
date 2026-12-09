@@ -12,6 +12,8 @@
   <link rel="icon" type="image/png" sizes="32x32" href="logo-as-32.png">
   <link rel="icon" type="image/png" sizes="64x64" href="logo-as-64.png">
   <link rel="apple-touch-icon" href="logo-as-180.png">
+  <!-- Instalable en el celular: aparece como "Tesorería" al tocar Compartir en WhatsApp (sw.js). -->
+  <link rel="manifest" href="manifest.webmanifest">
   <title>Andrés Sammartino</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -354,6 +356,50 @@
       // Por eso se exige además que quien pide sea el iframe de la app o uno de sus iframes internos.
       var ORIGEN_APP = /^https:\/\/(script\.google\.com|([a-z0-9-]+[.-])?script\.googleusercontent\.com)$/;
       var destinoApp = null;   // {w: ventana, o: origen} de la app, cuando se presentó (bgp-pide-sesion)
+
+      // ----- Archivos compartidos desde WhatsApp ("Compartir → Tesorería", sw.js) -----
+      // sw.js los deja en la caché y abre ?compartido=<id>. Se leen, se entra solo a Tesorería y se
+      // le pasan a la app junto con la sesión (pestaña Pedidos) hasta que avisa que los recibió.
+      var compartidoId = (/[?&]compartido=([a-z0-9]+)/.exec(location.search) || [])[1] || "";
+      if (compartidoId === "error") compartidoId = "";
+      var compartido = null;   // {id, texto, archivos: [{nombre, tipo, datos: ArrayBuffer}]}
+      var relojCompartido = 0;
+      if (/[?&]compartido=/.test(location.search)) history.replaceState(null, "", location.pathname + location.hash);
+      function claveCompartido(id, parte) { return "/compartido/" + id + "/" + parte; }
+      function leerCompartido(id) {
+        if (!window.caches) return Promise.resolve(null);
+        return caches.open("bgp-compartidos").then(function (cache) {
+          return cache.match(claveCompartido(id, "meta")).then(function (r) { return r ? r.json() : null; }).then(function (meta) {
+            if (!meta) return null;
+            return Promise.all(meta.archivos.map(function (a, i) {
+              return cache.match(claveCompartido(id, i)).then(function (r) { return r ? r.arrayBuffer() : null; })
+                .then(function (buf) { return buf ? { nombre: a.nombre, tipo: a.tipo, datos: buf } : null; });
+            })).then(function (archivos) {
+              return { id: id, texto: meta.texto || "", archivos: archivos.filter(Boolean) };
+            });
+          });
+        }).catch(function () { return null; });
+      }
+      function borrarCompartido(id) {
+        if (!window.caches) return;
+        caches.open("bgp-compartidos").then(function (cache) {
+          return cache.keys().then(function (claves) {
+            return Promise.all(claves.filter(function (k) { return new URL(k.url).pathname.indexOf("/compartido/" + id + "/") === 0; })
+              .map(function (k) { return cache.delete(k); }));
+          });
+        }).catch(function () {});
+      }
+      if (compartidoId) leerCompartido(compartidoId).then(function (c) {
+        compartido = c;
+        if (!c) return;
+        enviarSesion();
+        // Se reintenta mientras la app termina de cargar y de entrar (hasta 3 minutos).
+        var vueltas = 0;
+        relojCompartido = setInterval(function () {
+          if (!compartido || ++vueltas > 90) { clearInterval(relojCompartido); return; }
+          enviarSesion();
+        }, 2000);
+      });
       function esDeLaApp(fuente) {
         var raiz = app && app.contentWindow;
         if (!raiz || !fuente) return false;
@@ -374,16 +420,26 @@
       function enviarSesion() {
         var t = BGPSesion.token();
         if (!t || !app.contentWindow) return;
-        var msg = { tipo: "bgp-sesion", token: t };
-        if (destinoApp && esDeLaApp(destinoApp.w)) {
-          try { destinoApp.w.postMessage(msg, destinoApp.o); } catch (e) {}
-        } else difundir(app.contentWindow, msg);
+        var msgs = [{ tipo: "bgp-sesion", token: t }];
+        if (compartido) msgs.push({ tipo: "bgp-compartido", id: compartido.id, texto: compartido.texto, archivos: compartido.archivos });
+        msgs.forEach(function (msg) {
+          if (destinoApp && esDeLaApp(destinoApp.w)) {
+            try { destinoApp.w.postMessage(msg, destinoApp.o); } catch (e) {}
+          } else difundir(app.contentWindow, msg);
+        });
       }
       window.addEventListener("message", function (e) {
         if (!ORIGEN_APP.test(e.origin) || !e.data || !esDeLaApp(e.source)) return;
         if (e.data.tipo === "bgp-pide-sesion") {
           destinoApp = { w: e.source, o: e.origin };
-          if (BGPSesion.token()) try { e.source.postMessage({ tipo: "bgp-sesion", token: BGPSesion.token() }, e.origin); } catch (err) {}
+          enviarSesion();
+        } else if (e.data.tipo === "bgp-compartido-ok") {
+          // La app ya tiene los archivos compartidos: se borran de la caché.
+          if (compartido && e.data.id === compartido.id) {
+            borrarCompartido(compartido.id);
+            compartido = null;
+            clearInterval(relojCompartido);
+          }
         } else if (e.data.tipo === "bgp-token" && typeof e.data.token === "string") {
           // La app cambió la contraseña: el servidor cerró las sesiones viejas y le dio un token nuevo.
           BGPSesion.reemplazarToken(e.data.token);
@@ -465,6 +521,8 @@
         pintarUsuario();
         mostrar(sel);
         setTimeout(function () { try { btnTes.focus({ preventScroll: true }); } catch (e) {} }, 400);
+        // Llegó un archivo compartido desde WhatsApp: directo a Tesorería (pestaña Pedidos).
+        if (compartidoId) setTimeout(function () { btnTes.click(); }, 300);
       }
 
       // ----- Ingreso con Google (Google Identity Services) -----
@@ -620,7 +678,9 @@
       // aparecen al instante. Sus imágenes se bajan solo si se va a ver.
       var introVista = false;
       try { introVista = sessionStorage.getItem("bgp-intro") === "1"; sessionStorage.setItem("bgp-intro", "1"); } catch (e) {}
-      if (location.hash === "#elegir" || BGPSesion.token() || introVista) {
+      // El service worker solo atiende "Compartir → Tesorería" (sw.js).
+      if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});
+      if (location.hash === "#elegir" || BGPSesion.token() || introVista || compartidoId) {
         intro.remove();
         alTerminar();
         return;
