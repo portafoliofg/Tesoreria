@@ -4930,7 +4930,7 @@
       </ol>
       <p class="hint">Para usarlo: tocalo en la app Atajos, decí <b>“Oye Siri, pedidos pendientes”</b>, o ponelo en la pantalla de inicio: mantené apretado un lugar vacío → <b>+</b> (arriba) → <b>Atajos</b> → elegí <b>Pedidos pendientes</b>.</p>
       <h4 class="atajo-sub">Widget que dice “Sin pedidos” o “Tenés N pedidos”</h4>
-      <p class="hint" style="margin-top:0">El widget de Atajos solo muestra un botón. Para ver el texto en la pantalla de inicio se usa la app gratuita <b>Scriptable</b>; se actualiza sola cada 15 minutos aprox. (lo decide el iPhone) y al tocarlo abre Tesorería.</p>
+      <p class="hint" style="margin-top:0">El widget de Atajos solo muestra un botón. Para ver el texto en la pantalla de inicio se usa la app gratuita <b>Scriptable</b>; se actualiza sola cada 5 a 15 minutos (lo decide el iPhone) y al tocarlo muestra la lista completa al momento.</p>
       <ol class="atajo-pasos">
         <li>Instalá <b>Scriptable</b> desde la App Store.</li>
         <li>Tocá <b>Copiar script del widget</b> (abajo) y mandatelo al iPhone (por ejemplo por WhatsApp a vos mismo). Si la clave no aparece arriba, el script dice <code>PEGÁ ACÁ TU CLAVE</code>: reemplazalo por tu clave, entre las comillas.</li>
@@ -11913,7 +11913,8 @@ function pdScriptWidget(url, clave) {
     "const chico = config.widgetFamily === \"small\";",
     "const w = new ListWidget();",
     "w.backgroundColor = new Color(r.ok && r.cantidad ? \"#7a3b12\" : \"#1f3d2b\");",
-    "w.url = \"https://bgpsammar.com\";",
+    "// Al tocarlo corre este mismo script en Scriptable: trae la lista al momento (y no abre Tesorería).",
+    "w.url = \"scriptable:///run/\" + encodeURIComponent(Script.name());",
     "w.setPadding(14, 14, 12, 14);",
     "const tit = w.addText(\"Pedidos\");",
     "tit.font = Font.semiboldSystemFont(11);",
@@ -11936,9 +11937,9 @@ function pdScriptWidget(url, clave) {
     "const pie = w.addText(\"Actualizado \" + f.string(new Date()));",
     "pie.font = Font.systemFont(9);",
     "pie.textColor = new Color(\"#ffffff\", 0.6);",
-    "w.refreshAfterDate = new Date(Date.now() + 15 * 60 * 1000);",
+    "w.refreshAfterDate = new Date(Date.now() + 5 * 60 * 1000);",
     "if (config.runsInWidget) Script.setWidget(w);",
-    "else await w.presentMedium();",
+    "else await QuickLook.present(r.texto || r.resumen || r.mensaje || \"Sin datos\", true);",
     "Script.complete();"
   ].join("\n");
 }
