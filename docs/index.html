@@ -428,6 +428,26 @@
           } else difundir(app.contentWindow, msg);
         });
       }
+      function archivoDeApp(a) {
+        var bin = atob(String(a.base64 || "")), bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return new File([bytes], String(a.nombre || "comprobante.pdf"), { type: String(a.mime || "application/pdf") });
+      }
+
+      function descargarDesdeApp(archivos) {
+        archivos.forEach(function (a, i) {
+          setTimeout(function () {
+            var f = archivoDeApp(a), u = URL.createObjectURL(f), link = document.createElement("a");
+            link.href = u;
+            link.download = f.name;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(function () { URL.revokeObjectURL(u); }, 30000);
+          }, i * 400);
+        });
+      }
+
       function compartirDesdeApp(d, fuente, origen) {
         function responder(r) { r.tipo = "bgp-enviar-resultado"; try { fuente.postMessage(r, origen); } catch (x) {} }
         try {
@@ -459,6 +479,9 @@
             compartido = null;
             clearInterval(relojCompartido);
           }
+        } else if (e.data.tipo === "bgp-descargar" && Array.isArray(e.data.archivos)) {
+          // La app no puede descargar (iframe de Google): descarga el sitio.
+          descargarDesdeApp(e.data.archivos);
         } else if (e.data.tipo === "bgp-enviar" && Array.isArray(e.data.archivos)) {
           // "Enviar comprobantes" en Pedidos: la app está en un iframe de Google que no puede abrir
           // Compartir; lo abre el sitio (el clic de la app cuenta como gesto del usuario acá también).

@@ -12044,7 +12044,7 @@ let pdEnvEditado = false;
 
 function pdEnvConcepto(f) {
   const l1 = "Pedido #" + f["N°"] + (f["Destinatario"] ? " · " + f["Destinatario"] : "") +
-    " — " + pdSimbolo(f, f["Monto pagado"] ? "Monto pagado" : "Monto");
+    (f["Monto pagado"] || f["Monto"] ? " — " + pdSimbolo(f, f["Monto pagado"] ? "Monto pagado" : "Monto") : "");
   const l2 = ["Pagado el " + (f["Fecha de pago"] || ""), f["Medio"], f["Cuenta"], f["N° de operación"] ? "Op. " + f["N° de operación"] : ""].filter(Boolean).join(" · ");
   const txt = String(f["Texto"] || "").replace(/\s+/g, " ").trim();
   return [l1, l2, txt ? "Concepto: " + txt : ""].filter(Boolean).join("\n");
@@ -12141,9 +12141,11 @@ function pdEnvWhatsapp() {
   const texto = $("pdEnvTexto").value;
   const n = pdEnvListos().length;
   if (!n) return;
-  window.open("https://api.whatsapp.com/send?text=" + encodeURIComponent(texto), "_blank");
   try { navigator.clipboard.writeText(texto).catch(() => {}); } catch (e) {}
+  // Primero las descargas (si el navegador pregunta por "varios archivos", queda a la vista) y
+  // después WhatsApp, todavía dentro del clic.
   pdEnvDescargar();
+  setTimeout(() => window.open("https://api.whatsapp.com/send?text=" + encodeURIComponent(texto), "_blank"), Math.min(n * 400 + 300, 3500));
   toast("Se abrió WhatsApp con el mensaje y se descargaron " + n + " comprobante(s): elegí el chat y arrastrá los archivos desde Descargas.", "ok");
 }
 
@@ -12178,6 +12180,8 @@ async function pdEnvCompartir() {
 }
 
 function pdEnvDescargar() {
+  // La app está en un iframe de Google que no deja descargar: dentro de bgpsammar.com descarga el sitio.
+  if (window.top !== window) { avisarSitio({ tipo: "bgp-descargar", archivos: pdEnvListos() }); return; }
   pdEnvListos().forEach((a, i) => setTimeout(() => {
     const u = URL.createObjectURL(base64ABlob(a.base64, a.mime));
     const link = el("a");
