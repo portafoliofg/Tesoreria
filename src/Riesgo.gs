@@ -103,7 +103,7 @@ function bcraResumen_(cuit, deudas, rechazos) {
       });
     });
     r.detalle.sort((a, b) => b.iso.localeCompare(a.iso));
-    r.detalle = r.detalle.slice(0, 30);
+    r.detalle = r.detalle.slice(0, 200);
   }
 
   // Semáforo.

@@ -4369,6 +4369,8 @@
   .bcra-motivos { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; }
   .bcra-detalle summary { cursor: pointer; font-size: 12.5px; color: var(--primary); margin: 4px 0; }
   .bcra-mal { color: var(--bad); font-weight: 600; }
+  .bcra-propio td { background: rgba(var(--bad-rgb), .06); }
+  .bcra-propio td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
   .bcra-form { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
   .bcra-form input { max-width: 190px; height: 32px; margin: 0; }
   .bcra-tabla td { vertical-align: top; }
@@ -34885,6 +34887,31 @@ function periodoBcraTexto(p) {
   return s.length === 6 ? s.substring(4) + "/" + s.substring(0, 4) : s;
 }
 
+/**
+ * Cuáles de los rechazos que informa el BCRA son cheques cargados en la app. Mismo N° de cheque (sin
+ * ceros a la izquierda) y, además, el mismo librador (su CUIT) o el mismo importe. Devuelve Map rechazo → cheque.
+ */
+function rechazosPropios(r) {
+  const out = new Map();
+  if (!r || !r.detalle || !r.detalle.length) return out;
+  const num = s => soloDigitos(s).replace(/^0+(?=\d)/, "");
+  const mapa = mapaCuitTitulares();
+  const porNumero = {};
+  chequesDatos.forEach(c => {
+    if (c["Tipo"] !== "De terceros") return;
+    const n = num(c["N° de Cheque"]);
+    if (n) (porNumero[n] = porNumero[n] || []).push(c);
+  });
+  r.detalle.forEach(x => {
+    const lista = porNumero[num(x.numero)];
+    if (!lista) return;
+    const c = lista.find(c => cuitLibrador(c, mapa).cuit === r.cuit) ||
+      lista.find(c => Math.abs(Math.abs(parseImporte(c["Importe"])) - Number(x.monto || 0)) < 0.01);
+    if (c) out.set(x, c);
+  });
+  return out;
+}
+
 /** El resumen del BCRA de un librador: semáforo, motivos y (si no es compacto) el detalle. */
 function nodoBcra(r, compacto) {
   const box = el("div", "bcra-res");
@@ -34895,6 +34922,10 @@ function nodoBcra(r, compacto) {
   box.append(cab);
   const ul = el("ul", "bcra-motivos");
   (r.motivos || []).forEach(m => ul.append(el("li", null, m)));
+  if (compacto) {
+    const nPropios = rechazosPropios(r).size;
+    if (nPropios) ul.append(el("li", "bcra-mal", nPropios + " de esos rechazos " + (nPropios === 1 ? "es un cheque tuyo" : "son cheques tuyos")));
+  }
   box.append(ul);
   if (compacto) return box;
   const filas = [];
@@ -34911,16 +34942,27 @@ function nodoBcra(r, compacto) {
     box.append(dl);
   }
   if (r.detalle && r.detalle.length) {
+    const propios = rechazosPropios(r);
+    const nPropios = r.detalle.filter(x => propios.has(x)).length;
+    if (nPropios) box.append(el("p", "hint msg-error", nPropios + " de los cheques rechazados que informa el BCRA " + (nPropios === 1 ? "es tuyo" : "son tuyos") + " (están cargados en Cheques). Están marcados en la lista."));
+    else box.append(el("p", "hint", "Ninguno de los cheques rechazados que informa el BCRA está cargado en tus cheques: son rechazos con otros tenedores."));
     const det = el("details", "bcra-detalle");
+    if (nPropios) det.open = true;
     det.append(el("summary", null, "Ver los cheques rechazados (" + r.detalle.length + (r.rechazos.total > r.detalle.length ? " más recientes" : "") + ")"));
     const t = el("table", "tabla-simple");
     const trh = el("tr");
-    ["Fecha", "N°", "Importe", "Causal", "Entidad", "Pagado", "Multa"].forEach((h, i) => trh.append(el("th", i === 2 ? "num" : null, h)));
+    ["Fecha", "N°", "Importe", "Causal", "Entidad", "Pagado", "Multa", "En tus cheques"].forEach((h, i) => trh.append(el("th", i === 2 ? "num" : null, h)));
     t.append(trh);
     r.detalle.forEach(x => {
-      const tr = el("tr");
+      const c = propios.get(x);
+      const tr = el("tr", c ? "bcra-propio" : "");
+      const tdP = el("td");
+      if (c) {
+        tdP.append(pill("Tuyo · " + (c["Estado"] || "sin estado"), "pill-egr"));
+        tdP.title = "Cheque N° " + c["N° de Cheque"] + " de " + (c["Titular"] || "") + " · " + textoImporte(Math.abs(parseImporte(c["Importe"])), monedaCheque(c)) + (c["Fecha de Pago"] ? " · vence " + c["Fecha de Pago"] : "");
+      } else tdP.textContent = "—";
       tr.append(el("td", null, x.fecha), el("td", "mono", x.numero), el("td", "num", fmtImp(x.monto)), el("td", null, x.causal),
-        el("td", null, x.entidad), el("td", x.pago ? null : "bcra-mal", x.pago || "No"), el("td", null, x.multa || "—"));
+        el("td", null, x.entidad), el("td", x.pago ? null : "bcra-mal", x.pago || "No"), el("td", null, x.multa || "—"), tdP);
       t.append(tr);
     });
     det.append(envolverTabla(t));
