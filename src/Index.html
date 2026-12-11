@@ -3035,6 +3035,7 @@
     <button class="nav-item nav-sub" data-vista="tarjetas" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h4"/></svg>Tarjetas</button>
     <button class="nav-item nav-sub" data-vista="planes" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14M5 12h14M5 19h14"/><circle cx="8" cy="5" r="1.5" fill="currentColor"/><circle cx="8" cy="12" r="1.5" fill="currentColor"/><circle cx="8" cy="19" r="1.5"/></svg>Planes de pago</button>
     <button class="nav-item nav-sub" data-vista="efectivo" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6.5" width="19" height="11" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6 9.5v.01M18 14.5v.01"/></svg>Efectivo</button>
+    <button class="nav-item" data-vista="anticipos" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h11a3 3 0 0 1 0 6H9"/><path d="M7 4L4 7l3 3"/><path d="M20 17H9"/><path d="M17 14l3 3-3 3"/></svg>Anticipos</button>
     <button class="nav-item" data-vista="estructura" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-5h6v5"/><path d="M9 10h.01M15 10h.01"/></svg>Estructura</button>
     <button class="nav-item" data-vista="analisis" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v9h9"/><path d="M20.5 15A9 9 0 1 1 9 3.5"/></svg>Análisis</button>
     <button class="nav-item" data-vista="flujo" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 19h18"/><path d="M5 15l4-5 4 3 6-7"/><path d="M15 6h4v4"/></svg>Saldos y flujo</button>
@@ -3333,6 +3334,8 @@
         <button id="btnRefrescarCheques" class="secondary" type="button">Actualizar</button>
         <button id="btnSalidaCheques" class="secondary" type="button" title="Foto con la numeración de los cheques que salieron y la fecha del pago">Salida de cheques</button>
         <button id="btnEstadosLote" class="secondary nav-admin" type="button" title="Cambiar el estado de varios cheques pegando una lista (solo administradores)" hidden>Estados en lote</button>
+        <button id="btnBcraCartera" class="secondary" type="button" title="Revisar en el BCRA a los libradores de los cheques de terceros en cartera: rechazos sin pagar y situación de deuda">Libradores (BCRA)</button>
+        <button id="btnRechazados" class="secondary" type="button" title="Seguimiento de los cheques rechazados: gestión, responsable, próximo paso y novedades">Rechazados<span class="nav-cuenta" id="rchCuenta" hidden></span></button>
         <button class="btn-entrada-manual" data-tipo-default="Cheque emitido" type="button">Entrada manual</button>
       </div>
     </div>
@@ -4040,6 +4043,23 @@
     </div>
   </section>
 
+  <!-- ===================== VISTA: ANTICIPOS (Anticipos.gs) ===================== -->
+  <!-- Cuentas de anticipos por proveedor o contratista: lo adelantado (pagos ya cargados) contra lo aplicado (facturas). -->
+  <section id="vista-anticipos" class="view">
+    <div class="page-head">
+      <div>
+        <h1>Anticipos a proveedores</h1>
+        <p class="sub">Lo adelantado a cada proveedor o contratista (pagos a él o por cuenta suya) contra las facturas o liquidaciones que lo aplican. El saldo es lo que todavía tiene a cuenta.</p>
+      </div>
+      <div class="actions" style="margin-top:0">
+        <button id="antRefrescar" class="secondary" type="button">Actualizar</button>
+        <button id="antNuevaCuenta" type="button">Nueva cuenta de anticipos</button>
+      </div>
+    </div>
+    <div id="kpisAnticipos" class="kpis"></div>
+    <div id="anticiposBox"></div>
+  </section>
+
   <!-- ===================== VISTA: NOTAS DEL ADMINISTRADOR ===================== -->
   <!-- Solo la ven los administradores; lo que se deja marcado le aparece a todos al ingresar. -->
   <section id="vista-notas" class="view">
@@ -4337,6 +4357,195 @@
     <div class="modal__foot">
       <button class="secondary" data-cerrar="modalEstadoCheque" type="button">Cancelar</button>
       <button id="estChGuardar" type="button">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Estilos del BCRA, los rechazados y los anticipos (Riesgo.gs y Anticipos.gs). -->
+<style>
+  .bcra-res { display: flex; flex-direction: column; gap: 6px; }
+  .bcra-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .bcra-nombre { font-weight: 600; color: var(--text); font-size: 13px; }
+  .bcra-motivos { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; }
+  .bcra-detalle summary { cursor: pointer; font-size: 12.5px; color: var(--primary); margin: 4px 0; }
+  .bcra-mal { color: var(--bad); font-weight: 600; }
+  .bcra-form { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .bcra-form input { max-width: 190px; height: 32px; margin: 0; }
+  .bcra-tabla td { vertical-align: top; }
+  .bcra-tabla .bcra-res { gap: 2px; }
+  .bcra-tabla .bcra-motivos { font-size: 12px; }
+  .bcra-abrible { cursor: pointer; }
+  .bcra-riesgo td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+  .bcra-atencion td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
+  .bcra-sub td { background: var(--surface-2); }
+  .rch-fila, .ant-fila { cursor: pointer; }
+  .rch-alerta td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+  .rch-cerrado td { color: var(--muted); }
+  .rch-hist-tit { font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); margin: 14px 0 8px; }
+  #btnRechazados .nav-cuenta { margin-left: 6px; }
+  .ant-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+  .ant-titulo { font-size: 20px; margin: 6px 0 4px; }
+  .ant-acciones { margin-top: 0; flex-wrap: wrap; }
+  .ant-aviso { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-color: rgba(var(--warn-rgb), .5); background: rgba(var(--warn-rgb), .08); }
+  .ant-saldo { color: var(--warn); font-weight: 600; }
+  .ant-difiere { text-decoration: underline dotted; }
+  .ant-notas { color: var(--muted); font-size: 12.5px; }
+  .ant-total td { font-weight: 600; background: var(--surface-2); border-top: 1.5px solid var(--border-strong); }
+  .ant-vacio { padding: 18px 22px; }
+  .ant-usado td { color: var(--faint); }
+  .ant-check { display: flex; align-items: center; gap: 6px; margin: 4px 0 10px; color: var(--text); }
+  .ant-check input { width: auto; height: auto; margin: 0; }
+  .ant-pag-tabla td input[type=checkbox], .ant-pag-tabla th input[type=checkbox] { width: auto; height: auto; margin: 0; }
+  .ant-pag-tabla .ant-rec { width: 130px; height: 30px; margin: 0; text-align: right; }
+  .ant-pag-tabla td { vertical-align: middle; }
+</style>
+
+<!-- ===================== MODAL: LIBRADORES EN EL BCRA (Riesgo.gs) ===================== -->
+<div class="modal-overlay" id="modalBcra">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="bcraTitulo">
+    <div class="modal__head">
+      <div><h3 id="bcraTitulo">Libradores en el BCRA</h3><div class="sub-dato" id="bcraSub">Cheques de terceros en cartera, según la Central de Deudores del BCRA</div></div>
+      <button class="modal__close" data-cerrar="modalBcra" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body"><div id="bcraBox"></div></div>
+    <div class="modal__foot">
+      <button class="secondary" id="bcraReconsultar" type="button" title="Volver a preguntarle al BCRA sin usar lo consultado en las últimas 6 horas">Volver a consultar</button>
+      <button class="secondary" data-cerrar="modalBcra" type="button">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: SEGUIMIENTO DE UN CHEQUE RECHAZADO (Riesgo.gs) ===================== -->
+<div class="modal-overlay" id="modalRechazo">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rchTitulo">
+    <div class="modal__head">
+      <div><h3 id="rchTitulo">Seguimiento del rechazo</h3><div class="sub-dato" id="rchSub"></div></div>
+      <button class="modal__close" data-cerrar="modalRechazo" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="row">
+        <label>Gestión<select id="rchGestion"></select></label>
+        <label>Responsable<input type="text" id="rchResponsable" autocomplete="off" placeholder="Quién lo sigue"></label>
+        <label>Fecha del rechazo<input type="date" id="rchFechaRechazo"></label>
+      </div>
+      <div class="row">
+        <label>Próximo paso<input type="text" id="rchProximo" autocomplete="off" placeholder="Ej.: llamar al librador, pedir reemplazo, enviar carta documento"></label>
+        <label>Para el día<input type="date" id="rchFechaProximo"></label>
+      </div>
+      <div class="row">
+        <label>Multa / gastos del rechazo<input type="text" id="rchMulta" inputmode="decimal" placeholder="0,00"></label>
+        <label>Recuperado hasta ahora<input type="text" id="rchRecuperado" inputmode="decimal" placeholder="0,00"></label>
+      </div>
+      <div class="row">
+        <label style="flex:1">Novedad (queda en el historial)<textarea id="rchNota" placeholder="Qué pasó hoy: lo que dijo el librador, lo que se acordó…"></textarea></label>
+      </div>
+      <div id="rchHistorial"></div>
+      <p id="rchStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalRechazo" type="button">Cancelar</button>
+      <button id="rchGuardar" type="button">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: CHEQUES RECHAZADOS EN GESTIÓN (Riesgo.gs) ===================== -->
+<div class="modal-overlay" id="modalRechazados">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="rchsTitulo">
+    <div class="modal__head">
+      <div><h3 id="rchsTitulo">Cheques rechazados</h3><div class="sub-dato">Qué se hizo con cada rechazo, quién lo sigue y cuál es el próximo paso</div></div>
+      <button class="modal__close" data-cerrar="modalRechazados" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body"><div id="rchsBox"></div></div>
+    <div class="modal__foot">
+      <button class="secondary" id="rchsExcel" type="button">Excel</button>
+      <button class="secondary" data-cerrar="modalRechazados" type="button">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODALES DE ANTICIPOS (Anticipos.gs) ===================== -->
+<div class="modal-overlay" id="modalAntCuenta">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="antCtaTitulo">
+    <div class="modal__head">
+      <div><h3 id="antCtaTitulo">Cuenta de anticipos</h3><div class="sub-dato">Un proveedor o contratista al que se le adelanta plata</div></div>
+      <button class="modal__close" data-cerrar="modalAntCuenta" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="row">
+        <label>Proveedor o contratista<input type="text" id="antCtaNombre" autocomplete="off" list="listaDestinatarios" placeholder="Ej.: Musso Javier A."></label>
+        <label>CUIT<input type="text" id="antCtaCuit" inputmode="numeric" autocomplete="off" placeholder="11 números"></label>
+        <label>Moneda<select id="antCtaMoneda"><option value="Pesos">Pesos</option><option value="USD">Dólares</option></select></label>
+      </div>
+      <div class="row">
+        <label style="flex:1">Palabras para encontrar sus pagos<input type="text" id="antCtaPalabras" autocomplete="off" placeholder="Ej.: musso, bvr & jam, rodriguez brisa (separadas por coma)"></label>
+      </div>
+      <p class="hint">La app sugiere los pagos cuyo destinatario, titular, concepto o CUIT coincide con alguna de estas palabras, aunque se hayan hecho a terceros por cuenta suya.</p>
+      <div class="row">
+        <label style="flex:1">Notas<textarea id="antCtaNotas" placeholder="Ej.: cuenta “Deuda al 4-8-26”, adelantos de dinero"></textarea></label>
+      </div>
+      <p id="antCtaStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" id="antCtaBorrar" type="button" hidden>Borrar cuenta</button>
+      <button class="secondary" data-cerrar="modalAntCuenta" type="button">Cancelar</button>
+      <button id="antCtaGuardar" type="button">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalAntPagos">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="antPagTitulo">
+    <div class="modal__head">
+      <div><h3 id="antPagTitulo">Agregar pagos a la cuenta</h3><div class="sub-dato" id="antPagSub"></div></div>
+      <button class="modal__close" data-cerrar="modalAntPagos" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="row">
+        <label style="flex:2">Buscar<input type="text" id="antPagBuscar" autocomplete="off" placeholder="Destinatario, titular, concepto, N° de cheque o importe"></label>
+        <label>Desde<input type="date" id="antPagDesde"></label>
+        <label>Hasta<input type="date" id="antPagHasta"></label>
+      </div>
+      <label class="ant-check"><input type="checkbox" id="antPagSoloSug" checked> Solo los sugeridos (coinciden con las palabras o el CUIT de la cuenta)</label>
+      <div id="antPagLista"></div>
+      <p id="antPagStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" id="antPagManual" type="button" title="Un anticipo que no está en los movimientos ni en los cheques (por ejemplo, gasoil cargado en nuestra cuenta)">Cargar uno a mano</button>
+      <button class="secondary" data-cerrar="modalAntPagos" type="button">Cancelar</button>
+      <button id="antPagAgregar" type="button" disabled>Agregar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalAntItem">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="antItTitulo">
+    <div class="modal__head">
+      <div><h3 id="antItTitulo">Anticipo</h3><div class="sub-dato" id="antItSub"></div></div>
+      <button class="modal__close" data-cerrar="modalAntItem" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="row" id="antItFacturaFila" hidden>
+        <label style="flex:1">Factura de la sección Facturas (opcional)<select id="antItFactura"></select></label>
+      </div>
+      <div class="row">
+        <label>Fecha<input type="date" id="antItFecha"></label>
+        <label>Comprobante<input type="text" id="antItComprobante" autocomplete="off" placeholder="Ej.: FC A 0279-25302"></label>
+        <label><span id="antItImporteEt">Importe reconocido</span><input type="text" id="antItImporte" inputmode="decimal" placeholder="0,00"></label>
+      </div>
+      <div class="row">
+        <label style="flex:1">Detalle<input type="text" id="antItDetalle" autocomplete="off"></label>
+      </div>
+      <div class="row">
+        <label style="flex:1">Notas<input type="text" id="antItNotas" autocomplete="off" placeholder="Ej.: se reconoce el valor del cheque; retención de ganancias"></label>
+      </div>
+      <p id="antItPagado" class="hint"></p>
+      <p id="antItStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" id="antItQuitar" type="button" hidden>Quitar de la cuenta</button>
+      <button class="secondary" data-cerrar="modalAntItem" type="button">Cancelar</button>
+      <button id="antItGuardar" type="button">Guardar</button>
     </div>
   </div>
 </div>
@@ -6811,7 +7020,7 @@ function setStatus(node, text, cls) {
 }
 
 // ---------------- Navegación ----------------
-const vistas = ["inicio", "cargar", "pedidos", "transferencias", "cheques", "inversiones", "compromisos", "mensuales", "tarjetas", "planes", "efectivo", "facturas", "estructura", "analisis", "flujo", "estadisticas", "mercados", "cuentas", "conciliacion", "reportes", "alertas", "auditoria", "usuarios", "notas"];
+const vistas = ["inicio", "cargar", "pedidos", "transferencias", "cheques", "inversiones", "compromisos", "mensuales", "tarjetas", "planes", "efectivo", "anticipos", "facturas", "estructura", "analisis", "flujo", "estadisticas", "mercados", "cuentas", "conciliacion", "reportes", "alertas", "auditoria", "usuarios", "notas"];
 document.querySelectorAll(".nav-item").forEach(btn => {
   btn.addEventListener("click", () => mostrarVista(btn.dataset.vista));
 });
@@ -6842,6 +7051,7 @@ function mostrarVista(nombre) {
   if (["mensuales", "tarjetas", "planes", "efectivo"].indexOf(nombre) >= 0) cargarVistaPlanilla(nombre, false);
   if (nombre === "pedidos") cargarPedidos(false);
   if (nombre === "facturas") cargarFacturas(false);
+  if (nombre === "anticipos") cargarAnticipos(false);
   if (nombre === "estructura") cargarEstructura(false);
   else { estrGuardarRubrosYa(); if (estrPanel) estrCerrarPanel(); }
   if (nombre === "reportes") prepararVistaReportes();
@@ -11103,7 +11313,7 @@ if (mqClaro) {
 }
 
 // ---------------- Encabezado ----------------
-const TITULOS_VISTA = { inicio: "Inicio", cargar: "Carga de comprobantes", pedidos: "Pedidos", transferencias: "Movimientos", cheques: "Cheques", cuentas: "Bancos y cuentas", alertas: "Alertas", auditoria: "Auditoría", usuarios: "Usuarios", notas: "Notas del administrador", conciliacion: "Conciliación bancaria", flujo: "Saldos y flujo de fondos", reportes: "Reportes", compromisos: "Compromisos", facturas: "Facturas", estructura: "Estructura", inversiones: "FCI y Bolsa", analisis: "Análisis", estadisticas: "Estadísticas", mercados: "Mercados" };
+const TITULOS_VISTA = { inicio: "Inicio", cargar: "Carga de comprobantes", pedidos: "Pedidos", transferencias: "Movimientos", cheques: "Cheques", cuentas: "Bancos y cuentas", alertas: "Alertas", auditoria: "Auditoría", usuarios: "Usuarios", notas: "Notas del administrador", conciliacion: "Conciliación bancaria", flujo: "Saldos y flujo de fondos", reportes: "Reportes", compromisos: "Compromisos", anticipos: "Anticipos a proveedores", facturas: "Facturas", estructura: "Estructura", inversiones: "FCI y Bolsa", analisis: "Análisis", estadisticas: "Estadísticas", mercados: "Mercados" };
 
 function alCambiarVista(nombre) {
   actualizarBarraSeleccion();
@@ -11188,6 +11398,7 @@ function limpiarDatosEnPantalla() {
   chequesCargados = false;
   facturasDatos = [];
   facturasCargadas = false;
+  try { riesgoOlvidar(); } catch (e) {}
   render();
   ["transferenciasBox", "chequesBox", "cuentasBox", "alertasBox", "auditoriaBox", "usuariosBox",
     "kpisTransferencias", "kpisCheques", "kpisCuentas", "kpisAlertas", "concResultado", "concGuardadas", "kpisConciliacion", "flujoBox", "kpisFlujo", "areaImpresion"].forEach(id => { if ($(id)) $(id).replaceChildren(); });
@@ -17112,6 +17323,7 @@ async function pdfPosicion(p) {
 
 function renderCheques(filas) {
   ultimasFilasCheques = filas;
+  try { actualizarCuentaRechazados(); } catch (e) {}
   renderChipsFiltros("cheques", aplicarFiltrosCheques);
   const pendientes = filas.filter(c => chequeAbierto(c) && monedaCheque(c) === "Pesos");
   const emit = pendientes.filter(c => c["Tipo"] === "Emitido");
@@ -17432,6 +17644,8 @@ function renderDetalle(f, recargar) {
     ["Fecha de carga", f["Fecha de Carga"]], ["Conciliación", f["Conciliación"], "mono"]
   ]));
   secciones.forEach(s => { if (s) cuerpo.append(s); });
+  // Librador en el BCRA y seguimiento del rechazo (bloque "Riesgo de cheques", más abajo).
+  if (esCheque) { try { riesgoSeccionesCheque(f, cuerpo); } catch (e) { console.error(e); } }
 
   // Comprobante
   if (f["Comprobante"]) {
@@ -18799,7 +19013,8 @@ $("iniRestablecer").addEventListener("click", () => {
 const SECCIONES = [
   ["inicio", "Inicio"], ["cargar", "Carga de comprobantes"], ["transferencias", "Movimientos"], ["cheques", "Cheques"],
   ["flujo", "Saldos y flujo de fondos"], ["cuentas", "Bancos y cuentas"], ["conciliacion", "Conciliación bancaria"],
-  ["reportes", "Reportes"], ["alertas", "Alertas"], ["auditoria", "Auditoría"], ["usuarios", "Usuarios"]
+  ["reportes", "Reportes"], ["alertas", "Alertas"], ["auditoria", "Auditoría"], ["usuarios", "Usuarios"],
+  ["anticipos", "Anticipos a proveedores"]
 ];
 let paletaRes = [];
 let paletaIdx = 0;
@@ -34577,6 +34792,1157 @@ async function analizarMercado() {
 $("mercAnalizar").addEventListener("click", analizarMercado);
 $("mercSimbolo").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); analizarMercado(); } });
 $("mercActualizar").addEventListener("click", () => cargarMercados(true));
+
+// ======================= Riesgo de cheques de terceros (Riesgo.gs) =======================
+// El librador en el BCRA (cheques rechazados y situación de deuda) y el seguimiento de los cheques
+// rechazados. Es todo aparte: no cambia cómo se cargan, filtran ni guardan los cheques.
+let bcraMemo = {};             // CUIT → resumen del BCRA
+let libradoresCuit = {};       // clave del titular → {cuit, titular}
+let libradoresCargados = false;
+let rechazosDatos = [];        // filas de la hoja Rechazos
+let rechazosCargados = false;
+let rechazosPromesa = null;
+let gestionesRechazo = ["Sin gestionar", "Reclamado", "Reemplazo prometido", "Reemplazado", "Cobrado", "En legales", "Incobrable"];
+const GESTIONES_CERRADAS = ["Reemplazado", "Cobrado", "Incobrable"];
+const RECHAZO_DIAS_SIN_NOVEDAD = 15;
+const BCRA_NIVELES = {
+  riesgo: { texto: "Riesgo", clase: "pill-egr", orden: 0 },
+  atencion: { texto: "Atención", clase: "pill-alerta", orden: 1 },
+  invalido: { texto: "CUIT inválido", clase: "pill-alerta", orden: 2 },
+  sincuit: { texto: "Falta el CUIT", clase: "pill-neutro", orden: 3 },
+  error: { texto: "El BCRA no respondió", clase: "pill-neutro", orden: 4 },
+  ok: { texto: "Sin alertas", clase: "pill-ing", orden: 5 }
+};
+
+function riesgoOlvidar() {
+  bcraMemo = {};
+  libradoresCuit = {};
+  libradoresCargados = false;
+  rechazosDatos = [];
+  rechazosCargados = false;
+  antDatos = [];
+  antCargados = false;
+  antCuentaAbierta = null;
+}
+
+function claveLibrador(t) {
+  return normalizar(String(t || "").trim()).toLowerCase().replace(/\s+/g, " ");
+}
+
+async function asegurarLibradores(forzar) {
+  if (libradoresCargados && !forzar) return;
+  const res = await runJson("obtenerLibradores", {});
+  libradoresCuit = {};
+  (res.filas || []).forEach(f => { libradoresCuit[f["Clave"]] = { cuit: soloDigitos(f["CUIT"]), titular: f["Titular"] }; });
+  libradoresCargados = true;
+}
+
+// CUIT de cada titular según los cheques que sí lo tienen.
+function mapaCuitTitulares() {
+  const m = {};
+  chequesDatos.forEach(c => {
+    const d = soloDigitos(c["CUIT"]);
+    const k = claveLibrador(c["Titular"]);
+    if (k && d.length === 11 && !m[k]) m[k] = d;
+  });
+  return m;
+}
+
+// CUIT del librador: el del cheque, el cargado para ese titular o el de otro cheque del mismo titular.
+function cuitLibrador(c, mapa) {
+  const propio = soloDigitos(c["CUIT"]);
+  if (propio.length === 11) return { cuit: propio, de: "cheque" };
+  const k = claveLibrador(c["Titular"]);
+  if (k && libradoresCuit[k] && libradoresCuit[k].cuit) return { cuit: libradoresCuit[k].cuit, de: "lista" };
+  if (k && mapa && mapa[k]) return { cuit: mapa[k], de: "otro" };
+  return { cuit: "", de: "" };
+}
+
+/** Consulta al BCRA los CUIT que falten (en tandas: el servidor consulta 25 por vez). */
+async function consultarBcra(cuits, forzar, alAvanzar) {
+  let faltan = [];
+  cuits.forEach(x => {
+    const c = soloDigitos(x);
+    if (c.length === 11 && faltan.indexOf(c) < 0 && (forzar || !bcraMemo[c] || bcraMemo[c].nivel === "error")) faltan.push(c);
+  });
+  const total = faltan.length;
+  let vueltas = 0;
+  while (faltan.length && vueltas++ < 40) {
+    if (alAvanzar) alAvanzar(total - faltan.length, total);
+    const res = await runJson("obtenerBcra", { cuits: faltan.slice(0, 100), forzar: !!forzar });
+    const listos = {};
+    Object.keys(res.resultados || {}).forEach(c => { bcraMemo[c] = res.resultados[c]; listos[c] = 1; });
+    (res.invalidos || []).forEach(c => { bcraMemo[c] = { cuit: c, nivel: "invalido", motivos: ["El CUIT no es válido: revisá los números."] }; listos[c] = 1; });
+    const antes = faltan.length;
+    faltan = faltan.filter(c => !listos[c]);
+    if (faltan.length === antes) break;
+  }
+  if (alAvanzar) alAvanzar(total, total);
+}
+
+function periodoBcraTexto(p) {
+  const s = String(p || "");
+  return s.length === 6 ? s.substring(4) + "/" + s.substring(0, 4) : s;
+}
+
+/** El resumen del BCRA de un librador: semáforo, motivos y (si no es compacto) el detalle. */
+function nodoBcra(r, compacto) {
+  const box = el("div", "bcra-res");
+  const n = BCRA_NIVELES[r.nivel] || BCRA_NIVELES.error;
+  const cab = el("div", "bcra-cab");
+  cab.append(pill(n.texto, n.clase));
+  if (r.nombre) cab.append(el("span", "bcra-nombre", r.nombre));
+  box.append(cab);
+  const ul = el("ul", "bcra-motivos");
+  (r.motivos || []).forEach(m => ul.append(el("li", null, m)));
+  box.append(ul);
+  if (compacto) return box;
+  const filas = [];
+  if (r.periodo) filas.push(["Último período informado", periodoBcraTexto(r.periodo)]);
+  if (r.entidades) filas.push(["Deuda en bancos", fmtImp(r.deuda) + " en " + r.entidades + " entidad(es) · peor situación: " + r.situacion]);
+  if (r.atraso) filas.push(["Atraso máximo", r.atraso + " días"]);
+  if (r.rechazos && r.rechazos.total) {
+    filas.push(["Cheques rechazados", r.rechazos.total + " en total · " + r.rechazos.sinPagar + " sin pagar" +
+      (r.rechazos.sinPagar ? " (" + fmtImp(r.rechazos.montoSinPagar) + ")" : "") + (r.rechazos.ultimo ? " · el último, " + r.rechazos.ultimo : "")]);
+  }
+  if (filas.length) {
+    const dl = el("dl", "det-dl");
+    filas.forEach(f => dl.append(el("dt", null, f[0]), el("dd", null, f[1])));
+    box.append(dl);
+  }
+  if (r.detalle && r.detalle.length) {
+    const det = el("details", "bcra-detalle");
+    det.append(el("summary", null, "Ver los cheques rechazados (" + r.detalle.length + (r.rechazos.total > r.detalle.length ? " más recientes" : "") + ")"));
+    const t = el("table", "tabla-simple");
+    const trh = el("tr");
+    ["Fecha", "N°", "Importe", "Causal", "Entidad", "Pagado", "Multa"].forEach((h, i) => trh.append(el("th", i === 2 ? "num" : null, h)));
+    t.append(trh);
+    r.detalle.forEach(x => {
+      const tr = el("tr");
+      tr.append(el("td", null, x.fecha), el("td", "mono", x.numero), el("td", "num", fmtImp(x.monto)), el("td", null, x.causal),
+        el("td", null, x.entidad), el("td", x.pago ? null : "bcra-mal", x.pago || "No"), el("td", null, x.multa || "—"));
+      t.append(tr);
+    });
+    det.append(envolverTabla(t));
+    box.append(det);
+  }
+  if (r.incompleto) box.append(el("p", "hint msg-error", r.incompleto));
+  if (r.consultado) box.append(el("p", "hint", "Central de Deudores del BCRA · consultado el " + r.consultado + ". Es información pública: no reemplaza el análisis de crédito."));
+  return box;
+}
+
+/** Cuadrito para cargar (o corregir) el CUIT de un librador. */
+function formCuitLibrador(titular, cuitActual, alGuardar) {
+  const box = el("div", "bcra-form");
+  if (!String(titular || "").trim()) {
+    box.append(el("p", "hint", "El cheque no tiene titular. Cargalo con «Editar datos» para poder consultar al librador."));
+    return box;
+  }
+  const inp = el("input");
+  inp.type = "text";
+  inp.inputMode = "numeric";
+  inp.placeholder = "CUIT de " + titular;
+  inp.value = cuitActual ? formatoCuit(cuitActual) : "";
+  const b = el("button", "small", cuitActual ? "Cambiar CUIT" : "Guardar CUIT y consultar");
+  b.type = "button";
+  const st = el("span", "hint");
+  b.addEventListener("click", async () => {
+    const cuit = soloDigitos(inp.value);
+    if (cuit && cuit.length !== 11) { st.textContent = "El CUIT tiene 11 números."; st.className = "hint msg-error"; return; }
+    b.disabled = true;
+    b.classList.add("is-loading");
+    try {
+      await runJson("guardarLibrador", { titular: titular, cuit: cuit });
+      libradoresCuit[claveLibrador(titular)] = { cuit: cuit, titular: titular };
+      toast(cuit ? "CUIT guardado para " + titular + "." : "Se quitó el CUIT de " + titular + ".", "ok");
+      if (alGuardar) alGuardar(cuit);
+    } catch (err) {
+      st.textContent = msgErr(err);
+      st.className = "hint msg-error";
+    } finally {
+      b.disabled = false;
+      b.classList.remove("is-loading");
+    }
+  });
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); b.click(); } });
+  box.append(inp, b, st);
+  return box;
+}
+
+// ---------- En el panel de detalle del cheque ----------
+function riesgoSeccionesCheque(f, cuerpo) {
+  if (f["Tipo"] === "De terceros") cuerpo.append(seccionLibradorBcra(f));
+  if (normalizar(f["Estado"] || "").trim() === "RECHAZADO") cuerpo.append(seccionSeguimientoRechazo(f));
+}
+
+function seccionLibradorBcra(f) {
+  const s = el("section", "det-seccion");
+  const h = el("div", "det-seccion-head");
+  h.append(el("h4", null, "Librador en el BCRA"));
+  const otra = el("button", "secondary small", "Volver a consultar");
+  otra.type = "button";
+  otra.hidden = true;
+  h.append(otra);
+  s.append(h);
+  const box = el("div");
+  s.append(box);
+  const pintar = async forzar => {
+    box.replaceChildren(nodoCargando());
+    try {
+      await asegurarLibradores();
+      const c = cuitLibrador(f, mapaCuitTitulares());
+      if (!c.cuit) {
+        otra.hidden = true;
+        box.replaceChildren(el("p", "hint", "Para consultar al librador hace falta su CUIT. Se carga una vez y sirve para todos sus cheques."),
+          formCuitLibrador(f["Titular"], "", () => pintar(false)));
+        return;
+      }
+      otra.hidden = false;
+      await consultarBcra([c.cuit], forzar);
+      if (!box.isConnected) return;
+      box.replaceChildren(nodoBcra(bcraMemo[c.cuit] || { nivel: "error", motivos: ["Sin respuesta."] }, false));
+      const pie = el("p", "hint", "CUIT " + formatoCuit(c.cuit) + (c.de === "lista" ? " (cargado para este librador)" : c.de === "otro" ? " (tomado de otro cheque del mismo titular)" : ""));
+      if (c.de !== "cheque") {
+        const cambiar = el("button", "link-btn", "Cambiar");
+        cambiar.type = "button";
+        cambiar.addEventListener("click", () => box.append(formCuitLibrador(f["Titular"], c.cuit, () => pintar(false))));
+        pie.append(" ", cambiar);
+      }
+      box.append(pie);
+    } catch (err) {
+      box.replaceChildren(el("p", "hint msg-error", "No se pudo consultar el BCRA: " + msgErr(err)));
+    }
+  };
+  otra.addEventListener("click", () => pintar(true));
+  pintar(false);
+  return s;
+}
+
+// ---------- Seguimiento de los rechazados ----------
+function asegurarRechazos(forzar) {
+  if (rechazosCargados && !forzar) return Promise.resolve();
+  if (!rechazosPromesa) {
+    rechazosPromesa = runJson("obtenerRechazos", {})
+      .then(res => {
+        rechazosDatos = res.filas || [];
+        if (Array.isArray(res.gestiones) && res.gestiones.length) gestionesRechazo = res.gestiones;
+        rechazosCargados = true;
+      })
+      .finally(() => { rechazosPromesa = null; });
+  }
+  return rechazosPromesa;
+}
+
+function seguimientoDe(c) {
+  const k = idSeleccion("cheques", c);
+  return rechazosDatos.find(r => r["Clave Cheque"] === k) || null;
+}
+
+function novedadesDe(seg) {
+  try { const l = JSON.parse(seg && seg["Novedades"] || "[]"); return Array.isArray(l) ? l : []; } catch (e) { return []; }
+}
+
+/** Estado del seguimiento para la lista y los avisos. */
+function situacionRechazo(seg) {
+  const gestion = seg ? seg["Gestión"] || "Sin gestionar" : "Sin gestionar";
+  const cerrado = GESTIONES_CERRADAS.indexOf(gestion) >= 0;
+  const ultimaIso = seg ? fechaAOrden(seg["Actualizado"] || "") : "";
+  const diasSin = ultimaIso ? -diasHasta(ultimaIso) : null;
+  const proxIso = seg ? fechaAOrden(seg["Fecha Próximo Paso"] || "") : "";
+  const proxVencido = !!proxIso && proxIso < hoyIso();
+  const motivos = [];
+  if (!cerrado) {
+    if (!seg || gestion === "Sin gestionar") motivos.push("Sin gestionar");
+    if (diasSin !== null && diasSin > RECHAZO_DIAS_SIN_NOVEDAD) motivos.push(diasSin + " días sin novedades");
+    if (proxVencido) motivos.push("El próximo paso era el " + seg["Fecha Próximo Paso"]);
+  }
+  return { gestion: gestion, cerrado: cerrado, diasSin: diasSin, proxVencido: proxVencido, alerta: motivos.length > 0, motivos: motivos };
+}
+
+function pillGestion(g) {
+  const clase = g === "Cobrado" || g === "Reemplazado" ? "pill-ing" : g === "Incobrable" || g === "En legales" ? "pill-egr" : g === "Sin gestionar" ? "pill-alerta" : "pill-neutro";
+  return pill(g, clase);
+}
+
+function seccionSeguimientoRechazo(f) {
+  const s = el("section", "det-seccion");
+  const h = el("div", "det-seccion-head");
+  h.append(el("h4", null, "Seguimiento del rechazo"));
+  const b = el("button", "small", "Registrar novedad");
+  b.type = "button";
+  b.addEventListener("click", () => abrirRechazo(f));
+  h.append(b);
+  s.append(h);
+  const box = el("div");
+  box.append(nodoCargando());
+  s.append(box);
+  asegurarRechazos().then(() => {
+    if (!box.isConnected) return;
+    const seg = seguimientoDe(f);
+    const sit = situacionRechazo(seg);
+    box.replaceChildren();
+    if (!seg) {
+      box.append(el("p", "hint", "Todavía no se registró qué se hizo con este rechazo."));
+      return;
+    }
+    const dl = el("dl", "det-dl");
+    const fila = (t, v, cls) => { if (v === "" || v == null) return; const dd = el("dd", cls || null); if (v.nodeType) dd.append(v); else dd.textContent = v; dl.append(el("dt", null, t), dd); };
+    fila("Gestión", pillGestion(sit.gestion));
+    fila("Responsable", seg["Responsable"]);
+    fila("Próximo paso", seg["Próximo Paso"] ? seg["Próximo Paso"] + (seg["Fecha Próximo Paso"] ? " · " + seg["Fecha Próximo Paso"] : "") : "", sit.proxVencido ? "bcra-mal" : "");
+    fila("Fecha del rechazo", seg["Fecha de Rechazo"]);
+    fila("Multa / gastos", seg["Multa"] ? fmtImp(parseImporte(seg["Multa"])) : "");
+    fila("Recuperado", seg["Recuperado"] ? fmtImp(parseImporte(seg["Recuperado"])) : "");
+    fila("Última novedad", seg["Actualizado"] + " · " + String(seg["Actualizado por"] || "").split(" (")[0]);
+    box.append(dl);
+    if (sit.alerta) box.append(el("p", "hint msg-error", "Atención: " + sit.motivos.join(" · ") + "."));
+  }).catch(err => { box.replaceChildren(el("p", "hint msg-error", "No se pudo traer el seguimiento: " + msgErr(err))); });
+  return s;
+}
+
+let rechazoAbierto = null;
+
+function abrirRechazo(c) {
+  rechazoAbierto = c;
+  $("rchTitulo").textContent = "Rechazo del cheque N° " + (c["N° de Cheque"] || "");
+  $("rchSub").textContent = [c["Titular"] || "Sin titular", textoImporte(Math.abs(parseImporte(c["Importe"])), monedaCheque(c)), c["Fecha de Pago"] ? "vence " + c["Fecha de Pago"] : ""].filter(Boolean).join(" · ");
+  $("rchStatus").textContent = "";
+  $("rchStatus").className = "hint";
+  $("rchHistorial").replaceChildren(nodoCargando());
+  abrirModal("modalRechazo");
+  asegurarRechazos().then(() => {
+    const seg = seguimientoDe(c);
+    const sel = $("rchGestion");
+    sel.replaceChildren();
+    gestionesRechazo.forEach(g => { const o = el("option", null, g); o.value = g; sel.append(o); });
+    sel.value = seg ? seg["Gestión"] : "Sin gestionar";
+    $("rchResponsable").value = seg ? seg["Responsable"] : (usuarioActual ? String(usuarioActual.nombre || "") : "");
+    $("rchFechaRechazo").value = fechaAOrden(seg ? seg["Fecha de Rechazo"] : (c["Fecha de Débito"] || ""));
+    $("rchProximo").value = seg ? seg["Próximo Paso"] : "";
+    $("rchFechaProximo").value = seg ? fechaAOrden(seg["Fecha Próximo Paso"]) : "";
+    $("rchMulta").value = seg && seg["Multa"] ? seg["Multa"] : "";
+    $("rchRecuperado").value = seg && seg["Recuperado"] ? seg["Recuperado"] : "";
+    $("rchNota").value = "";
+    pintarNovedadesRechazo($("rchHistorial"), seg);
+  }).catch(err => { $("rchHistorial").replaceChildren(el("p", "hint msg-error", "No se pudo traer el seguimiento: " + msgErr(err))); });
+}
+
+function pintarNovedadesRechazo(box, seg) {
+  box.replaceChildren();
+  const lista = novedadesDe(seg).slice().reverse();
+  if (!lista.length) return;
+  box.append(el("h4", "rch-hist-tit", "Novedades"));
+  const ol = el("ol", "timeline");
+  lista.forEach(n => {
+    const li = el("li");
+    const cab = el("div", "tl-cab");
+    cab.append(el("b", null, n.g || "Novedad"), el("span", null, n.f + " · " + String(n.u || "").split(" (")[0]));
+    li.append(cab);
+    if (n.t) li.append(el("div", "tl-det", n.t));
+    ol.append(li);
+  });
+  box.append(ol);
+}
+
+$("rchGuardar").addEventListener("click", async () => {
+  const c = rechazoAbierto;
+  if (!c) return;
+  const st = $("rchStatus");
+  const multa = importeEscrito($("rchMulta").value), recuperado = importeEscrito($("rchRecuperado").value);
+  const b = $("rchGuardar");
+  b.disabled = true;
+  b.classList.add("is-loading");
+  setStatus(st, "Guardando…", "hint");
+  try {
+    const res = await runJson("guardarRechazo", {
+      clave: idSeleccion("cheques", c),
+      cheque: { numero: c["N° de Cheque"], tipo: c["Tipo"], banco: c["Banco Emisor"] || c["Banco"], titular: c["Titular"], cuit: c["CUIT"],
+        importe: Math.abs(parseImporte(c["Importe"])), moneda: monedaCheque(c), fechaPago: c["Fecha de Pago"] },
+      gestion: $("rchGestion").value, responsable: $("rchResponsable").value, proximoPaso: $("rchProximo").value,
+      fechaProximo: isoADma($("rchFechaProximo").value), fechaRechazo: isoADma($("rchFechaRechazo").value),
+      multa: multa === null ? "" : multa, recuperado: recuperado === null ? "" : recuperado, nota: $("rchNota").value
+    });
+    const i = rechazosDatos.findIndex(r => r["Clave Cheque"] === res.fila["Clave Cheque"]);
+    if (i >= 0) rechazosDatos[i] = res.fila; else rechazosDatos.push(res.fila);
+    toast("Seguimiento guardado.", "ok");
+    cerrarModal("modalRechazo");
+    refrescarDetalle();
+    if ($("modalRechazados").classList.contains("is-open")) renderRechazados();
+    actualizarCuentaRechazados();
+  } catch (err) {
+    setStatus(st, "No se pudo guardar: " + msgErr(err), "hint msg-error");
+  } finally {
+    b.disabled = false;
+    b.classList.remove("is-loading");
+  }
+});
+
+/** Los cheques rechazados (de la vista Cheques) con su seguimiento. */
+function listaRechazados() {
+  const lista = chequesDatos.filter(c => normalizar(c["Estado"] || "").trim() === "RECHAZADO").map(c => {
+    const seg = seguimientoDe(c);
+    return { c: c, seg: seg, sit: situacionRechazo(seg) };
+  });
+  lista.sort((a, b) => (a.sit.cerrado - b.sit.cerrado) || (b.sit.alerta - a.sit.alerta) ||
+    fechaAOrden(b.c["Fecha de Pago"] || "").localeCompare(fechaAOrden(a.c["Fecha de Pago"] || "")));
+  return lista;
+}
+
+function actualizarCuentaRechazados() {
+  const badge = $("rchCuenta");
+  if (!badge) return;
+  const hay = chequesDatos.some(c => normalizar(c["Estado"] || "").trim() === "RECHAZADO");
+  if (!hay) { badge.hidden = true; return; }
+  if (!rechazosCargados) { asegurarRechazos().then(actualizarCuentaRechazados).catch(() => {}); return; }
+  const n = listaRechazados().filter(x => x.sit.alerta).length;
+  badge.textContent = n ? String(n) : "";
+  badge.hidden = !n;
+  badge.title = n ? n + " rechazo(s) para atender" : "";
+}
+
+async function abrirRechazados() {
+  $("rchsBox").replaceChildren(nodoCargando());
+  abrirModal("modalRechazados");
+  try {
+    await Promise.all([asegurarCheques(), asegurarRechazos(true)]);
+    renderRechazados();
+    actualizarCuentaRechazados();
+  } catch (err) {
+    $("rchsBox").replaceChildren(nodoError("No se pudieron traer los rechazados: " + msgErr(err)));
+  }
+}
+
+function renderRechazados() {
+  const box = $("rchsBox");
+  box.replaceChildren();
+  const lista = listaRechazados();
+  if (!lista.length) { box.append(el("p", "hint", "No hay cheques en estado Rechazado.")); return; }
+  const abiertos = lista.filter(x => !x.sit.cerrado);
+  const monto = l => l.reduce((a, x) => a + Math.abs(parseImporte(x.c["Importe"])), 0);
+  const recuperado = lista.reduce((a, x) => a + (x.seg ? parseImporte(x.seg["Recuperado"]) : 0), 0);
+  const kp = el("div", "kpis");
+  box.append(kp);
+  renderKpis(kp, [
+    { label: "En gestión", valor: monto(abiertos), formato: formatImporte, sub: abiertos.length + " cheque(s) sin resolver", tono: "var(--bad)" },
+    { label: "Para atender", valor: lista.filter(x => x.sit.alerta).length, formato: formatEntero, sub: "Sin gestionar, más de " + RECHAZO_DIAS_SIN_NOVEDAD + " días sin novedad o paso vencido", tono: "var(--warn)" },
+    { label: "Recuperado", valor: recuperado, formato: formatImporte, sub: "Cobrado o reemplazado hasta ahora", tono: "var(--ok)" },
+    { label: "Resueltos", valor: lista.length - abiertos.length, formato: formatEntero, sub: "Cobrados, reemplazados o incobrables", tono: "var(--accent)" }
+  ]);
+  const t = el("table", "tabla-simple rch-tabla");
+  const trh = el("tr");
+  ["Cheque", "Titular", "Importe", "Vence", "Gestión", "Responsable", "Próximo paso", "Sin novedad", ""].forEach((h, i) => trh.append(el("th", i === 2 ? "num" : null, h)));
+  t.append(trh);
+  lista.forEach(x => {
+    const tr = el("tr", "rch-fila" + (x.sit.alerta ? " rch-alerta" : "") + (x.sit.cerrado ? " rch-cerrado" : ""));
+    const tdG = el("td");
+    tdG.append(pillGestion(x.sit.gestion));
+    const prox = x.seg && x.seg["Próximo Paso"] ? x.seg["Próximo Paso"] + (x.seg["Fecha Próximo Paso"] ? " · " + x.seg["Fecha Próximo Paso"] : "") : "—";
+    const tdB = el("td");
+    const b = el("button", "small secondary", x.seg ? "Novedad" : "Gestionar");
+    b.type = "button";
+    b.addEventListener("click", e => { e.stopPropagation(); abrirRechazo(x.c); });
+    tdB.append(b);
+    tr.append(el("td", "mono", (x.c["N° de Cheque"] || "") + (x.c["Tipo"] === "Emitido" ? " (emitido)" : "")), el("td", null, x.c["Titular"] || "—"),
+      el("td", "num", textoImporte(Math.abs(parseImporte(x.c["Importe"])), monedaCheque(x.c))), el("td", null, x.c["Fecha de Pago"] || "—"), tdG,
+      el("td", null, x.seg ? x.seg["Responsable"] || "—" : "—"), el("td", x.sit.proxVencido ? "bcra-mal" : null, prox),
+      el("td", x.sit.diasSin > RECHAZO_DIAS_SIN_NOVEDAD && !x.sit.cerrado ? "bcra-mal" : null, x.sit.diasSin === null ? "—" : x.sit.diasSin + " d"), tdB);
+    tr.title = x.sit.alerta ? "Atención: " + x.sit.motivos.join(" · ") : "";
+    tr.addEventListener("click", () => abrirRechazo(x.c));
+    t.append(tr);
+  });
+  box.append(envolverTabla(t));
+  box.append(el("p", "hint", "Se marca en rojo lo que está sin gestionar, lleva más de " + RECHAZO_DIAS_SIN_NOVEDAD + " días sin novedades o tiene el próximo paso vencido."));
+}
+
+$("btnRechazados").addEventListener("click", abrirRechazados);
+$("rchsExcel").addEventListener("click", () => {
+  const filas = [["N° de cheque", "Tipo", "Titular", "CUIT", "Importe", "Vencimiento", "Gestión", "Responsable", "Próximo paso", "Fecha próximo paso",
+    "Fecha del rechazo", "Multa", "Recuperado", "Última novedad", "Días sin novedad", "Atención"]];
+  listaRechazados().forEach(x => {
+    const s = x.seg || {};
+    filas.push([x.c["N° de Cheque"] || "", x.c["Tipo"] || "", x.c["Titular"] || "", x.c["CUIT"] || "", Math.abs(parseImporte(x.c["Importe"])), x.c["Fecha de Pago"] || "",
+      x.sit.gestion, s["Responsable"] || "", s["Próximo Paso"] || "", s["Fecha Próximo Paso"] || "", s["Fecha de Rechazo"] || "",
+      s["Multa"] ? parseImporte(s["Multa"]) : "", s["Recuperado"] ? parseImporte(s["Recuperado"]) : "", String(s["Actualizado"] || "").substring(0, 10),
+      x.sit.diasSin === null ? "" : x.sit.diasSin, x.sit.motivos.join(" · ")]);
+  });
+  descargarExcel("Cheques rechazados " + hoyIso(), [{ nombre: "Rechazados", filas: filas, anchos: [12, 11, 30, 14, 14, 12, 18, 18, 36, 14, 14, 12, 12, 14, 10, 40] }]);
+});
+
+// ---------- Libradores de la cartera en el BCRA ----------
+async function abrirBcraCartera(forzar) {
+  const box = $("bcraBox");
+  box.replaceChildren(nodoCargando());
+  if (!$("modalBcra").classList.contains("is-open")) abrirModal("modalBcra");
+  try {
+    await Promise.all([asegurarCheques(), asegurarLibradores(forzar)]);
+    const grupos = gruposLibradoresCartera();
+    const cuits = grupos.map(g => g.cuit).filter(Boolean);
+    const prog = el("p", "hint");
+    box.replaceChildren(prog);
+    await consultarBcra(cuits, forzar, (hechos, total) => { prog.textContent = total ? "Consultando al BCRA… " + hechos + " de " + total + " libradores" : ""; });
+    renderBcraCartera();
+  } catch (err) {
+    box.replaceChildren(nodoError("No se pudo consultar el BCRA: " + msgErr(err)));
+  }
+}
+
+function gruposLibradoresCartera() {
+  const mapa = mapaCuitTitulares();
+  const grupos = {};
+  chequesDatos.filter(c => c["Tipo"] === "De terceros" && chequeAbierto(c)).forEach(c => {
+    const k = claveLibrador(c["Titular"]) || "(sin titular)";
+    if (!grupos[k]) grupos[k] = { clave: k, titular: c["Titular"] || "(sin titular)", cheques: [], total: 0, totalUsd: 0, cuit: "", de: "", prox: "" };
+    const g = grupos[k];
+    g.cheques.push(c);
+    if (monedaCheque(c) === "USD") g.totalUsd += Math.abs(parseImporte(c["Importe"])); else g.total += Math.abs(parseImporte(c["Importe"]));
+    const iso = fechaAOrden(c["Fecha de Pago"] || "");
+    if (iso && (!g.prox || iso < g.prox)) g.prox = iso;
+    if (!g.cuit) { const x = cuitLibrador(c, mapa); g.cuit = x.cuit; g.de = x.de; }
+  });
+  return Object.keys(grupos).map(k => grupos[k]);
+}
+
+function renderBcraCartera() {
+  const box = $("bcraBox");
+  box.replaceChildren();
+  const grupos = gruposLibradoresCartera();
+  if (!grupos.length) { box.append(el("p", "hint", "No hay cheques de terceros en cartera.")); return; }
+  grupos.forEach(g => {
+    const r = g.cuit ? bcraMemo[g.cuit] : null;
+    g.nivel = !g.cuit ? "sincuit" : r ? r.nivel : "error";
+    g.r = r;
+  });
+  grupos.sort((a, b) => (BCRA_NIVELES[a.nivel].orden - BCRA_NIVELES[b.nivel].orden) || (b.total - a.total));
+  const enRiesgo = grupos.filter(g => g.nivel === "riesgo"), atencion = grupos.filter(g => g.nivel === "atencion"), sinCuit = grupos.filter(g => g.nivel === "sincuit");
+  const suma = l => l.reduce((a, g) => a + g.total, 0);
+  const kp = el("div", "kpis");
+  box.append(kp);
+  renderKpis(kp, [
+    { label: "En riesgo", valor: suma(enRiesgo), formato: formatImporte, sub: enRiesgo.length + " librador(es)", tono: "var(--bad)" },
+    { label: "Para mirar", valor: suma(atencion), formato: formatImporte, sub: atencion.length + " librador(es)", tono: "var(--warn)" },
+    { label: "Sin CUIT", valor: suma(sinCuit), formato: formatImporte, sub: sinCuit.length + " librador(es)", tono: "var(--accent)" },
+    { label: "En cartera", valor: suma(grupos), formato: formatImporte, sub: grupos.length + " librador(es)", tono: "var(--ok)" }
+  ]);
+  const t = el("table", "tabla-simple bcra-tabla");
+  const trh = el("tr");
+  ["Librador", "CUIT", "Cheques", "En cartera", "Próximo vto.", "BCRA"].forEach((h, i) => trh.append(el("th", i === 3 ? "num" : null, h)));
+  t.append(trh);
+  grupos.forEach(g => {
+    const tr = el("tr", "bcra-fila bcra-" + g.nivel);
+    const tdCuit = el("td");
+    if (g.cuit) tdCuit.append(el("span", "mono", formatoCuit(g.cuit)));
+    else if (g.clave !== "(sin titular)") {
+      tdCuit.append(formCuitLibrador(g.titular, "", async () => {
+        const nuevo = cuitLibrador({ "Titular": g.titular }, null).cuit;
+        if (nuevo) await consultarBcra([nuevo], false).catch(() => {});
+        renderBcraCartera();
+      }));
+    } else tdCuit.textContent = "—";
+    const tdB = el("td");
+    if (g.r) tdB.append(nodoBcra(g.r, true)); else tdB.append(pill(BCRA_NIVELES[g.nivel].texto, BCRA_NIVELES[g.nivel].clase));
+    tr.append(el("td", null, g.titular), tdCuit, el("td", null, String(g.cheques.length)),
+      el("td", "num", formatImporte(g.total) + (g.totalUsd ? " + U$S " + formatMonto(g.totalUsd) : "")), el("td", null, g.prox ? isoADma(g.prox) : "—"), tdB);
+    t.append(tr);
+    if (g.r && (g.r.entidades || g.r.rechazos && g.r.rechazos.total)) {
+      const trD = el("tr", "bcra-sub");
+      trD.hidden = true;
+      const td = el("td");
+      td.colSpan = 6;
+      trD.append(td);
+      tr.classList.add("bcra-abrible");
+      tr.title = "Tocá para ver el detalle del BCRA";
+      tr.addEventListener("click", e => {
+        if (e.target.closest("input, button")) return;
+        trD.hidden = !trD.hidden;
+        if (!trD.hidden && !td.firstChild) td.append(nodoBcra(g.r, false));
+      });
+      t.append(trD);
+    }
+  });
+  box.append(envolverTabla(t));
+  box.append(el("p", "hint", "En riesgo: cheques rechazados sin pagar, situación 3 o peor, o con proceso judicial. Para mirar: situación 2, rechazos de los últimos 12 meses (pagados) o multas sin pagar. Sin CUIT: cargalo en la fila, una sola vez por librador (sirve para todos sus cheques y no cambia los cheques). Lo consultado queda guardado 6 horas."));
+}
+
+$("btnBcraCartera").addEventListener("click", () => abrirBcraCartera(false));
+$("bcraReconsultar").addEventListener("click", () => abrirBcraCartera(true));
+
+// ======================= Anticipos a proveedores (Anticipos.gs) =======================
+// Una cuenta por proveedor o contratista: lo adelantado (pagos ya cargados en la app, hechos a él o a
+// terceros por cuenta suya) contra las facturas o liquidaciones que lo aplican. No cambia los pagos.
+let antDatos = [];
+let antCargados = false;
+let antCuentaAbierta = null;     // ID de la cuenta que se está mirando
+let antCandidatos = [];          // pagos que se muestran para agregar
+let antItemAbierto = null;       // {modo: "editar" | "aplicacion" | "manual", fila}
+let antFacturas = null;          // facturas de la sección Facturas (si el usuario tiene acceso)
+const ESTADOS_SIN_PAGO_ANT = ["ANULADO", "CADUCADO", "RECHAZADO", "DEVOLUCION"];
+
+async function cargarAnticipos(forzar) {
+  const box = $("anticiposBox");
+  if (!antCargados || forzar) box.replaceChildren(nodoCargando());
+  try {
+    const [res] = await Promise.all([runJson("obtenerAnticipos", {}), asegurarTransferencias(), asegurarCheques()]);
+    antDatos = res.filas || [];
+    antCargados = true;
+    renderAnticipos();
+  } catch (err) {
+    box.replaceChildren(nodoError("No se pudieron traer los anticipos: " + msgErr(err)));
+  }
+}
+
+function antCuentas() { return antDatos.filter(f => f["Registro"] === "Cuenta"); }
+function antCuenta(id) { return antDatos.find(f => f["ID"] === id && f["Registro"] === "Cuenta") || null; }
+function antImporte(f) { return parseImporte(f["Reconocido"]); }
+function antMoneda(cta) { return cta && cta["Moneda"] === "USD" ? "USD" : "Pesos"; }
+
+function antResumen(cta) {
+  const items = antDatos.filter(f => f["ID Cuenta"] === cta["ID"] && f["Registro"] !== "Cuenta");
+  const ant = items.filter(f => f["Registro"] === "Anticipo").sort((a, b) => fechaAOrden(a["Fecha"]).localeCompare(fechaAOrden(b["Fecha"])));
+  const apl = items.filter(f => f["Registro"] === "Aplicación");
+  const anticipado = ant.reduce((a, f) => a + antImporte(f), 0);
+  const aplicado = apl.reduce((a, f) => a + antImporte(f), 0);
+  // Antigüedad: lo aplicado consume primero los anticipos más viejos.
+  let resta = aplicado, masViejo = "";
+  for (let i = 0; i < ant.length; i++) {
+    const v = antImporte(ant[i]);
+    if (resta >= v - 0.005) { resta -= v; continue; }
+    masViejo = ant[i]["Fecha"];
+    break;
+  }
+  const fechas = items.map(f => fechaAOrden(f["Fecha"])).filter(Boolean).sort();
+  return {
+    items: items, ant: ant, apl: apl, anticipado: anticipado, aplicado: aplicado, saldo: Math.round((anticipado - aplicado) * 100) / 100,
+    masViejo: anticipado - aplicado > 0.005 ? masViejo : "", dias: anticipado - aplicado > 0.005 && masViejo ? -diasHasta(fechaAOrden(masViejo)) : null,
+    ultimo: fechas.length ? isoADma(fechas[fechas.length - 1]) : ""
+  };
+}
+
+/** Pagos de la app que se pueden sumar a una cuenta de anticipos (egresos, cheques emitidos y cheques de terceros endosados). */
+function antPagosDisponibles(cta) {
+  const usados = {};
+  antDatos.forEach(f => { if (f["Registro"] === "Anticipo" && f["Origen"] !== "Manual" && f["Referencia"]) usados[f["Origen"] + "|" + f["Referencia"]] = f["Cuenta"]; });
+  const moneda = antMoneda(cta);
+  const out = [];
+  transferenciasDatos.forEach(m => {
+    if (m["Condición"] !== "Egreso" || esPropia(m)) return;
+    if ((m["Moneda"] === "USD" ? "USD" : "Pesos") !== moneda) return;
+    const ref = String(m["N° Interno"] || "");
+    if (!ref) return;
+    const fecha = fechaMov(m);
+    const efectivo = m["Instrumento"] === "Efectivo";
+    out.push({ origen: "Movimiento", referencia: ref, fecha: fecha, iso: fechaAOrden(fecha), nombre: m["Destinatario"] || "", cuit: soloDigitos(m["CUIT Destino"]),
+      concepto: m["Concepto"] || "", detalle: (efectivo ? "Efectivo a " : "Transf. a ") + (m["Destinatario"] || "sin destinatario") + (m["Concepto"] ? " · " + m["Concepto"] : ""),
+      medio: efectivo ? "Efectivo" : "Transferencia" + (m["Banco"] ? " · " + m["Banco"] : ""), pagado: Math.abs(parseImporte(m["Monto"])), usadoEn: usados["Movimiento|" + ref] || "" });
+  });
+  chequesDatos.forEach(c => {
+    const est = normalizar(c["Estado"] || "").trim();
+    if (ESTADOS_SIN_PAGO_ANT.indexOf(est) >= 0 || monedaCheque(c) !== moneda) return;
+    const ref = idSeleccion("cheques", c);
+    if (c["Tipo"] === "Emitido") {
+      const fecha = c["Fecha de Emisión"] || c["Fecha de Pago"] || "";
+      out.push({ origen: "Cheque", referencia: ref, fecha: fecha, iso: fechaAOrden(fecha), nombre: c["Titular"] || "", cuit: soloDigitos(c["CUIT"]), concepto: c["Concepto"] || "",
+        detalle: "Cheque " + (c["Banco"] ? c["Banco"] + " " : "") + c["N° de Cheque"] + " a " + (c["Titular"] || "sin titular") + (c["Fecha de Pago"] ? " · vence " + c["Fecha de Pago"] : "") + (c["Concepto"] ? " · " + c["Concepto"] : ""),
+        medio: "Cheque emitido", pagado: Math.abs(parseImporte(c["Importe"])), usadoEn: usados["Cheque|" + ref] || "" });
+    } else if (est === "ENDOSADO") {
+      const fecha = c["Fecha de Débito"] || c["Fecha de Pago"] || "";
+      out.push({ origen: "Cheque", referencia: ref, fecha: fecha, iso: fechaAOrden(fecha), nombre: c["Destino"] || "", cuit: "", concepto: c["Concepto"] || "",
+        detalle: "Cheque de terceros " + c["N° de Cheque"] + " endosado a " + (c["Destino"] || "sin destino") + (c["Concepto"] ? " · " + c["Concepto"] : ""),
+        medio: "Cheque endosado", pagado: Math.abs(parseImporte(c["Importe"])), usadoEn: usados["Cheque|" + ref] || "" });
+    }
+  });
+  return out;
+}
+
+function antPalabras(cta) {
+  const l = String(cta["Palabras"] || "").split(/[,;\n]/).map(p => normalizar(p.trim()).replace(/\s+/g, " ")).filter(p => p.length >= 3);
+  const nombre = normalizar(String(cta["Cuenta"] || "").trim()).replace(/\s+/g, " ");
+  if (nombre.length >= 3) l.push(nombre);
+  return l;
+}
+
+function antEsSugerido(p, cta, palabras) {
+  const cuit = soloDigitos(cta["CUIT"]);
+  if (cuit && p.cuit === cuit) return true;
+  const txt = normalizar([p.nombre, p.concepto, p.detalle].join(" ")).replace(/\s+/g, " ");
+  return palabras.some(w => txt.indexOf(w) >= 0);
+}
+
+function antSugeridos(cta) {
+  const palabras = antPalabras(cta);
+  return antPagosDisponibles(cta).filter(p => !p.usadoEn && antEsSugerido(p, cta, palabras));
+}
+
+function renderAnticipos() {
+  if (antCuentaAbierta && antCuenta(antCuentaAbierta)) renderCuentaAnticipo(antCuenta(antCuentaAbierta));
+  else { antCuentaAbierta = null; renderListaAnticipos(); }
+}
+
+function renderListaAnticipos() {
+  const box = $("anticiposBox");
+  box.replaceChildren();
+  const cuentas = antCuentas().map(c => ({ c: c, r: antResumen(c), sug: antSugeridos(c) }));
+  const pesos = cuentas.filter(x => antMoneda(x.c) === "Pesos");
+  const usd = cuentas.filter(x => antMoneda(x.c) === "USD");
+  const conSaldo = cuentas.filter(x => Math.abs(x.r.saldo) > 0.005);
+  const masViejo = cuentas.reduce((m, x) => x.r.dias !== null && x.r.dias > m ? x.r.dias : m, 0);
+  const sugeridos = cuentas.reduce((a, x) => a + x.sug.length, 0);
+  const kpis = [
+    { label: "Anticipos a cuenta", valor: pesos.reduce((a, x) => a + x.r.saldo, 0), formato: formatImporte, sub: "Adelantado y todavía sin aplicar a facturas", tono: "var(--warn)" },
+    { label: "Cuentas con saldo", valor: conSaldo.length, formato: formatEntero, sub: "de " + cuentas.length + " cuenta(s) de anticipos", tono: "var(--accent)" },
+    { label: "El más viejo sin aplicar", valor: masViejo, formato: n => formatEntero(n) + " días", sub: "Lo adelantado que lleva más tiempo sin factura", tono: masViejo > 90 ? "var(--bad)" : "var(--ok)" },
+    { label: "Pagos para revisar", valor: sugeridos, formato: formatEntero, sub: "Parecen de alguna cuenta y no están cargados", tono: "var(--bad)" }
+  ];
+  if (usd.length) kpis.splice(1, 0, { label: "Anticipos a cuenta (USD)", valor: usd.reduce((a, x) => a + x.r.saldo, 0), formato: n => "U$S " + formatMonto(n), sub: usd.length + " cuenta(s) en dólares", tono: "var(--warn)" });
+  renderKpis($("kpisAnticipos"), kpis);
+  if (!cuentas.length) {
+    const vacio = el("div", "empty-state card");
+    vacio.append(el("p", null, "Todavía no hay cuentas de anticipos."),
+      el("p", "hint", "Creá una por cada proveedor o contratista al que se le adelanta plata (por ejemplo, un contratista de cosecha). Después sumale los pagos —a él o a terceros por cuenta suya— y las facturas que los aplican."));
+    const b = el("button", null, "Nueva cuenta de anticipos");
+    b.type = "button";
+    b.addEventListener("click", () => abrirCuentaAnticipo(null));
+    vacio.append(b);
+    box.append(vacio);
+    return;
+  }
+  cuentas.sort((a, b) => Math.abs(b.r.saldo) - Math.abs(a.r.saldo));
+  const card = el("div", "card tabla-card");
+  const t = el("table", "tabla-simple ant-tabla");
+  const trh = el("tr");
+  ["Proveedor o contratista", "CUIT", "Anticipado", "Aplicado", "Saldo a cuenta", "Más viejo sin aplicar", "Último movimiento", "Para revisar"].forEach((h, i) => trh.append(el("th", i >= 2 && i <= 4 ? "num" : null, h)));
+  t.append(trh);
+  cuentas.forEach(x => {
+    const mon = antMoneda(x.c);
+    const tr = el("tr", "ant-fila");
+    const tdSug = el("td");
+    if (x.sug.length) tdSug.append(pill(x.sug.length + " pago(s)", "pill-alerta"));
+    else tdSug.textContent = "—";
+    tr.append(el("td", null, x.c["Cuenta"] + (mon === "USD" ? " (USD)" : "")), el("td", "mono", x.c["CUIT"] ? formatoCuit(x.c["CUIT"]) : "—"),
+      el("td", "num", textoImporte(x.r.anticipado, mon)), el("td", "num", textoImporte(x.r.aplicado, mon)),
+      el("td", "num " + (x.r.saldo > 0.005 ? "ant-saldo" : x.r.saldo < -0.005 ? "neg" : ""), textoImporte(x.r.saldo, mon)),
+      el("td", x.r.dias > 90 ? "bcra-mal" : null, x.r.masViejo ? x.r.masViejo + " (" + x.r.dias + " días)" : "—"), el("td", null, x.r.ultimo || "—"), tdSug);
+    tr.addEventListener("click", () => { antCuentaAbierta = x.c["ID"]; renderAnticipos(); window.scrollTo({ top: 0 }); });
+    t.append(tr);
+  });
+  card.append(envolverTabla(t));
+  box.append(card);
+  box.append(el("p", "hint", "Saldo a cuenta = lo reconocido de los anticipos menos lo aplicado con facturas o liquidaciones. Si da negativo, se le debe al proveedor. Tocá una cuenta para ver su detalle."));
+}
+
+function renderCuentaAnticipo(cta) {
+  const box = $("anticiposBox");
+  box.replaceChildren();
+  const mon = antMoneda(cta);
+  const r = antResumen(cta);
+  const sug = antSugeridos(cta);
+  renderKpis($("kpisAnticipos"), [
+    { label: "Anticipado (reconocido)", valor: r.anticipado, formato: n => textoImporte(n, mon), sub: r.ant.length + " anticipo(s)", tono: "var(--accent)" },
+    { label: "Aplicado", valor: r.aplicado, formato: n => textoImporte(n, mon), sub: r.apl.length + " factura(s) o liquidación(es)", tono: "var(--ok)" },
+    { label: "Saldo a cuenta", valor: r.saldo, formato: n => textoImporte(n, mon), sub: r.saldo < -0.005 ? "Se le debe al proveedor" : "Adelantado sin aplicar", tono: r.saldo < -0.005 ? "var(--bad)" : "var(--warn)" },
+    { label: "Más viejo sin aplicar", valor: r.dias || 0, formato: n => formatEntero(n) + " días", sub: r.masViejo ? "Desde el " + r.masViejo : "Nada pendiente", tono: r.dias > 90 ? "var(--bad)" : "var(--ok)" }
+  ]);
+
+  const cab = el("div", "card ant-cab");
+  const izq = el("div");
+  const volver = el("button", "link-btn", "← Todas las cuentas");
+  volver.type = "button";
+  volver.addEventListener("click", () => { antCuentaAbierta = null; renderAnticipos(); });
+  izq.append(volver, el("h2", "ant-titulo", cta["Cuenta"]));
+  izq.append(el("div", "hint", [cta["CUIT"] ? "CUIT " + formatoCuit(cta["CUIT"]) : "Sin CUIT", mon === "USD" ? "En dólares" : "En pesos",
+    cta["Palabras"] ? "Busca: " + cta["Palabras"] : ""].filter(Boolean).join(" · ")));
+  if (cta["Notas"]) izq.append(el("div", "hint", cta["Notas"]));
+  const acc = el("div", "actions ant-acciones");
+  const boton = (txt, cls, fn, title) => { const b = el("button", cls, txt); b.type = "button"; if (title) b.title = title; b.addEventListener("click", fn); acc.append(b); return b; };
+  boton("Agregar pagos", "", () => abrirPagosAnticipo(cta, true), "Sumar transferencias o cheques ya cargados como anticipos de esta cuenta");
+  boton("Agregar factura o liquidación", "secondary", () => abrirItemAnticipo("aplicacion", cta, null), "Lo que aplica (consume) el anticipo");
+  boton("Editar cuenta", "secondary", () => abrirCuentaAnticipo(cta));
+  boton("PDF", "secondary", e => descargarPdfAnticipo(cta, e.currentTarget), "Estado de cuenta para mandarle al proveedor o archivar");
+  boton("Excel", "secondary", () => excelAnticipo(cta));
+  cab.append(izq, acc);
+  box.append(cab);
+
+  if (sug.length) {
+    const aviso = el("div", "card ant-aviso");
+    aviso.append(el("span", null, "Hay " + sug.length + " pago(s) por " + textoImporte(sug.reduce((a, p) => a + p.pagado, 0), mon) +
+      " que parecen de esta cuenta (coinciden con el CUIT o las palabras) y no están cargados como anticipos."));
+    const b = el("button", "small", "Revisarlos");
+    b.type = "button";
+    b.addEventListener("click", () => abrirPagosAnticipo(cta, true));
+    aviso.append(b);
+    box.append(aviso);
+  }
+
+  const card = el("div", "card tabla-card");
+  if (!r.items.length) {
+    card.append(el("p", "hint ant-vacio", "La cuenta todavía no tiene movimientos. Usá «Agregar pagos» para sumar los anticipos y «Agregar factura o liquidación» para lo que los aplica."));
+    box.append(card);
+    return;
+  }
+  const filas = r.items.slice().sort((a, b) => fechaAOrden(a["Fecha"]).localeCompare(fechaAOrden(b["Fecha"])) ||
+    (a["Registro"] === b["Registro"] ? 0 : a["Registro"] === "Anticipo" ? -1 : 1));
+  const t = el("table", "tabla-simple ant-tabla");
+  const trh = el("tr");
+  ["Fecha", "", "Detalle", "Comprobante", "Pagado", "Anticipo", "Aplicado", "Saldo", "Notas"].forEach((h, i) => trh.append(el("th", i >= 4 && i <= 7 ? "num" : null, h)));
+  t.append(trh);
+  let saldo = 0;
+  filas.forEach(f => {
+    const esAnt = f["Registro"] === "Anticipo";
+    const v = antImporte(f);
+    saldo += esAnt ? v : -v;
+    const pagado = parseImporte(f["Pagado"]);
+    const difiere = esAnt && f["Pagado"] && Math.abs(pagado - v) > 0.005;
+    const tr = el("tr", "ant-fila");
+    const tdTipo = el("td");
+    tdTipo.append(pill(esAnt ? (f["Origen"] === "Manual" ? "Anticipo (a mano)" : "Anticipo") : "Aplicación", esAnt ? "pill-neutro" : "pill-ing"));
+    tr.append(el("td", null, f["Fecha"]), tdTipo, el("td", null, f["Detalle"] || "—"), el("td", null, f["Comprobante"] || ""),
+      el("td", "num" + (difiere ? " ant-difiere" : ""), esAnt && f["Pagado"] ? textoImporte(pagado, mon) : ""),
+      el("td", "num", esAnt ? textoImporte(v, mon) : ""), el("td", "num", esAnt ? "" : textoImporte(v, mon)),
+      el("td", "num " + (saldo < -0.005 ? "neg" : ""), textoImporte(saldo, mon)), el("td", "ant-notas", f["Notas"] || ""));
+    if (difiere) tr.title = "Se reconoce " + textoImporte(v, mon) + " sobre " + textoImporte(pagado, mon) + " pagados (diferencia " + textoImporte(v - pagado, mon) + ")";
+    tr.addEventListener("click", () => abrirItemAnticipo("editar", cta, f));
+    t.append(tr);
+  });
+  const trT = el("tr", "ant-total");
+  trT.append(el("td", null, "Total"), el("td"), el("td"), el("td"), el("td", "num", textoImporte(r.ant.reduce((a, f) => a + (f["Pagado"] ? parseImporte(f["Pagado"]) : 0), 0), mon)),
+    el("td", "num", textoImporte(r.anticipado, mon)), el("td", "num", textoImporte(r.aplicado, mon)), el("td", "num", textoImporte(r.saldo, mon)), el("td"));
+  t.append(trT);
+  card.append(envolverTabla(t));
+  box.append(card);
+  box.append(el("p", "hint", "Pagado: lo que salió de la cuenta bancaria. Anticipo: lo que se le reconoce al proveedor (puede incluir retenciones o el descuento de un cheque). Tocá una fila para corregirla o quitarla."));
+}
+
+// ---------- Cuenta: alta y edición ----------
+let antCuentaEditando = null;
+
+function abrirCuentaAnticipo(cta) {
+  antCuentaEditando = cta;
+  $("antCtaTitulo").textContent = cta ? "Editar cuenta de anticipos" : "Nueva cuenta de anticipos";
+  $("antCtaNombre").value = cta ? cta["Cuenta"] : "";
+  $("antCtaCuit").value = cta && cta["CUIT"] ? formatoCuit(cta["CUIT"]) : "";
+  $("antCtaMoneda").value = antMoneda(cta);
+  $("antCtaPalabras").value = cta ? cta["Palabras"] : "";
+  $("antCtaNotas").value = cta ? cta["Notas"] : "";
+  $("antCtaBorrar").hidden = !cta;
+  setStatus($("antCtaStatus"), "", "hint");
+  abrirModal("modalAntCuenta");
+}
+
+$("antCtaGuardar").addEventListener("click", async () => {
+  const st = $("antCtaStatus");
+  const b = $("antCtaGuardar");
+  b.disabled = true;
+  b.classList.add("is-loading");
+  try {
+    const res = await runJson("guardarCuentaAnticipo", { id: antCuentaEditando ? antCuentaEditando["ID"] : "", cuenta: $("antCtaNombre").value,
+      cuit: $("antCtaCuit").value, moneda: $("antCtaMoneda").value, palabras: $("antCtaPalabras").value, notas: $("antCtaNotas").value });
+    toast(antCuentaEditando ? "Cuenta guardada." : "Cuenta creada.", "ok");
+    cerrarModal("modalAntCuenta");
+    antCuentaAbierta = res.id;
+    await cargarAnticipos(true);
+  } catch (err) {
+    setStatus(st, msgErr(err), "hint msg-error");
+  } finally {
+    b.disabled = false;
+    b.classList.remove("is-loading");
+  }
+});
+
+$("antCtaBorrar").addEventListener("click", async () => {
+  const cta = antCuentaEditando;
+  if (!cta) return;
+  const n = antResumen(cta).items.length;
+  if (!confirm("¿Borrar la cuenta de anticipos de " + cta["Cuenta"] + (n ? " con sus " + n + " registro(s)" : "") + "? Los pagos y las facturas no se tocan.")) return;
+  try {
+    await runJson("eliminarCuentaAnticipo", { id: cta["ID"] });
+    toast("Cuenta borrada.", "ok");
+    cerrarModal("modalAntCuenta");
+    antCuentaAbierta = null;
+    await cargarAnticipos(true);
+  } catch (err) {
+    setStatus($("antCtaStatus"), msgErr(err), "hint msg-error");
+  }
+});
+
+$("antNuevaCuenta").addEventListener("click", () => abrirCuentaAnticipo(null));
+// Actualizar también vuelve a traer movimientos y cheques (los pagos que se pueden sumar).
+$("antRefrescar").addEventListener("click", () => {
+  transferenciasCargadas = false;
+  chequesCargados = false;
+  antFacturas = null;
+  cargarAnticipos(true);
+});
+
+// ---------- Agregar pagos ----------
+let antPagosCuenta = null;
+
+function abrirPagosAnticipo(cta, soloSugeridos) {
+  antPagosCuenta = cta;
+  $("antPagSub").textContent = cta["Cuenta"] + " · " + (antMoneda(cta) === "USD" ? "pagos en dólares" : "pagos en pesos");
+  $("antPagBuscar").value = "";
+  $("antPagDesde").value = "";
+  $("antPagHasta").value = "";
+  $("antPagSoloSug").checked = soloSugeridos !== false;
+  setStatus($("antPagStatus"), "", "hint");
+  antCandidatos = antPagosDisponibles(cta);
+  renderPagosAnticipo();
+  abrirModal("modalAntPagos");
+}
+
+function renderPagosAnticipo() {
+  const cta = antPagosCuenta;
+  if (!cta) return;
+  const box = $("antPagLista");
+  box.replaceChildren();
+  const mon = antMoneda(cta);
+  const palabras = antPalabras(cta);
+  const toks = normalizar($("antPagBuscar").value.trim()).split(/\s+/).filter(Boolean);
+  const desde = $("antPagDesde").value, hasta = $("antPagHasta").value;
+  const solo = $("antPagSoloSug").checked;
+  let lista = antCandidatos.filter(p => {
+    if (desde && (!p.iso || p.iso < desde)) return false;
+    if (hasta && (!p.iso || p.iso > hasta)) return false;
+    if (solo && !antEsSugerido(p, cta, palabras)) return false;
+    if (toks.length) {
+      const txt = normalizar([p.detalle, p.nombre, p.concepto, p.medio, p.fecha, formatMonto(p.pagado), String(p.pagado)].join(" "));
+      if (!toks.every(t => txt.indexOf(t) >= 0)) return false;
+    }
+    return true;
+  });
+  lista.sort((a, b) => (!!a.usadoEn - !!b.usadoEn) || String(b.iso).localeCompare(String(a.iso)));
+  const total = lista.length;
+  lista = lista.slice(0, 300);
+  if (!lista.length) {
+    box.append(el("p", "hint", solo ? "No hay pagos que coincidan con el CUIT o las palabras de la cuenta. Destildá «Solo los sugeridos» y buscá por nombre o importe." : "No hay pagos con ese filtro."));
+    actualizarBotonPagosAnticipo();
+    return;
+  }
+  const t = el("table", "tabla-simple ant-pag-tabla");
+  const trh = el("tr");
+  const todos = el("input");
+  todos.type = "checkbox";
+  todos.title = "Elegir todos los que se pueden agregar";
+  const thT = el("th");
+  thT.append(todos);
+  trh.append(thT);
+  ["Fecha", "Pago", "Medio", "Pagado", "Se reconoce"].forEach((h, i) => trh.append(el("th", i >= 3 ? "num" : null, h)));
+  t.append(trh);
+  const checks = [];
+  lista.forEach(p => {
+    const tr = el("tr", p.usadoEn ? "ant-usado" : "");
+    const tdC = el("td");
+    const chk = el("input");
+    chk.type = "checkbox";
+    chk.disabled = !!p.usadoEn;
+    chk.addEventListener("change", actualizarBotonPagosAnticipo);
+    tdC.append(chk);
+    const rec = el("input", "ant-rec");
+    rec.type = "text";
+    rec.inputMode = "decimal";
+    rec.value = formatMonto(p.pagado);
+    rec.disabled = !!p.usadoEn;
+    rec.title = "Lo que se le reconoce al proveedor: por ejemplo, el valor del cheque o lo pagado más la retención";
+    const tdR = el("td", "num");
+    tdR.append(rec);
+    tr.append(tdC, el("td", null, p.fecha || "—"), el("td", null, p.detalle + (p.usadoEn ? " · ya está en la cuenta de " + p.usadoEn : "")),
+      el("td", null, p.medio), el("td", "num", textoImporte(p.pagado, mon)), tdR);
+    tr.addEventListener("click", e => { if (e.target.closest("input")) return; if (!chk.disabled) { chk.checked = !chk.checked; actualizarBotonPagosAnticipo(); } });
+    chk._pago = p;
+    chk._rec = rec;
+    checks.push(chk);
+    t.append(tr);
+  });
+  todos.addEventListener("change", () => { checks.forEach(c => { if (!c.disabled) c.checked = todos.checked; }); actualizarBotonPagosAnticipo(); });
+  box.append(envolverTabla(t));
+  if (total > lista.length) box.append(el("p", "hint", "Se muestran 300 de " + total + ": afiná la búsqueda o las fechas."));
+  actualizarBotonPagosAnticipo();
+}
+
+function checksPagosAnticipo() {
+  return Array.from($("antPagLista").querySelectorAll("input[type=checkbox]")).filter(c => c._pago && c.checked && !c.disabled);
+}
+
+function actualizarBotonPagosAnticipo() {
+  const sel = checksPagosAnticipo();
+  const b = $("antPagAgregar");
+  b.disabled = !sel.length;
+  const tot = sel.reduce((a, c) => a + (importeEscrito(c._rec.value) || 0), 0);
+  b.textContent = sel.length ? "Agregar " + sel.length + " pago(s) · " + textoImporte(tot, antMoneda(antPagosCuenta)) : "Agregar";
+}
+
+["antPagBuscar", "antPagDesde", "antPagHasta", "antPagSoloSug"].forEach(id => $(id).addEventListener(id === "antPagBuscar" ? "input" : "change", renderPagosAnticipo));
+
+$("antPagAgregar").addEventListener("click", async () => {
+  const cta = antPagosCuenta;
+  const sel = checksPagosAnticipo();
+  if (!cta || !sel.length) return;
+  const items = [];
+  for (const c of sel) {
+    const rec = importeEscrito(c._rec.value);
+    if (rec === null || !rec) { setStatus($("antPagStatus"), "Falta el importe reconocido en: " + c._pago.detalle, "hint msg-error"); return; }
+    items.push({ fecha: c._pago.fecha, origen: c._pago.origen, referencia: c._pago.referencia, detalle: c._pago.detalle, pagado: c._pago.pagado, reconocido: rec, cuit: c._pago.cuit });
+  }
+  if (items.some(i => !/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(String(i.fecha || "").trim()))) { setStatus($("antPagStatus"), "Hay pagos sin fecha: cargales la fecha en Movimientos o Cheques.", "hint msg-error"); return; }
+  const b = $("antPagAgregar");
+  b.disabled = true;
+  b.classList.add("is-loading");
+  try {
+    const res = await runJson("agregarAnticipos", { idCuenta: cta["ID"], items: items });
+    toast(res.agregados + " anticipo(s) agregado(s)." + (res.salteados && res.salteados.length ? " " + res.salteados.length + " ya estaban en otra cuenta." : ""), "ok");
+    cerrarModal("modalAntPagos");
+    await cargarAnticipos(true);
+  } catch (err) {
+    setStatus($("antPagStatus"), "No se pudo agregar: " + msgErr(err), "hint msg-error");
+  } finally {
+    b.disabled = false;
+    b.classList.remove("is-loading");
+  }
+});
+
+$("antPagManual").addEventListener("click", () => {
+  const cta = antPagosCuenta;
+  cerrarModal("modalAntPagos");
+  if (cta) abrirItemAnticipo("manual", cta, null);
+});
+
+// ---------- Anticipo a mano, aplicación o corrección ----------
+async function abrirItemAnticipo(modo, cta, fila) {
+  antItemAbierto = { modo: modo, cta: cta, fila: fila };
+  const mon = antMoneda(cta);
+  const esAnt = modo === "manual" || (fila && fila["Registro"] === "Anticipo");
+  $("antItTitulo").textContent = modo === "manual" ? "Anticipo cargado a mano" : modo === "aplicacion" ? "Factura o liquidación que aplica el anticipo" : esAnt ? "Anticipo" : "Aplicación";
+  $("antItSub").textContent = cta["Cuenta"] + (mon === "USD" ? " · en dólares" : "");
+  $("antItImporteEt").textContent = esAnt ? "Importe reconocido" : "Importe aplicado";
+  $("antItFecha").value = fila ? fechaAOrden(fila["Fecha"]) : hoyIso();
+  $("antItComprobante").value = fila ? fila["Comprobante"] : "";
+  $("antItDetalle").value = fila ? fila["Detalle"] : "";
+  $("antItImporte").value = fila ? formatMonto(antImporte(fila)) : "";
+  $("antItNotas").value = fila ? fila["Notas"] : "";
+  $("antItPagado").textContent = fila && esAnt && fila["Pagado"] ? "Pagado: " + textoImporte(parseImporte(fila["Pagado"]), mon) + " · " + (fila["Origen"] === "Cheque" ? "cheque" : "movimiento") + " cargado en la app (no se modifica)." : "";
+  $("antItQuitar").hidden = modo !== "editar";
+  setStatus($("antItStatus"), "", "hint");
+  $("antItFacturaFila").hidden = true;
+  abrirModal("modalAntItem");
+  if (modo === "aplicacion" && usuarioActual && usuarioActual.facturas) {
+    try {
+      if (!antFacturas) antFacturas = facturasCargadas && facturasDatos.length ? facturasDatos : ((await runJson("obtenerFacturas", {})).filas || []);
+      const usadas = {};
+      antDatos.forEach(f => { if (f["Registro"] === "Aplicación" && f["Referencia"]) usadas[f["Referencia"]] = 1; });
+      const cuit = soloDigitos(cta["CUIT"]);
+      const palabras = antPalabras(cta);
+      const propias = antFacturas.filter(f => !usadas[f["ID"]] && ((cuit && soloDigitos(f["CUIT"]) === cuit) || palabras.some(w => normalizar(f["Proveedor"] || "").indexOf(w) >= 0)));
+      if (propias.length) {
+        const sel = $("antItFactura");
+        sel.replaceChildren(el("option", null, "— Cargar a mano —"));
+        sel.firstChild.value = "";
+        propias.sort((a, b) => fechaAOrden(b["Fecha"]).localeCompare(fechaAOrden(a["Fecha"]))).forEach(f => {
+          const o = el("option", null, (f["Fecha"] || "") + " · " + (f["Tipo"] || "") + " " + (f["Punto de Venta"] || "") + "-" + (f["Número"] || "") + " · " + (f["Proveedor"] || "") + " · " + textoImporte(parseImporte(f["Total"]), f["Moneda"]));
+          o.value = f["ID"];
+          sel.append(o);
+        });
+        sel.value = "";
+        $("antItFacturaFila").hidden = false;
+      }
+    } catch (e) { /* sin acceso o sin facturas: se carga a mano */ }
+  }
+}
+
+$("antItFactura").addEventListener("change", () => {
+  const f = (antFacturas || []).find(x => x["ID"] === $("antItFactura").value);
+  if (!f) return;
+  $("antItFecha").value = fechaAOrden(f["Fecha"]);
+  $("antItComprobante").value = [f["Tipo"], [f["Punto de Venta"], f["Número"]].filter(Boolean).join("-")].filter(Boolean).join(" ");
+  $("antItDetalle").value = f["Proveedor"] + (f["Concepto"] ? " · " + f["Concepto"] : "");
+  $("antItImporte").value = formatMonto(parseImporte(f["Total"]));
+});
+
+$("antItGuardar").addEventListener("click", async () => {
+  const x = antItemAbierto;
+  if (!x) return;
+  const st = $("antItStatus");
+  const fecha = isoADma($("antItFecha").value);
+  const importe = importeEscrito($("antItImporte").value);
+  if (!fecha) { setStatus(st, "Falta la fecha.", "hint msg-error"); return; }
+  if (importe === null || !importe) { setStatus(st, "Falta el importe.", "hint msg-error"); return; }
+  const datos = { fecha: fecha, comprobante: $("antItComprobante").value, detalle: $("antItDetalle").value, notas: $("antItNotas").value };
+  const b = $("antItGuardar");
+  b.disabled = true;
+  b.classList.add("is-loading");
+  try {
+    if (x.modo === "editar") await runJson("editarItemAnticipo", Object.assign(datos, { id: x.fila["ID"], reconocido: importe }));
+    else if (x.modo === "manual") await runJson("agregarAnticipos", { idCuenta: x.cta["ID"], items: [Object.assign(datos, { origen: "Manual", referencia: "", pagado: "", reconocido: importe })] });
+    else await runJson("agregarAplicacionAnticipo", Object.assign(datos, { idCuenta: x.cta["ID"], importe: importe, referencia: $("antItFacturaFila").hidden ? "" : $("antItFactura").value }));
+    toast("Guardado.", "ok");
+    cerrarModal("modalAntItem");
+    await cargarAnticipos(true);
+  } catch (err) {
+    setStatus(st, "No se pudo guardar: " + msgErr(err), "hint msg-error");
+  } finally {
+    b.disabled = false;
+    b.classList.remove("is-loading");
+  }
+});
+
+$("antItQuitar").addEventListener("click", async () => {
+  const x = antItemAbierto;
+  if (!x || !x.fila) return;
+  if (!confirm("¿Quitar este registro de la cuenta de " + x.cta["Cuenta"] + "? El pago o la factura en sí no se tocan.")) return;
+  try {
+    await runJson("eliminarItemAnticipo", { id: x.fila["ID"] });
+    toast("Quitado de la cuenta.", "ok");
+    cerrarModal("modalAntItem");
+    await cargarAnticipos(true);
+  } catch (err) {
+    setStatus($("antItStatus"), msgErr(err), "hint msg-error");
+  }
+});
+
+// ---------- Estado de cuenta en PDF y Excel ----------
+function filasEstadoAnticipo(cta) {
+  const r = antResumen(cta);
+  const filas = r.items.slice().sort((a, b) => fechaAOrden(a["Fecha"]).localeCompare(fechaAOrden(b["Fecha"])) ||
+    (a["Registro"] === b["Registro"] ? 0 : a["Registro"] === "Anticipo" ? -1 : 1));
+  let saldo = 0;
+  return { r: r, filas: filas.map(f => {
+    const esAnt = f["Registro"] === "Anticipo";
+    const v = antImporte(f);
+    saldo += esAnt ? v : -v;
+    return { f: f, esAnt: esAnt, v: v, pagado: esAnt && f["Pagado"] ? parseImporte(f["Pagado"]) : null, saldo: saldo };
+  }) };
+}
+
+async function descargarPdfAnticipo(cta, boton) {
+  const mon = antMoneda(cta);
+  const e = filasEstadoAnticipo(cta);
+  const imp = n => textoImporte(n, mon);
+  const rep = el("div", "rep");
+  rep.append(encabezadoReporte("Cuenta de anticipos · " + cta["Cuenta"], [cta["CUIT"] ? "CUIT " + formatoCuit(cta["CUIT"]) : "", "Estado al " + isoADma(hoyIso()) + (mon === "USD" ? " · en dólares" : " · en pesos"), cta["Notas"] || ""].filter(Boolean)));
+  rep.append(el("h2", null, "Resumen"));
+  rep.append(tablaReporte(["Concepto", "Importe"], [
+    ["Anticipos reconocidos (" + e.r.ant.length + ")", imp(e.r.anticipado)],
+    ["Menos: aplicado con facturas o liquidaciones (" + e.r.apl.length + ")", imp(-e.r.aplicado)],
+    { clase: "rep-total", celdas: [e.r.saldo < -0.005 ? "Saldo a favor del proveedor" : "Saldo a cuenta (anticipado sin aplicar)", imp(e.r.saldo)] }
+  ], [1]));
+  rep.append(el("h2", null, "Detalle"));
+  rep.append(tablaReporte(["Fecha", "Tipo", "Detalle", "Comprobante", "Pagado", "Anticipo", "Aplicado", "Saldo"], e.filas.map(x => [
+    x.f["Fecha"], x.esAnt ? "Anticipo" : "Aplicación", x.f["Detalle"] + (x.f["Notas"] ? " (" + x.f["Notas"] + ")" : ""), x.f["Comprobante"] || "",
+    x.pagado === null ? "" : imp(x.pagado), x.esAnt ? imp(x.v) : "", x.esAnt ? "" : imp(x.v), imp(x.saldo)
+  ]), [4, 5, 6, 7]));
+  rep.append(el("p", "rep-nota", "Pagado: lo transferido o el cheque entregado. Anticipo: lo que se reconoce a cuenta del proveedor (puede incluir retenciones o el descuento de un cheque)."));
+  rep.append(firmas());
+  if (boton) { boton.disabled = true; boton.classList.add("is-loading"); }
+  try { await descargarPdfDeNodo(rep, "Anticipos " + cta["Cuenta"] + " " + hoyIso()); }
+  catch (err) { toast("No se pudo generar el PDF: " + msgErr(err), "error"); }
+  finally { if (boton) { boton.disabled = false; boton.classList.remove("is-loading"); } }
+}
+
+function excelAnticipo(cta) {
+  const e = filasEstadoAnticipo(cta);
+  const filas = [["Fecha", "Tipo", "Origen", "Detalle", "Comprobante", "Pagado", "Anticipo reconocido", "Aplicado", "Saldo", "Notas", "Cargado por"]];
+  e.filas.forEach(x => filas.push([x.f["Fecha"], x.esAnt ? "Anticipo" : "Aplicación", x.f["Origen"], x.f["Detalle"], x.f["Comprobante"] || "",
+    x.pagado === null ? "" : x.pagado, x.esAnt ? x.v : "", x.esAnt ? "" : x.v, Math.round(x.saldo * 100) / 100, x.f["Notas"] || "", x.f["Cargado por"] || ""]));
+  filas.push(["", "Total", "", "", "", "", e.r.anticipado, e.r.aplicado, e.r.saldo, "", ""]);
+  descargarExcel("Anticipos " + cta["Cuenta"] + " " + hoyIso(), [{ nombre: "Cuenta de anticipos", filas: filas, anchos: [11, 11, 11, 50, 18, 14, 16, 14, 14, 30, 22] }]);
+}
 
 // ---------------- Arranque ----------------
 armarPanelTema();
