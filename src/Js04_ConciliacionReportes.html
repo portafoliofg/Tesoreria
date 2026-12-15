@@ -1,0 +1,2834 @@
+<script>
+// ---------------- Vista: Conciliación bancaria ----------------
+// Banco: movimientos del resumen (Origen = Resumen) del período.
+// Registros propios: comprobantes, cargas manuales y cheques de la cuenta
+// que todavía no se conciliaron, con fecha hasta el cierre (así se arrastran
+// las partidas pendientes de meses anteriores).
+let conc = null;
+let conciliacionesGuardadas = [];
+
+// Si ya hay un pedido en camino (Inicio y Flujo piden lo mismo al abrir), se espera ese.
+let chequesPromesa = null;
+function asegurarCheques() {
+  if (chequesCargados) return Promise.resolve();
+  if (!chequesPromesa) {
+    chequesPromesa = traerFilas("obtenerCheques")
+      .then(filas => { chequesDatos = filas || []; chequesCargados = true; })
+      .finally(() => { chequesPromesa = null; });
+  }
+  return chequesPromesa;
+}
+
+function isoHoyMas(meses, dia) {
+  const d = new Date();
+  const f = new Date(d.getFullYear(), d.getMonth() + meses, dia);
+  return f.getFullYear() + "-" + dosDigitos(f.getMonth() + 1) + "-" + dosDigitos(f.getDate());
+}
+
+function prepararVistaConciliacion() {
+  const banco = $("concBanco").value;
+  llenarSelect($("concBanco"), opcionesBancos(), "Elegí el banco");
+  if (banco) $("concBanco").value = banco;
+  const cuenta = $("concCuenta").value;
+  llenarSelect($("concCuenta"), opcionesCuentas($("concBanco").value), "Elegí la cuenta");
+  if (cuenta) $("concCuenta").value = cuenta;
+  if (!$("concDesde").value) $("concDesde").value = isoHoyMas(-1, 1);
+  if (!$("concHasta").value) $("concHasta").value = isoHoyMas(0, 0);
+  cargarConciliaciones();
+}
+
+$("concBanco").addEventListener("change", () => llenarSelect($("concCuenta"), opcionesCuentas($("concBanco").value), "Elegí la cuenta"));
+
+function sinCeros(s) {
+  let r = String(s || "");
+  while (r.length > 1 && r.charAt(0) === "0") r = r.substring(1);
+  return r;
+}
+
+function claveChequeCliente(banco, numero) {
+  return normalizar(String(banco || "").trim()).toLowerCase() + "|" + String(numero || "").trim();
+}
+
+function mismaCuenta(f, cuenta) {
+  const c = cuentaDeFila(f);
+  return !!c && c["ID"] === cuenta["ID"];
+}
+
+// ----- Extracto leído desde un archivo, solo en memoria -----
+let concExtracto = null;
+
+function fuenteConciliacion() {
+  const r = document.querySelector('input[name="concFuente"]:checked');
+  return r ? r.value : "cargado";
+}
+
+function actualizarFuenteConciliacion() {
+  const archivo = fuenteConciliacion() === "archivo";
+  $("concArchivoBox").hidden = !archivo;
+  $("concAyudaCargado").hidden = archivo;
+}
+document.querySelectorAll('input[name="concFuente"]').forEach(r => r.addEventListener("change", actualizarFuenteConciliacion));
+
+// Claves de movimientos de extractos ya conciliados (para no mostrarlos otra vez).
+function clavesExtractoConciliadas() {
+  const usadas = {};
+  conciliacionesGuardadas.filter(c => c["Estado"] !== "Anulada" && c["Extracto"]).forEach(c => {
+    String(c["Extracto"]).split(",").forEach(k => { if (k) usadas[k] = c["ID"]; });
+  });
+  return usadas;
+}
+
+function renderInfoExtracto() {
+  const box = $("concArchivoInfo");
+  box.replaceChildren();
+  if (!concExtracto) { box.hidden = true; return; }
+  box.hidden = false;
+  const e = concExtracto;
+  const ya = e.movimientos.filter(m => m.conciliadoEn).length;
+  box.append(el("b", null, e.archivo),
+    el("span", null, e.movimientos.length + " movimiento(s)" + (e.desde ? " del " + isoADma(e.desde) + " al " + isoADma(e.hasta) : "")),
+    el("span", null, e.saldoFinal !== null ? "Saldo final " + fmtImp(e.saldoFinal) : "Sin saldo final"));
+  if (e.cuadra === true) box.append(pill("Saldos cuadran", "pill-ing"));
+  else if (e.cuadra === false) box.append(pill("Revisá: los saldos no cuadran", "pill-alerta"));
+  if (ya) box.append(el("span", "dt-sub", ya + " ya conciliado(s) antes: no se vuelven a mostrar"));
+  if (e.aviso) box.append(el("span", "dt-sub alerta-txt", e.aviso));
+  const q = el("button", "link-btn quitar", "Quitar archivo");
+  q.type = "button";
+  q.addEventListener("click", () => { concExtracto = null; $("concArchivo").value = ""; renderInfoExtracto(); });
+  box.append(q);
+}
+
+async function leerExtractoConciliacion(file) {
+  const st = $("concStatus");
+  let cuenta = cuentaPorId($("concCuenta").value);
+  const avisar = t => setStatus(st, file.name + ": " + t, "hint");
+  const ocrAnterior = ocrProgress;
+  ocrProgress = (estado, pr) => avisar((estado === "recognizing text" ? "leyendo texto " : "preparando OCR ") + Math.round(pr * 100) + "%");
+  try {
+    await Promise.all([asegurarTransferencias(), asegurarCheques(), new Promise(r => { cargarConciliaciones(); r(); })]);
+    const planilla = esArchivoPlanilla(file);
+    const leido = planilla ? await leerPlanilla(file, avisar) : await lineasDeResumen(file, avisar);
+    avisar("ordenando movimientos…");
+    // La cuenta del encabezado del resumen: si no se eligió, se toma esa; si es otra, se avisa.
+    const info = cuentaDelEncabezado(leido.lineas);
+    const detectada = info ? buscarCuentaPara(info, null) : null;
+    let aviso = "";
+    if (!cuenta && detectada) {
+      cuenta = detectada;
+      $("concBanco").value = cuenta["Banco"];
+      llenarSelect($("concCuenta"), opcionesCuentas(cuenta["Banco"]), "Elegí la cuenta");
+      $("concCuenta").value = cuenta["ID"];
+    } else if (cuenta && detectada && detectada["ID"] !== cuenta["ID"]) {
+      aviso = "El encabezado parece de " + detectada["Banco"] + " · " + etiquetaCuenta(detectada) + ", no de la cuenta elegida.";
+    }
+    if (!cuenta) throw new Error("No se reconoció la cuenta en el resumen. Elegí el banco y la cuenta y volvé a cargar el archivo.");
+    const res = (planilla && parseResumenTabla(leido.filas, cuenta["ID"])) || parseResumen(leido.lineas, cuenta["ID"]);
+    if (!res.movimientos.length) throw new Error("No se encontraron movimientos en el archivo. Revisá que sea un resumen de cuenta.");
+    const usadas = clavesExtractoConciliadas();
+    const vistos = {};
+    const movs = res.movimientos.map(m => {
+      const importe = (m.signo < 0 ? -1 : 1) * m.monto;
+      const base = cuenta["ID"] + "|" + m.fecha + "|" + importe.toFixed(2) + "|" + normalizar(m.concepto || "");
+      vistos[base] = (vistos[base] || 0) + 1;
+      const clave = hashTexto(base + "|" + vistos[base]).substring(0, 10);
+      return { fecha: m.fecha, iso: fechaAOrden(m.fecha), concepto: m.concepto || "—", importe: importe, referencia: m.referencia || "", clave: clave, conciliadoEn: usadas[clave] || "" };
+    });
+    const isos = movs.map(m => m.iso).filter(Boolean).sort();
+    concExtracto = { archivo: file.name, cuentaId: cuenta["ID"], movimientos: movs, saldoFinal: res.saldoFinal === undefined ? null : res.saldoFinal, cuadra: res.cuadra, desde: isos[0] || "", hasta: isos[isos.length - 1] || "", aviso: aviso };
+    if (concExtracto.desde) { $("concDesde").value = concExtracto.desde; $("concHasta").value = concExtracto.hasta; }
+    if (concExtracto.saldoFinal !== null && !$("concSaldo").value.trim()) $("concSaldo").value = formatMonto(concExtracto.saldoFinal);
+    renderInfoExtracto();
+    setStatus(st, "Archivo leído. Tocá Conciliar para compararlo con tus registros.", "hint msg-ok");
+  } catch (err) {
+    concExtracto = null;
+    renderInfoExtracto();
+    setStatus(st, msgErr(err), "hint msg-error");
+  } finally {
+    ocrProgress = ocrAnterior;
+  }
+}
+
+$("concArchivo").addEventListener("change", () => { const f = $("concArchivo").files[0]; if (f) leerExtractoConciliacion(f); });
+
+function partidasBanco(cuenta, desde, hasta) {
+  if (fuenteConciliacion() === "archivo") {
+    if (!concExtracto || concExtracto.cuentaId !== cuenta["ID"]) return [];
+    return concExtracto.movimientos
+      .filter(m => !m.conciliadoEn && m.iso >= desde && m.iso <= hasta)
+      .map(m => ({
+        lado: "banco", tipo: "arch", id: "ARCH-" + m.clave, clave: m.clave, fecha: m.fecha, iso: m.iso,
+        concepto: m.concepto, detalle: "Del archivo · no guardado", importe: m.importe, moneda: cuenta["Moneda"] === "USD" ? "USD" : "Pesos",
+        ref: soloDigitos(m.concepto) + " " + soloDigitos(m.referencia)
+      }));
+  }
+  return transferenciasDatos
+    .filter(f => f["Origen"] === "Resumen" && !f["Conciliación"] && mismaCuenta(f, cuenta))
+    .map(f => ({
+      lado: "banco", tipo: "mov", id: f["N° Interno"], fecha: fechaMov(f), iso: fechaAOrden(fechaMov(f)),
+      concepto: f["Concepto"] || "—", detalle: "", importe: parseImporte(f["Monto"]), moneda: f["Moneda"],
+      ref: soloDigitos(f["Concepto"])
+    }))
+    .filter(p => p.iso >= desde && p.iso <= hasta);
+}
+
+function partidasLibros(cuenta, hasta) {
+  const movs = transferenciasDatos
+    .filter(f => f["Origen"] !== "Resumen" && !f["Conciliación"] && mismaCuenta(f, cuenta))
+    .map(f => ({
+      lado: "libro", tipo: "mov", id: f["N° Interno"], fecha: fechaMov(f), iso: fechaAOrden(fechaMov(f)),
+      concepto: f["Concepto"] || (f["Condición"] === "Ingreso" ? "Ingreso" : "Egreso"),
+      detalle: (f["Origen"] || "Comprobante") + " · N° " + f["N° Interno"] + (f["N° de Referencia"] ? " · Ref. " + f["N° de Referencia"] : ""),
+      importe: parseImporte(f["Monto"]), moneda: f["Moneda"], ref: sinCeros(soloDigitos(f["N° de Referencia"]))
+    }));
+  const cheques = chequesDatos
+    .filter(c => !c["Conciliación"] && mismaCuenta(c, cuenta) && (c["Tipo"] === "Emitido" || c["Tipo"] === "De terceros"))
+    .map(c => {
+      const fecha = c["Fecha de Pago"] || c["Fecha de Emisión"] || "";
+      const imp = Math.abs(parseImporte(c["Importe"]));
+      return {
+        lado: "libro", tipo: "cheque", id: claveChequeCliente(c["Banco"], c["N° de Cheque"]), fecha: fecha, iso: fechaAOrden(fecha),
+        concepto: "Cheque " + (c["Tipo"] === "Emitido" ? "emitido" : "de terceros") + " N° " + c["N° de Cheque"],
+        detalle: c["Titular"] || "", importe: c["Tipo"] === "Emitido" ? -imp : imp, moneda: "Pesos",
+        ref: sinCeros(soloDigitos(c["N° de Cheque"]))
+      };
+    });
+  return movs.concat(cheques).filter(p => p.iso && p.iso <= hasta);
+}
+
+// Emparejamiento automático: mismo importe con el mismo signo y fecha
+// dentro de la tolerancia (los cheques, hasta 45 días después del pago,
+// porque se cobran o depositan más tarde). Si el número de referencia o de
+// cheque aparece en el concepto del banco, tiene prioridad.
+function emparejar(banco, libros, tol) {
+  const cands = [];
+  banco.forEach((b, i) => libros.forEach((l, j) => {
+    if (Math.abs(b.importe - l.importe) > 0.011) return;
+    const dias = diasEntre(b.iso, l.iso);
+    const max = l.tipo === "cheque" ? Math.max(tol, 45) : tol;
+    if (dias > max) return;
+    let puntaje = -dias;
+    if (l.ref && l.ref.length >= 4 && b.ref.indexOf(l.ref) >= 0) puntaje += 100;
+    cands.push({ i: i, j: j, puntaje: puntaje });
+  }));
+  cands.sort((a, b) => b.puntaje - a.puntaje);
+  const usadosB = {}, usadosL = {}, pares = [];
+  cands.forEach(c => {
+    if (usadosB[c.i] || usadosL[c.j]) return;
+    usadosB[c.i] = usadosL[c.j] = true;
+    pares.push({ b: banco[c.i], l: libros[c.j], modo: c.puntaje >= 50 ? "Automático (referencia)" : "Automático" });
+  });
+  return pares;
+}
+
+$("btnConciliar").addEventListener("click", async () => {
+  const st = $("concStatus");
+  const cuenta = cuentaPorId($("concCuenta").value);
+  const desde = $("concDesde").value, hasta = $("concHasta").value;
+  if (!cuenta) { setStatus(st, "Elegí el banco y la cuenta.", "hint msg-error"); return; }
+  if (!desde || !hasta || desde > hasta) { setStatus(st, "Revisá el período: la fecha desde tiene que ser anterior a la fecha hasta.", "hint msg-error"); return; }
+  const btn = $("btnConciliar");
+  btn.disabled = true;
+  btn.classList.add("is-loading");
+  setStatus(st, "Trayendo movimientos y cheques…", "hint");
+  try {
+    await Promise.all([asegurarTransferencias(), asegurarCheques()]);
+    const tol = Math.max(0, Math.min(15, parseInt($("concTol").value, 10) || 0));
+    const banco = partidasBanco(cuenta, desde, hasta);
+    const libros = partidasLibros(cuenta, hasta);
+    const desdeArchivo = fuenteConciliacion() === "archivo";
+    if (desdeArchivo && (!concExtracto || concExtracto.cuentaId !== cuenta["ID"])) {
+      throw new Error(concExtracto ? "El archivo leído es de otra cuenta. Volvé a elegir el archivo para esta cuenta." : "Elegí el archivo del resumen para comparar.");
+    }
+    conc = { cuenta: cuenta, desde: desde, hasta: hasta, tol: tol, banco: banco, libros: libros, pares: emparejar(banco, libros, tol), aceptadas: [], selB: {}, selL: {}, desdeArchivo: desdeArchivo };
+    const sinBanco = desdeArchivo ? "No hay movimientos del archivo en ese período (o ya estaban conciliados)." : "No hay movimientos del resumen para esa cuenta y período. Cargá primero el resumen en la pestaña Carga o elegí “Leer un archivo ahora”.";
+    setStatus(st, banco.length ? (desdeArchivo ? "Comparando con " + concExtracto.archivo + " (no se guardó nada en Movimientos)." : "") : sinBanco, banco.length ? "hint" : "hint msg-error");
+    renderConciliacion();
+  } catch (err) {
+    setStatus(st, "No se pudo conciliar: " + msgErr(err), "hint msg-error");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("is-loading");
+  }
+});
+
+function enPar(p) {
+  return conc.pares.some(x => x.b === p || x.l === p);
+}
+
+function pendientesBanco() {
+  return conc.banco.filter(p => !enPar(p) && conc.aceptadas.indexOf(p) < 0);
+}
+
+function pendientesLibros() {
+  return conc.libros.filter(p => !enPar(p));
+}
+
+function suma(lista) {
+  return lista.reduce((a, p) => a + p.importe, 0);
+}
+
+function fmtImp(n) {
+  return (n < 0 ? "-" : "") + "$ " + formatMonto(Math.abs(n));
+}
+
+function celdaImporte(n) {
+  const td = celda(fmtImp(n));
+  td.className = "num " + (n < 0 ? "neg" : "pos");
+  return td;
+}
+
+function renderConciliacion() {
+  const box = $("concResultado");
+  box.replaceChildren();
+  if (!conc) return;
+  const pb = pendientesBanco(), pl = pendientesLibros();
+  const saldoTxt = $("concSaldo").value.trim();
+  const saldoBanco = saldoTxt ? parseImporte(saldoTxt) : null;
+  const creditosTransito = suma(pl.filter(p => p.importe > 0));
+  const debitosPendientes = suma(pl.filter(p => p.importe < 0));
+  const noRegistrados = suma(pb) + suma(conc.aceptadas);
+  const saldoLibros = saldoBanco === null ? null : saldoBanco + creditosTransito + debitosPendientes - noRegistrados;
+  conc.saldoBanco = saldoBanco;
+  conc.lineas = { saldoBanco: saldoBanco, creditosTransito: creditosTransito, debitosPendientes: debitosPendientes, noRegistrados: noRegistrados, saldoLibros: saldoLibros };
+  conc.saldoLibros = saldoLibros;
+
+  renderKpis($("kpisConciliacion"), [
+    { label: "Partidas conciliadas", valor: conc.pares.length + conc.aceptadas.length, formato: formatEntero, sub: conc.pares.length + " emparejada(s) · " + conc.aceptadas.length + " aceptada(s)", tono: "var(--ok)" },
+    { label: "Solo en el banco", valor: pb.length, formato: formatEntero, sub: "Neto " + fmtImp(suma(pb)), tono: "var(--warn)" },
+    { label: "Solo en tus registros", valor: pl.length, formato: formatEntero, sub: "Neto " + fmtImp(suma(pl)), tono: "var(--accent)" },
+    { label: "Saldo según libros", valor: 0, formato: () => saldoLibros === null ? "—" : fmtImp(saldoLibros), sub: saldoLibros === null ? "Cargá el saldo del extracto" : "Calculado al " + isoADma(conc.hasta), tono: "var(--primary)" }
+  ]);
+
+  // Estado de conciliación
+  const est = el("div", "card");
+  est.append(el("div", "card-title", "Estado de conciliación · " + conc.cuenta["Banco"] + " · " + etiquetaCuenta(conc.cuenta) + " · " + isoADma(conc.desde) + " al " + isoADma(conc.hasta)));
+  const lineas = el("div", "conc-estado");
+  const linea = (texto, valor, cls) => { const d = el("div", "ce-linea " + (cls || "")); d.append(el("span", null, texto), el("b", null, valor)); lineas.append(d); };
+  linea("Saldo según extracto bancario", saldoBanco === null ? "Sin cargar" : fmtImp(saldoBanco), "ce-base");
+  linea("Más: créditos registrados que el banco todavía no acreditó (" + pl.filter(p => p.importe > 0).length + ")", fmtImp(creditosTransito));
+  linea("Menos: débitos registrados que el banco todavía no debitó (" + pl.filter(p => p.importe < 0).length + ")", fmtImp(debitosPendientes));
+  linea("Se revierten: movimientos del banco sin registro propio (" + (pb.length + conc.aceptadas.length) + ")", fmtImp(-noRegistrados));
+  linea("Saldo según libros conciliado", saldoLibros === null ? "—" : fmtImp(saldoLibros), "ce-total");
+  est.append(lineas);
+  if (saldoBanco === null) est.append(el("p", "hint", "Cargá el saldo final del extracto arriba para ver el saldo según libros."));
+  if (!pb.length && !pl.length && conc.banco.length) est.append(el("p", "ok-line", "Todo el período quedó conciliado."));
+  box.append(est);
+
+  // Partidas conciliadas
+  const cardPares = el("div", "card");
+  cardPares.append(el("div", "card-title", "Partidas conciliadas (" + (conc.pares.length + conc.aceptadas.length) + ")"));
+  if (!conc.pares.length && !conc.aceptadas.length) cardPares.append(el("p", "hint", "Todavía no hay partidas conciliadas."));
+  else {
+    const t = el("table");
+    const trh = el("tr");
+    ["Fecha banco", "Concepto en el banco", "Importe", "Registro propio", "Cómo", ""].forEach(h => trh.append(el("th", null, h)));
+    t.append(trh);
+    conc.pares.forEach(par => {
+      const tr = el("tr");
+      const reg = el("td");
+      reg.append(el("div", null, par.l.concepto), el("div", "sub-dato", par.l.fecha + " · " + par.l.detalle));
+      const quitar = el("button", "secondary small", "Desvincular");
+      quitar.type = "button";
+      quitar.addEventListener("click", () => { conc.pares.splice(conc.pares.indexOf(par), 1); renderConciliacion(); });
+      const tdQ = el("td");
+      tdQ.append(quitar);
+      tr.append(celda(par.b.fecha), celda(par.b.concepto), celdaImporte(par.b.importe), reg, celda(par.modo), tdQ);
+      t.append(tr);
+    });
+    conc.aceptadas.forEach(p => {
+      const tr = el("tr");
+      const quitar = el("button", "secondary small", "Quitar");
+      quitar.type = "button";
+      quitar.addEventListener("click", () => { conc.aceptadas.splice(conc.aceptadas.indexOf(p), 1); renderConciliacion(); });
+      const tdQ = el("td");
+      tdQ.append(quitar);
+      const reg = el("td");
+      reg.append(el("span", "pill pill-propia", "Partida bancaria aceptada"));
+      tr.append(celda(p.fecha), celda(p.concepto), celdaImporte(p.importe), reg, celda("Manual"), tdQ);
+      t.append(tr);
+    });
+    cardPares.append(envolverTabla(t));
+  }
+  box.append(cardPares);
+
+  // Pendientes de los dos lados
+  const grid = el("div", "grid-2");
+  grid.append(tablaPendientes("Solo en el banco", "Están en el resumen pero no en tus registros: gastos, impuestos, intereses o movimientos sin comprobante.", pb, conc.selB, true));
+  grid.append(tablaPendientes("Solo en tus registros", "Cargados por ustedes pero el banco todavía no los muestra: cheques sin cobrar, depósitos en tránsito.", pl, conc.selL, false));
+  box.append(grid);
+
+  // Acciones
+  const barra = el("div", "card conc-barra");
+  const nB = Object.keys(conc.selB).filter(k => conc.selB[k]).length;
+  const nL = Object.keys(conc.selL).filter(k => conc.selL[k]).length;
+  const vincular = el("button", "secondary", "Vincular seleccionadas");
+  vincular.type = "button";
+  vincular.disabled = !(nB === 1 && nL === 1);
+  vincular.title = "Elegí una partida de cada lado";
+  vincular.addEventListener("click", vincularSeleccionadas);
+  const aceptar = el("button", "secondary", "Aceptar como partida bancaria (" + nB + ")");
+  aceptar.type = "button";
+  aceptar.disabled = !nB;
+  aceptar.title = "Para gastos, comisiones e impuestos que solo figuran en el banco";
+  aceptar.addEventListener("click", () => {
+    pb.forEach(p => { if (conc.selB[claveSel(p)]) conc.aceptadas.push(p); });
+    conc.selB = {};
+    renderConciliacion();
+  });
+  const guardar = el("button", null, "Guardar conciliación");
+  guardar.type = "button";
+  guardar.id = "btnGuardarConc";
+  guardar.disabled = !conc.pares.length && !conc.aceptadas.length;
+  guardar.addEventListener("click", guardarConciliacion);
+  const acc = el("div", "actions");
+  acc.style.marginTop = "0";
+  const pdfActual = el("button", "secondary", "PDF");
+  pdfActual.type = "button";
+  pdfActual.title = "Vista para imprimir de la conciliación en curso";
+  pdfActual.addEventListener("click", () => imprimir(reporteConciliacionNodo(datosConciliacionActual())));
+  const xlsActual = el("button", "secondary", "Excel");
+  xlsActual.type = "button";
+  xlsActual.addEventListener("click", () => excelConciliacion(datosConciliacionActual(), "Conciliación " + conc.cuenta["Banco"] + " " + conc.cuenta["N° de Cuenta"] + " " + conc.desde + " a " + conc.hasta));
+  acc.append(vincular, aceptar, pdfActual, xlsActual, guardar);
+  barra.append(acc, el("p", "hint", "Al guardar, las partidas conciliadas quedan marcadas y no vuelven a aparecer. Lo pendiente se arrastra a la próxima conciliación."));
+  box.append(barra);
+}
+
+function claveSel(p) {
+  return p.tipo + ":" + p.id;
+}
+
+function tablaPendientes(titulo, ayuda, lista, sel, esBanco) {
+  const card = el("div", "card");
+  card.append(el("div", "card-title", titulo + " (" + lista.length + ") · " + fmtImp(suma(lista))));
+  card.append(el("p", "hint", ayuda));
+  if (!lista.length) { card.append(el("p", "ok-line", "Sin partidas pendientes.")); return card; }
+  const t = el("table");
+  const trh = el("tr");
+  ["", "Fecha", "Concepto", "Importe"].forEach(h => trh.append(el("th", null, h)));
+  t.append(trh);
+  lista.slice().sort((a, b) => a.iso.localeCompare(b.iso)).forEach(p => {
+    const tr = el("tr", sel[claveSel(p)] ? "fila-sel" : "");
+    const tdC = el("td");
+    const chk = el("input");
+    chk.type = "checkbox";
+    chk.checked = !!sel[claveSel(p)];
+    chk.addEventListener("change", () => { sel[claveSel(p)] = chk.checked; renderConciliacion(); });
+    tdC.append(chk);
+    const tdConcepto = el("td");
+    tdConcepto.append(el("div", null, p.concepto));
+    if (p.detalle) tdConcepto.append(el("div", "sub-dato", p.detalle));
+    if (!esBanco && p.iso < conc.desde) tdConcepto.append(el("div", "sub-dato alerta-txt", "Pendiente de un período anterior"));
+    tr.append(tdC, celda(p.fecha), tdConcepto, celdaImporte(p.importe));
+    t.append(tr);
+  });
+  card.append(envolverTabla(t));
+  return card;
+}
+
+async function vincularSeleccionadas() {
+  const b = pendientesBanco().find(p => conc.selB[claveSel(p)]);
+  const l = pendientesLibros().find(p => conc.selL[claveSel(p)]);
+  if (!b || !l) return;
+  if (Math.abs(b.importe - l.importe) > 0.011) {
+    const ok = await confirmar("Importes distintos", "El banco muestra " + fmtImp(b.importe) + " y tu registro " + fmtImp(l.importe) +
+      ". La diferencia (" + fmtImp(b.importe - l.importe) + ") queda registrada en la auditoría. ¿Vincularlas igual?", "Vincular");
+    if (!ok) return;
+  }
+  conc.pares.push({ b: b, l: l, modo: Math.abs(b.importe - l.importe) > 0.011 ? "Manual (con diferencia)" : "Manual" });
+  conc.selB = {};
+  conc.selL = {};
+  renderConciliacion();
+}
+
+async function guardarConciliacion() {
+  const btn = $("btnGuardarConc");
+  btn.disabled = true;
+  btn.classList.add("is-loading");
+  const pb = pendientesBanco(), pl = pendientesLibros();
+  // Las partidas leídas del archivo viajan con su fecha y concepto (no existen en Movimientos).
+  const extra = p => p.tipo === "arch" ? { fechaBanco: p.fecha, conceptoBanco: p.concepto } : {};
+  const pares = conc.pares.map(p => Object.assign({ banco: p.b.id, libro: { tipo: p.l.tipo, id: p.l.id }, modo: p.modo, importeBanco: p.b.importe, importeLibro: p.l.importe }, extra(p.b)))
+    .concat(conc.aceptadas.map(p => Object.assign({ banco: p.id, libro: null, modo: "Partida bancaria aceptada", importeBanco: p.importe }, extra(p))));
+  const extracto = conc.pares.map(p => p.b).concat(conc.aceptadas).filter(p => p.tipo === "arch").map(p => p.clave);
+  try {
+    const res = await runJson("guardarConciliacion", {
+      banco: conc.cuenta["Banco"], cuentaId: conc.cuenta["ID"], cuentaNumero: conc.cuenta["N° de Cuenta"],
+      desde: isoADma(conc.desde), hasta: isoADma(conc.hasta),
+      saldoBanco: conc.saldoBanco === null ? "" : fmtImp(conc.saldoBanco),
+      saldoLibros: conc.saldoLibros === null ? "" : fmtImp(conc.saldoLibros),
+      pares: pares,
+      extracto: extracto,
+      resumen: {
+        "Conciliadas": conc.pares.length, "Aceptadas": conc.aceptadas.length,
+        pendientesBanco: pb.length, pendientesLibros: pl.length,
+        "Neto pendiente en banco": fmtImp(suma(pb)), "Neto pendiente en libros": fmtImp(suma(pl)),
+        lineas: conc.lineas, pendientesBancoIds: pb.map(p => p.tipo === "arch" ? { fecha: p.fecha, concepto: p.concepto, importe: p.importe } : p.id), pendientesLibrosIds: pl.map(p => ({ tipo: p.tipo, id: p.id }))
+      }
+    });
+    toast("Conciliación " + res.id + " guardada.", "ok");
+    if (concExtracto) concExtracto.movimientos.forEach(m => { if (extracto.indexOf(m.clave) >= 0) m.conciliadoEn = res.id; });
+    renderInfoExtracto();
+    transferenciasCargadas = false;
+    chequesCargados = false;
+    $("btnConciliar").click();
+    cargarConciliaciones();
+  } catch (err) {
+    toast("No se pudo guardar: " + msgErr(err), "error");
+    btn.disabled = false;
+    btn.classList.remove("is-loading");
+  }
+}
+
+function cargarConciliaciones() {
+  runJson("obtenerConciliaciones", {})
+    .then(res => { conciliacionesGuardadas = res.conciliaciones || []; renderConciliacionesGuardadas(); })
+    .catch(() => {});
+}
+
+function renderConciliacionesGuardadas() {
+  const box = $("concGuardadas");
+  box.replaceChildren();
+  if (!conciliacionesGuardadas.length) return;
+  const card = el("div", "card");
+  card.append(el("div", "card-title", "Conciliaciones guardadas"));
+  const t = el("table");
+  const trh = el("tr");
+  ["N°", "Cuenta", "Período", "Saldo banco", "Saldo libros", "Partidas", "Pendientes", "Hecha por", "Estado", ""].forEach(h => trh.append(el("th", null, h)));
+  t.append(trh);
+  conciliacionesGuardadas.forEach(c => {
+    const tr = el("tr", c["Estado"] === "Anulada" ? "fila-off" : "");
+    const id = celda(c["ID"]);
+    id.className = "mono nowrap";
+    const estado = el("td");
+    estado.append(el("span", "pill " + (c["Estado"] === "Anulada" ? "pill-none" : "pill-ing"), c["Estado"]));
+    const tdA = el("td");
+    if (c["Estado"] !== "Anulada") {
+      const anular = el("button", "danger small", "Anular");
+      anular.type = "button";
+      anular.addEventListener("click", async () => {
+        if (!(await confirmar("Anular conciliación", "Las partidas de " + c["ID"] + " vuelven a quedar pendientes. Queda registrado en la auditoría.", "Anular"))) return;
+        try {
+          const r = await runJson("anularConciliacion", { id: c["ID"] });
+          toast("Conciliación anulada · " + r.liberados + " registro(s) liberado(s).", "ok");
+          transferenciasCargadas = false;
+          chequesCargados = false;
+          cargarConciliaciones();
+          if (conc) $("btnConciliar").click();
+        } catch (err) { toast(msgErr(err), "error"); }
+      });
+      tdA.append(anular);
+    }
+    {
+      const pdf = el("button", "secondary small", "PDF");
+      pdf.type = "button";
+      pdf.addEventListener("click", () => exportarConciliacionGuardada(c["ID"], "pdf"));
+      tdA.prepend(pdf);
+    }
+    tr.append(id, celda(c["Banco"] + " · " + c["N° de Cuenta"]), celda(c["Desde"] + " al " + c["Hasta"]),
+      celda(c["Saldo según Banco"] || "—"), celda(c["Saldo según Libros"] || "—"), celda(c["Conciliados"]),
+      celda(c["Pendientes en Banco"] + " banco · " + c["Pendientes en Libros"] + " libros"), celda(c["Usuario"]), estado, tdA);
+    t.append(tr);
+  });
+  card.append(envolverTabla(t));
+  box.append(card);
+}
+
+$("concSaldo").addEventListener("input", () => { if (conc) renderConciliacion(); });
+
+// ---------------- Comprobantes en Drive ----------------
+// Después de guardar, cada archivo se sube a Drive:
+//   Tesorería · Comprobantes / <contraparte> / "aaaa-mm-dd - $ 453.750,00.pdf"
+// Contraparte: en un egreso, el destinatario; en un ingreso, quien transfirió;
+// entre cuentas propias, la empresa; en un cheque, el titular.
+
+function archivoABase64(file) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => { const s = String(fr.result || ""); resolve(s.substring(s.indexOf(",") + 1)); };
+    fr.onerror = () => reject(fr.error || new Error("No se pudo leer el archivo."));
+    fr.readAsDataURL(file);
+  });
+}
+
+function extensionDe(nombre) {
+  const n = String(nombre || "");
+  const p = n.lastIndexOf(".");
+  return p > 0 ? n.substring(p).toLowerCase() : "";
+}
+
+function mimeDe(file) {
+  if (file.type) return file.type;
+  const ext = extensionDe(file.name);
+  const mapa = { ".pdf": "application/pdf", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".csv": "text/csv",
+    ".xls": "application/vnd.ms-excel", ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsm": "application/vnd.ms-excel.sheet.macroEnabled.12" };
+  return mapa[ext] || "application/octet-stream";
+}
+
+function isoArchivo(fechaDma) {
+  const iso = fechaAOrden(fechaDma);
+  if (iso && iso.length === 10) return iso;
+  const d = new Date();
+  return d.getFullYear() + "-" + dosDigitos(d.getMonth() + 1) + "-" + dosDigitos(d.getDate());
+}
+
+function montoArchivo(monto, moneda) {
+  return (moneda === "USD" ? "U$S " : "$ ") + formatMonto(Math.abs(parseImporte(monto)));
+}
+
+// Qué subir de cada resultado guardado.
+function pedidosDeArchivo(r) {
+  if (!r.archivo || r.error) return [];
+  const ext = extensionDe(r.archivo.name);
+  if (r.destino === "transferencias" && r.numeroInterno) {
+    const d = r.datos;
+    let carpeta = d["Condición"] === "Ingreso" ? (r.titularOrigen || "") : (d["Destinatario"] || "");
+    if (d["Entre Cuentas Propias"] === "Sí") carpeta = config.empresa || carpeta;
+    return [{ tipo: "mov", internos: [r.numeroInterno], carpeta: carpeta || "Sin nombre",
+      nombre: isoArchivo(d["Fecha del Movimiento"]) + " - " + montoArchivo(d["Monto"], d["Moneda"]) + ext, r: r }];
+  }
+  if (r.destino === "resumen") {
+    const internos = r.movimientos.filter(m => m.numeroInterno).map(m => m.numeroInterno);
+    if (!internos.length) return [];
+    const fechas = r.movimientos.map(m => fechaAOrden(m.fecha)).filter(Boolean).sort();
+    const cta = cuentaDeResumen(r).numero || "";
+    return [{ tipo: "resumen", internos: internos, banco: r.banco,
+      nombre: "Resumen " + r.banco + " " + cta + " - " + (fechas[0] || "") + " a " + (fechas[fechas.length - 1] || "") + ext, r: r }];
+  }
+  if (r.destino === "cheques" && r.sent && !r.duplicado) {
+    const v = campo => { const f = (r.parsed || []).find(x => x.Campo === campo); return f ? f.Valor : ""; };
+    const numero = v("N° de Cheque");
+    if (!numero) return [];
+    return [{ tipo: "cheque", cheque: claveChequeCliente(r.banco, numero), carpeta: v("Titular") || "Sin nombre",
+      nombre: isoArchivo(v("Fecha de Pago") || v("Fecha de Emisión")) + " - " + montoArchivo(v("Importe"), "Pesos") + " - Cheque " + numero + ext, r: r }];
+  }
+  return [];
+}
+
+// ---------------- Subida a Drive en segundo plano ----------------
+// Hasta 3 archivos a la vez. Se puede seguir trabajando mientras tanto; si alguno
+// falla queda para reintentar desde el aviso de abajo a la izquierda.
+const colaDrive = { pendientes: [], activos: 0, ok: 0, total: 0, errores: [], ocultar: null, carpetas: {} };
+const DRIVE_EN_PARALELO = 3;
+
+function encolarDrive(pedidos) {
+  if (!pedidos.length) return;
+  if (!colaDrive.activos && !colaDrive.pendientes.length) { colaDrive.ok = 0; colaDrive.total = 0; }
+  pedidos.forEach(p => colaDrive.pendientes.push(p));
+  colaDrive.total += pedidos.length;
+  bombearDrive();
+  pintarColaDrive();
+}
+
+// Dos archivos para la misma carpeta nueva no van juntos (se crearía la carpeta dos veces).
+function carpetaDePedido(p) {
+  return p.tipo === "resumen" ? "R|" + normalizar(p.banco || "") : "C|" + normalizar(p.carpeta || "");
+}
+
+function bombearDrive() {
+  while (colaDrive.activos < DRIVE_EN_PARALELO && colaDrive.pendientes.length) {
+    const idx = colaDrive.pendientes.findIndex(x => !colaDrive.carpetas[carpetaDePedido(x)]);
+    if (idx < 0) break;
+    const p = colaDrive.pendientes.splice(idx, 1)[0];
+    const kc = carpetaDePedido(p);
+    colaDrive.carpetas[kc] = true;
+    colaDrive.activos++;
+    subirPedidoDrive(p)
+      .then(() => { colaDrive.ok++; })
+      .catch(err => {
+        p.r.driveError = msgErr(err);
+        colaDrive.errores.push(p);
+      })
+      .finally(() => {
+        colaDrive.activos--;
+        delete colaDrive.carpetas[kc];
+        bombearDrive();
+        pintarColaDrive();
+        if (!colaDrive.activos && !colaDrive.pendientes.length) {
+          // El ID del archivo quedó en la planilla: se vuelve a leer la próxima vez.
+          transferenciasCargadas = false;
+          chequesCargados = false;
+        }
+      });
+  }
+}
+
+async function subirPedidoDrive(p) {
+  if (p.r.archivo.size > 25 * 1024 * 1024) throw new Error("supera los 25 MB");
+  const base64 = await archivoABase64(p.r.archivo);
+  const res = await runJson("subirComprobante", {
+    tipo: p.tipo, internos: p.internos || [], cheque: p.cheque || "", carpeta: p.carpeta || "", banco: p.banco || "",
+    nombre: p.nombre, base64: base64, mime: mimeDe(p.r.archivo)
+  });
+  p.r.drive = { carpeta: res.carpeta, nombre: res.nombre, id: res.id };
+  p.r.driveError = null;
+}
+
+function pintarColaDrive() {
+  const box = $("colaDrive");
+  clearTimeout(colaDrive.ocultar);
+  const enCurso = colaDrive.activos + colaDrive.pendientes.length;
+  box.replaceChildren();
+  if (!enCurso && !colaDrive.errores.length && !colaDrive.total) { box.hidden = true; return; }
+  box.hidden = false;
+  box.classList.toggle("error", !enCurso && colaDrive.errores.length > 0);
+  if (enCurso) {
+    box.append(el("span", "cd-spin"), el("span", null, "Subiendo a Drive · " + (colaDrive.ok + colaDrive.errores.length) + " de " + colaDrive.total));
+    return;
+  }
+  if (colaDrive.errores.length) {
+    const txt = el("span", null, colaDrive.errores.length + " archivo(s) no se subieron a Drive");
+    txt.title = colaDrive.errores.map(p => p.r.filename + ": " + p.r.driveError).join("\n");
+    const b = el("button", "link-btn", "Reintentar");
+    b.type = "button";
+    b.addEventListener("click", () => {
+      const lista = colaDrive.errores.splice(0);
+      colaDrive.total = colaDrive.ok + lista.length;
+      lista.forEach(p => colaDrive.pendientes.push(p));
+      bombearDrive();
+      pintarColaDrive();
+    });
+    const x = el("button", "link-btn", "Descartar");
+    x.type = "button";
+    x.addEventListener("click", () => { colaDrive.errores = []; colaDrive.total = 0; colaDrive.ok = 0; pintarColaDrive(); });
+    box.append(el("span", "cd-ico", "!"), txt, b, x);
+    return;
+  }
+  box.append(el("span", "cd-ok", "✓"), el("span", null, colaDrive.ok + " archivo(s) guardado(s) en Drive"));
+  colaDrive.ocultar = setTimeout(() => { colaDrive.total = 0; colaDrive.ok = 0; pintarColaDrive(); }, 5000);
+}
+
+window.addEventListener("beforeunload", e => {
+  if (colaDrive.activos || colaDrive.pendientes.length) { e.preventDefault(); e.returnValue = ""; }
+});
+
+function chipDrive(r) {
+  if (r.drive) return el("span", "chip ok", "Drive: " + r.drive.carpeta + " / " + r.drive.nombre);
+  if (r.driveError) return el("span", "chip mal", "No se guardó en Drive");
+  return null;
+}
+
+// ----- Visor -----
+function base64ABlob(b64, mime) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
+let urlVisor = "";
+
+// El visor de PDF de Chrome no funciona dentro de la app (marco protegido de
+// Apps Script), así que cada página se dibuja con pdf.js en un canvas.
+async function mostrarPdfEnVisor(cuerpo, b64, maxPaginas) {
+  if (!(await hayLibreria("pdf"))) throw new Error("No se pudo cargar el lector de PDF. Usá Descargar o Abrir en Drive.");
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+  const paginas = el("div", "visor-paginas");
+  cuerpo.replaceChildren(paginas);
+  const ancho = Math.max(320, paginas.clientWidth - 24);
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  const total = maxPaginas ? Math.min(maxPaginas, pdf.numPages) : pdf.numPages;
+  for (let n = 1; n <= total; n++) {
+    const page = await pdf.getPage(n);
+    const base = page.getViewport({ scale: 1 });
+    const escala = ancho / base.width;
+    const vp = page.getViewport({ scale: escala * ratio });
+    const canvas = el("canvas", "visor-pagina");
+    canvas.width = Math.floor(vp.width);
+    canvas.height = Math.floor(vp.height);
+    canvas.style.width = Math.floor(vp.width / ratio) + "px";
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, viewport: vp }).promise;
+    paginas.append(canvas);
+    if (pdf.numPages > 1) paginas.append(el("div", "visor-num", "Página " + n + " de " + pdf.numPages));
+  }
+  await pdf.destroy();
+}
+async function abrirComprobante(id) {
+  const cuerpo = $("visorCuerpo");
+  cuerpo.replaceChildren(nodoCargando(true));
+  $("visorTitulo").textContent = "Comprobante";
+  $("visorCarpeta").textContent = "";
+  $("visorDescargar").hidden = true;
+  $("visorDrive").hidden = true;
+  abrirModal("modalArchivo");
+  try {
+    const res = await runJson("verComprobante", { id: id });
+    if (urlVisor) URL.revokeObjectURL(urlVisor);
+    const blob = base64ABlob(res.base64, res.mime);
+    urlVisor = URL.createObjectURL(blob);
+    $("visorTitulo").textContent = res.nombre;
+    $("visorCarpeta").textContent = "Carpeta: " + res.carpeta;
+    const desc = $("visorDescargar");
+    desc.href = urlVisor;
+    desc.download = res.nombre;
+    desc.hidden = false;
+    $("visorDrive").href = res.url;
+    $("visorDrive").hidden = false;
+    cuerpo.replaceChildren();
+    if (res.mime.indexOf("image/") === 0) {
+      const img = el("img", "visor-img");
+      img.src = urlVisor;
+      img.alt = res.nombre;
+      cuerpo.append(img);
+    } else if (res.mime === "application/pdf") {
+      await mostrarPdfEnVisor(cuerpo, res.base64);
+    } else {
+      cuerpo.append(el("p", "hint", "Este tipo de archivo no se puede mostrar acá. Usá Descargar."));
+    }
+  } catch (err) {
+    cuerpo.replaceChildren(nodoError("No se pudo abrir el comprobante: " + msgErr(err)));
+  }
+}
+
+function botonComprobante(id) {
+  const b = el("button", "secondary small", "Comprobante");
+  b.type = "button";
+  b.title = "Ver el archivo guardado en Drive";
+  b.addEventListener("click", () => abrirComprobante(id));
+  return b;
+}
+
+// ---------------- Vista: Saldos y flujo de fondos ----------------
+// Saldo según banco: el último registrado de cada cuenta (de un resumen o a mano).
+// Saldo estimado hoy: ese saldo + los movimientos propios registrados después.
+// Proyección: cheques emitidos (−) y de terceros (+) que vencen en el
+// horizonte, y alertas con importe (vencimientos, pagos, cobros).
+let saldosGuardados = [];
+let flujo = null;
+
+function hoyIso() {
+  const d = new Date();
+  return d.getFullYear() + "-" + dosDigitos(d.getMonth() + 1) + "-" + dosDigitos(d.getDate());
+}
+
+function sumarDiasIso(iso, n) {
+  const p = iso.split("-");
+  const d = new Date(+p[0], +p[1] - 1, +p[2] + n);
+  return d.getFullYear() + "-" + dosDigitos(d.getMonth() + 1) + "-" + dosDigitos(d.getDate());
+}
+
+function ultimoSaldo(cuenta, hastaIso) {
+  const lista = saldosGuardados.filter(s => s["Cuenta ID"] === cuenta["ID"] && (!hastaIso || fechaAOrden(s["Fecha"]) <= hastaIso));
+  lista.sort((a, b) => fechaAOrden(a["Fecha"]).localeCompare(fechaAOrden(b["Fecha"])) || String(a["Fecha de Carga"]).localeCompare(String(b["Fecha de Carga"])));
+  return lista.length ? lista[lista.length - 1] : null;
+}
+
+// FCI vigente por banco y moneda: el último informado hasta la fecha.
+function esFilaFci(s) {
+  return s["Tipo"] === "FCI" || String(s["Cuenta ID"] || "").indexOf("FCI|") === 0;
+}
+
+function fciVigentes(alIso) {
+  const ult = {};
+  saldosGuardados.filter(esFilaFci).forEach(s => {
+    const iso = fechaAOrden(s["Fecha"]);
+    if (alIso && iso > alIso) return;
+    const k = s["Cuenta ID"];
+    const prev = ult[k];
+    if (!prev || iso > prev.iso || (iso === prev.iso && String(s["Fecha de Carga"]) > String(prev.s["Fecha de Carga"]))) ult[k] = { iso: iso, s: s };
+  });
+  // Un FCI informado hace más de 45 días respecto del último informado se muestra pero no suma (fondo ya rescatado).
+  const ultimoIso = Object.keys(ult).reduce((m, k) => ult[k].iso > m ? ult[k].iso : m, "");
+  const corte = ultimoIso ? sumarDiasIso(ultimoIso, -45) : "";
+  return Object.keys(ult).map(k => {
+    const s = ult[k].s;
+    return { banco: s["Banco"], moneda: s["Moneda"] === "USD" ? "USD" : "Pesos", saldo: parseImporte(s["Saldo"]), fecha: s["Fecha"], viejo: ult[k].iso < corte };
+  }).filter(f => f.saldo).sort((a, b) => (a.moneda + a.banco).localeCompare(b.moneda + b.banco));
+}
+
+function fciQueSuma(lista) {
+  return lista.filter(f => !f.viejo);
+}
+
+// Cheques que nunca mueven la cuenta: anulados, caducados, rechazados, devueltos y, los de
+// terceros, endosados a otro.
+const ESTADOS_CHEQUE_SIN_EFECTO = ["ANULADO", "CADUCADO", "RECHAZADO", "DEVOLUCION", "ENDOSADO"];
+
+// Lo que un cheque ya cerrado movió en su cuenta: {iso, importe} con la fecha de débito
+// (emitido pagado) o de acreditación (de terceros depositado), o null si no la movió.
+function debitoDeCheque(c) {
+  if (chequeAbierto(c) || ESTADOS_CHEQUE_SIN_EFECTO.indexOf(normalizar(c["Estado"] || "").trim()) >= 0) return null;
+  const iso = fechaAOrden(c["Fecha de Débito"] || "");
+  if (!iso) return null;
+  // Descontado: entra lo que se recibió (el neto), no el valor nominal.
+  const neto = normalizar(c["Estado"] || "").trim() === "DESCONTADO" ? parseImporte(c["Neto Descontado"]) : 0;
+  return { iso: iso, importe: neto > 0 ? neto : importeCheque(c) };
+}
+
+// Saldo de una cuenta a una fecha: último saldo informado + movimientos propios posteriores
+// (sin contar los del resumen, que ya están en el saldo) + cheques debitados o acreditados
+// después de ese saldo.
+function saldoEstimado(cuenta, alIso) {
+  const base = ultimoSaldo(cuenta, alIso);
+  if (!base) return null;
+  const desde = fechaAOrden(base["Fecha"]);
+  const posteriores = transferenciasDatos.filter(f => f["Origen"] !== "Resumen" && mismaCuenta(f, cuenta)).filter(f => {
+    const iso = fechaAOrden(fechaMov(f));
+    return iso > desde && iso <= alIso;
+  });
+  const cheques = chequesDatos.filter(c => mismaCuenta(c, cuenta)).map(debitoDeCheque).filter(d => d && d.iso > desde && d.iso <= alIso);
+  const extra = posteriores.reduce((a, f) => a + parseImporte(f["Monto"]), 0) + cheques.reduce((a, d) => a + d.importe, 0);
+  return { base: base, saldoBase: parseImporte(base["Saldo"]), posteriores: posteriores.length + cheques.length, extra: extra, estimado: parseImporte(base["Saldo"]) + extra };
+}
+
+async function cargarFlujo() {
+  const box = $("flujoBox");
+  box.replaceChildren(nodoCargando(true));
+  try {
+    const dias = parseInt($("flujoDias").value, 10) || 30;
+    const res = await Promise.all([runJson("obtenerFlujo", { dias: dias }), asegurarTransferencias(), asegurarCheques(), asegurarCompromisos(), asegurarInversiones().catch(() => {})]);
+    flujo = res[0];
+    saldosGuardados = flujo.saldos || [];
+    renderFlujo();
+  } catch (err) {
+    box.replaceChildren(nodoError("No se pudo calcular el flujo: " + msgErr(err)));
+  }
+}
+
+// Plazo para presentar un cheque al cobro desde su fecha de pago (Ley de Cheques 24.452).
+const DIAS_PRESENTAR_CHEQUE = 30;
+
+function eventosFlujo(hoy, limite) {
+  const ev = [];
+  chequesDatos.forEach(c => {
+    if (!chequeAbierto(c) || monedaCheque(c) === "USD") return;
+    const fecha = c["Fecha de Pago"] || c["Fecha de Emisión"];
+    const iso = fechaAOrden(fecha);
+    if (!iso || iso > limite) return;
+    const imp = Math.abs(parseImporte(c["Importe"]));
+    const cuenta = cuentaDeFila(c);
+    if (c["Tipo"] === "Emitido") {
+      ev.push({ iso: iso < hoy ? hoy : iso, concepto: "Cheque emitido N° " + c["N° de Cheque"] + (c["Titular"] ? " · " + c["Titular"] : "") + (iso < hoy ? " (vencido el " + fecha + ", sin debitar)" : ""),
+        importe: -imp, cuenta: cuenta, tipo: "Cheque" });
+    } else if (iso >= hoy) {
+      ev.push({ iso: iso, concepto: "Cheque de terceros N° " + c["N° de Cheque"] + (c["Titular"] ? " · " + c["Titular"] : ""), importe: imp, cuenta: cuenta, tipo: "Cheque" });
+    } else if (iso >= sumarDiasIso(hoy, -DIAS_PRESENTAR_CHEQUE)) {
+      // Vencido pero todavía se puede depositar (30 días desde la fecha de pago): entra hoy.
+      ev.push({ iso: hoy, concepto: "Cheque de terceros N° " + c["N° de Cheque"] + (c["Titular"] ? " · " + c["Titular"] : "") + " (venció el " + fecha + ": depositar antes del " + isoADma(sumarDiasIso(iso, DIAS_PRESENTAR_CHEQUE)) + ")",
+        importe: imp, cuenta: cuenta, tipo: "Cheque" });
+    }
+  });
+  transferenciasDatos.forEach(f => {
+    if (f["Origen"] === "Resumen") return;
+    const iso = fechaAOrden(fechaMov(f));
+    if (iso > hoy && iso <= limite) ev.push({ iso: iso, concepto: (f["Concepto"] || "Movimiento") + " · N° " + f["N° Interno"], importe: parseImporte(f["Monto"]), cuenta: cuentaDeFila(f), tipo: "Movimiento" });
+  });
+  // Cheques negociados en bolsa todavía abiertos (pestaña FCI y Bolsa).
+  bolsaDatos.forEach(b => {
+    if (!bolsaAbierta(b) || normalizar(b["Moneda"]).indexOf("US") === 0) return;
+    const iso = fechaAOrden(b["Fecha de pago"]);
+    const imp = parseImporte(b["Monto"]);
+    if (!iso || iso > limite || !imp) return;
+    const desc = "Bolsa · cheque N° " + (b["Numero de cheque"] || b["ID"]) + (b["ALYC"] ? " · " + b["ALYC"] : "") + (b["Destino"] ? " · " + b["Destino"] : "");
+    if (imp < 0) ev.push({ iso: iso < hoy ? hoy : iso, concepto: desc + (iso < hoy ? " (vencido el " + b["Fecha de pago"] + ", sin pagar)" : ""), importe: imp, cuenta: null, tipo: "Bolsa" });
+    else if (iso >= hoy) ev.push({ iso: iso, concepto: desc, importe: imp, cuenta: null, tipo: "Bolsa" });
+  });
+  (flujo.compromisos || []).forEach(c => ev.push({ iso: c.iso, concepto: c.titulo + (c.usuario ? " · alerta de " + c.usuario : ""), importe: c.importe, cuenta: null, tipo: "Alerta" }));
+  // Compromisos pendientes (planes de pago, pagos mensuales, tarjetas). Los vencidos sin marcar, hoy.
+  compromisosDatos.forEach(c => {
+    if (c["Estado"] === "Pagado" || c["Moneda"] === "USD") return;
+    const iso = fechaAOrden(c["Fecha de Vencimiento"]);
+    const imp = montoCompromiso(c);
+    if (!iso || iso > limite || !imp) return;
+    ev.push({ iso: iso < hoy ? hoy : iso, concepto: c["Concepto"] + (c["Detalle"] ? " · " + c["Detalle"] : "") + (compromisoEstimado(c) ? " (estimado)" : "") + (iso < hoy ? " (venció el " + c["Fecha de Vencimiento"] + ")" : ""),
+      importe: -imp, cuenta: null, tipo: "Compromiso" });
+  });
+  return ev.filter(e => !e.cuenta || e.cuenta["Moneda"] !== "USD").sort((a, b) => a.iso.localeCompare(b.iso));
+}
+
+function renderFlujo() {
+  const box = $("flujoBox");
+  box.replaceChildren();
+  const hoy = hoyIso();
+  const dias = flujo.dias;
+  const limite = sumarDiasIso(hoy, dias);
+  const minimo = $("flujoMinimo").value.trim() ? parseImporte($("flujoMinimo").value) : 0;
+
+  // Saldos por cuenta
+  const cuentas = catalogo.cuentas.slice().sort((a, b) => (a["Banco"] + a["N° de Cuenta"]).localeCompare(b["Banco"] + b["N° de Cuenta"]));
+  let totalHoy = 0, sinSaldo = 0;
+  const fichas = el("div", "acc-grid");
+  cuentas.forEach(c => {
+    const s = saldoEstimado(c, hoy);
+    const usd = c["Moneda"] === "USD";
+    const fmt = usd ? formatUsd : formatImporte;
+    if (s && !usd) totalHoy += s.estimado;
+    if (!s) sinSaldo++;
+    const f = el("div", "ficha");
+    f.style.setProperty("--c", colorBanco(c["Banco"]));
+    const top = el("div", "ficha-top");
+    top.append(el("span", "ficha-tipo", c["Banco"] + " · " + (c["Tipo de Cuenta"] || "")), el("span", "ficha-moneda", usd ? "USD" : "ARS"));
+    f.append(top, el("div", "ficha-num mono", c["N° de Cuenta"]));
+    if (s) {
+      const v = el("div", "saldo-grande" + (s.estimado < 0 ? " neg" : ""), fmt(s.estimado));
+      f.append(el("div", "sub-dato", "Saldo estimado hoy"), v);
+      f.append(datoCuenta("Según banco al " + s.base["Fecha"], fmt(s.saldoBase)));
+      f.append(datoCuenta("Movimientos posteriores (" + s.posteriores + ")", (s.extra >= 0 ? "+" : "") + fmt(s.extra)));
+      f.append(datoCuenta("Origen del saldo", s.base["Origen"]));
+    } else {
+      f.append(el("p", "hint", "Sin saldo informado. Cargá un resumen o registrá el saldo a mano."));
+    }
+    const acts = el("div", "ficha-acciones");
+    const b = el("button", "secondary small", "Registrar saldo");
+    b.type = "button";
+    b.addEventListener("click", () => abrirModalSaldo(c));
+    acts.append(b);
+    f.append(acts);
+    fichas.append(f);
+  });
+
+  // Proyección diaria (solo pesos)
+  const eventos = eventosFlujo(hoy, limite);
+  const serie = [];
+  let acumulado = totalHoy;
+  let minDia = { iso: hoy, saldo: totalHoy };
+  let ingresos = 0, egresos = 0;
+  for (let i = 0; i <= dias; i++) {
+    const iso = sumarDiasIso(hoy, i);
+    const delDia = eventos.filter(e => e.iso === iso);
+    delDia.forEach(e => { acumulado += e.importe; e.saldo = acumulado; if (e.importe >= 0) ingresos += e.importe; else egresos += e.importe; });
+    serie.push({ iso: iso, saldo: acumulado, eventos: delDia.length });
+    if (acumulado < minDia.saldo) minDia = { iso: iso, saldo: acumulado };
+  }
+
+  renderKpis($("kpisFlujo"), [
+    { label: "Saldo estimado hoy (ARS)", valor: totalHoy, formato: formatImporte, sub: sinSaldo ? sinSaldo + " cuenta(s) sin saldo informado" : "Todas las cuentas en pesos", tono: "var(--primary)" },
+    { label: "Ingresos previstos", valor: ingresos, formato: formatImporte, sub: "Próximos " + dias + " días", tono: "var(--ok)" },
+    { label: "Egresos previstos", valor: egresos, formato: formatImporte, sub: "Próximos " + dias + " días", tono: "var(--bad)" },
+    { label: "Saldo proyectado", valor: acumulado, formato: formatImporte, sub: "Al " + isoADma(limite), tono: "var(--accent)" },
+    { label: "Saldo más bajo", valor: minDia.saldo, formato: formatImporte, sub: "El " + isoADma(minDia.iso), tono: minDia.saldo < minimo ? "var(--bad)" : "var(--muted)" }
+  ]);
+
+  const bajo = serie.find(p => p.saldo < minimo);
+  if (bajo) box.append(el("p", "warn", "El " + isoADma(bajo.iso) + " el saldo proyectado (" + formatImporte(bajo.saldo) + ") " +
+    (minimo ? "queda por debajo del mínimo de " + formatImporte(minimo) : "queda en negativo") + ". Revisá los vencimientos de esos días."));
+
+  box.append(tarjetaFondos(totalHoy, cuentas.filter(c => c["Moneda"] === "USD").reduce((a, c) => { const s = saldoEstimado(c, hoy); return a + (s ? s.estimado : 0); }, 0), hoy));
+
+  const cardGraf = el("div", "card");
+  cardGraf.append(el("div", "card-title", "Proyección del saldo total en pesos · próximos " + dias + " días"));
+  cardGraf.append(graficoFlujo(serie, minimo));
+  box.append(cardGraf);
+
+  const cardEv = el("div", "card");
+  cardEv.append(el("div", "card-title", "Vencimientos y movimientos previstos (" + eventos.length + ")"));
+  if (!eventos.length) cardEv.append(el("p", "hint", "No hay cheques, movimientos ni alertas con importe en el período. Para sumar vencimientos, cargá el importe en tus alertas."));
+  else {
+    const t = el("table");
+    const trh = el("tr");
+    ["Fecha", "Concepto", "Origen", "Cuenta", "Importe", "Saldo proyectado"].forEach(h => trh.append(el("th", null, h)));
+    t.append(trh);
+    // Con muchos vencimientos se muestran los primeros 40 y un botón para ver el resto.
+    const LIMITE_EVENTOS = 40;
+    eventos.forEach((e, i) => {
+      const tr = el("tr", (e.saldo < minimo ? "fila-alerta" : "") + (i >= LIMITE_EVENTOS ? " ev-extra" : ""));
+      if (i >= LIMITE_EVENTOS) tr.hidden = true;
+      const imp = celda(fmtImp(e.importe));
+      imp.className = "num " + (e.importe < 0 ? "neg" : "pos");
+      const sal = celda(fmtImp(e.saldo));
+      sal.className = "num" + (e.saldo < 0 ? " neg" : "");
+      tr.append(celda(isoADma(e.iso)), celda(e.concepto), celda(e.tipo), celda(e.cuenta ? e.cuenta["Banco"] + " · " + e.cuenta["N° de Cuenta"] : "—"), imp, sal);
+      t.append(tr);
+    });
+    cardEv.append(envolverTabla(t));
+    if (eventos.length > LIMITE_EVENTOS) {
+      const mas = el("button", "secondary small", "Mostrar los " + (eventos.length - LIMITE_EVENTOS) + " restantes");
+      mas.type = "button";
+      mas.style.marginTop = "10px";
+      mas.addEventListener("click", () => { t.querySelectorAll("tr.ev-extra").forEach(tr => { tr.hidden = false; }); mas.remove(); });
+      cardEv.append(mas);
+    }
+  }
+  box.append(cardEv);
+
+  const cardCuentas = el("div", "card");
+  cardCuentas.append(el("div", "card-title", "Saldos por cuenta"));
+  cardCuentas.append(fichas);
+  box.append(cardCuentas);
+}
+
+// Total de fondos: cuentas + FCI por banco, en pesos y en dólares.
+function tarjetaFondos(cuentasPesos, cuentasUsd, hoy) {
+  const fcis = fciVigentes(hoy);
+  const card = el("div", "card fondos-card");
+  card.append(el("div", "card-title", "Total de fondos · cuentas + FCI"));
+  const grid = el("div", "fondos-grid");
+  [["Pesos", cuentasPesos, formatImporte], ["USD", cuentasUsd, formatUsd]].forEach(m => {
+    const fciMon = fcis.filter(f => (f.moneda === "USD") === (m[0] === "USD"));
+    const fci = fciQueSuma(fciMon).reduce((a, f) => a + f.saldo, 0);
+    if (m[0] === "USD" && !m[1] && !fci) return;
+    const col = el("div", "fondos-col");
+    col.append(el("div", "fondos-tit", m[0] === "USD" ? "Dólares" : "Pesos"));
+    const fila = (txt, v, cls) => { const d = el("div", "fondos-fila" + (cls ? " " + cls : "")); d.append(el("span", null, txt), el("b", "importe" + (v < 0 ? " neg" : ""), m[2](v))); return d; };
+    col.append(fila("Cuentas", m[1]));
+    if (fciMon.length) fciMon.forEach(f => col.append(fila("FCI · " + f.banco + " (al " + f.fecha + (f.viejo ? ", desactualizado: no suma" : "") + ")", f.saldo, "fondos-sub" + (f.viejo ? " fondos-viejo" : ""))));
+    col.append(fila("FCI", fci));
+    col.append(fila("Total de fondos", m[1] + fci, "fondos-total"));
+    grid.append(col);
+  });
+  card.append(grid);
+  const caja = efectivoEnCaja().filter(c => Math.abs(c.saldo) > 0.004);
+  if (caja.length) {
+    const bc = el("div", "fondos-caja");
+    bc.append(el("div", "fondos-tit", "Efectivo en caja (no suma al total)"));
+    caja.forEach(c => {
+      const d = el("div", "fondos-fila fondos-sub");
+      d.append(el("span", null, c.persona + (c.moneda === "USD" ? " · dólares" : " · pesos")), el("b", "importe" + (c.saldo < 0 ? " neg" : ""), (c.moneda === "USD" ? formatUsd : formatImporte)(c.saldo)));
+      bc.append(d);
+    });
+    card.append(bc);
+  }
+  if (!fcis.length) card.append(el("p", "hint", "Todavía no hay FCI registrado. Se guarda al cargar la planilla de saldos (imagen o celdas copiadas) con la opción “Registrar también el FCI de cada banco”."));
+  return card;
+}
+
+// Gráfico de línea en SVG: saldo total proyectado por día.
+function graficoFlujo(serie, minimo) {
+  const W = 960, H = 260, P = { l: 92, r: 16, t: 16, b: 30 };
+  const vals = serie.map(p => p.saldo).concat([0, minimo]);
+  let max = Math.max.apply(null, vals), min = Math.min.apply(null, vals);
+  if (max === min) { max += 1; min -= 1; }
+  // Escala con valores redondos (1, 2, 2,5 o 5 × potencia de 10).
+  const bruto = (max - min) / 4;
+  const pot = Math.pow(10, Math.floor(Math.log10(bruto)));
+  const paso = [1, 2, 2.5, 5, 10].map(m => m * pot).find(v => v >= bruto);
+  min = Math.floor(min / paso) * paso;
+  max = Math.ceil(max / paso) * paso;
+  const marcas = Math.round((max - min) / paso);
+  const x = i => P.l + (serie.length < 2 ? 0 : i * (W - P.l - P.r) / (serie.length - 1));
+  const y = v => P.t + (max - v) * (H - P.t - P.b) / (max - min);
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+  svg.setAttribute("class", "grafico-flujo");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "Saldo proyectado por día");
+  const nodo = (tag, attrs, texto) => {
+    const n = document.createElementNS(ns, tag);
+    Object.keys(attrs).forEach(k => n.setAttribute(k, attrs[k]));
+    if (texto != null) n.textContent = texto;
+    svg.append(n);
+    return n;
+  };
+  for (let i = 0; i <= marcas; i++) {
+    const v = min + paso * i;
+    nodo("line", { x1: P.l, x2: W - P.r, y1: y(v), y2: y(v), class: "gf-grilla" });
+    nodo("text", { x: P.l - 8, y: y(v) + 4, class: "gf-eje", "text-anchor": "end" }, abreviarMonto(v));
+  }
+  if (min < 0 && max > 0) nodo("line", { x1: P.l, x2: W - P.r, y1: y(0), y2: y(0), class: "gf-cero" });
+  if (minimo) nodo("line", { x1: P.l, x2: W - P.r, y1: y(minimo), y2: y(minimo), class: "gf-minimo" });
+  const pasoX = Math.max(1, Math.ceil(serie.length / 8));
+  serie.forEach((p, i) => { if (i % pasoX === 0 || i === serie.length - 1) nodo("text", { x: x(i), y: H - 8, class: "gf-eje", "text-anchor": "middle" }, isoADma(p.iso).substring(0, 5)); });
+  const baseArea = y(min > 0 ? min : 0).toFixed(1);
+  let d = "";
+  serie.forEach((p, i) => { d += (i ? " L " : "M ") + x(i).toFixed(1) + " " + y(p.saldo).toFixed(1); });
+  const area = "M " + x(0).toFixed(1) + " " + baseArea + " L" + d.substring(1) + " L " + x(serie.length - 1).toFixed(1) + " " + baseArea + " Z";
+  nodo("path", { d: area, class: "gf-area" });
+  nodo("path", { d: d, class: "gf-linea" });
+  serie.forEach((p, i) => {
+    if (!p.eventos) return;
+    const c = nodo("circle", { cx: x(i), cy: y(p.saldo), r: 4, class: "gf-punto" + (p.saldo < minimo ? " bajo" : "") });
+    const t = document.createElementNS(ns, "title");
+    t.textContent = isoADma(p.iso) + ": " + fmtImp(p.saldo) + " (" + p.eventos + " movimiento/s)";
+    c.append(t);
+  });
+  const wrap = el("div", "grafico-wrap");
+  wrap.append(svg);
+  return wrap;
+}
+
+function abreviarMonto(v) {
+  const a = Math.abs(v);
+  const s = v < 0 ? "-" : "";
+  if (a >= 1e9) return s + "$ " + (a / 1e9).toFixed(1).replace(".", ",") + " mil M";
+  if (a >= 1e6) return s + "$ " + (a / 1e6).toFixed(1).replace(".", ",") + " M";
+  if (a >= 1e3) return s + "$ " + Math.round(a / 1e3) + " mil";
+  return s + "$ " + Math.round(a);
+}
+
+// ----- Registrar saldo a mano -----
+let cuentaSaldo = null;
+function abrirModalSaldo(c) {
+  cuentaSaldo = c;
+  $("saldoCuentaTexto").textContent = c["Banco"] + " · " + etiquetaCuenta(c);
+  $("saldoFecha").value = hoyIso();
+  $("saldoImporte").value = "";
+  setStatus($("saldoStatus"), "", "hint");
+  abrirModal("modalSaldo");
+}
+
+$("saldoGuardar").addEventListener("click", async () => {
+  const st = $("saldoStatus");
+  if (!$("saldoFecha").value || !$("saldoImporte").value.trim()) { setStatus(st, "Completá la fecha y el saldo.", "hint msg-error"); return; }
+  const btn = $("saldoGuardar");
+  btn.disabled = true;
+  btn.classList.add("is-loading");
+  try {
+    await runJson("guardarSaldo", {
+      cuentaId: cuentaSaldo["ID"], banco: cuentaSaldo["Banco"], cuentaNumero: cuentaSaldo["N° de Cuenta"],
+      fecha: isoADma($("saldoFecha").value), saldo: formatMonto(parseImporte($("saldoImporte").value)),
+      moneda: cuentaSaldo["Moneda"] === "USD" ? "USD" : "Pesos", origen: "Manual"
+    });
+    cerrarModal("modalSaldo");
+    toast("Saldo registrado.", "ok");
+    cargarFlujo();
+  } catch (err) {
+    setStatus(st, msgErr(err), "hint msg-error");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("is-loading");
+  }
+});
+
+$("btnFlujo").addEventListener("click", cargarFlujo);
+$("flujoDias").addEventListener("change", cargarFlujo);
+$("flujoMinimo").addEventListener("change", () => { if (flujo) renderFlujo(); });
+
+// Al guardar un resumen: su saldo final queda como saldo de la cuenta.
+async function registrarSaldosResumen(lista) {
+  for (let i = 0; i < lista.length; i++) {
+    const r = lista[i];
+    if (!r.sent || r.error) continue;
+    const conSaldo = r.movimientos.filter(m => m.saldo !== null && m.saldo !== undefined);
+    const saldo = r.saldoFinal !== null && r.saldoFinal !== undefined ? r.saldoFinal : (conSaldo.length ? conSaldo[conSaldo.length - 1].saldo : null);
+    if (saldo === null) continue;
+    const fechas = r.movimientos.map(m => fechaAOrden(m.fecha)).filter(Boolean).sort();
+    if (!fechas.length) continue;
+    let cuenta = cuentaPorId(r.cuentaId);
+    if (!cuenta && r.cuentaNueva) {
+      const dig = soloDigitos(r.cuentaNueva.numero);
+      cuenta = catalogo.cuentas.find(c => mismoBanco(c["Banco"], r.banco) && soloDigitos(c["N° de Cuenta"]) === dig) || null;
+    }
+    if (!cuenta) continue;
+    try {
+      await runJson("guardarSaldo", {
+        cuentaId: cuenta["ID"], banco: cuenta["Banco"], cuentaNumero: cuenta["N° de Cuenta"], fecha: isoADma(fechas[fechas.length - 1]),
+        saldo: (saldo < 0 ? "-" : "") + formatMonto(Math.abs(saldo)), moneda: r.moneda === "USD" ? "USD" : "Pesos", origen: "Resumen " + r.filename
+      });
+      r.saldoRegistrado = true;
+    } catch (err) {
+      toast("No se pudo registrar el saldo de " + r.filename + ": " + msgErr(err), "error");
+    }
+  }
+}
+
+// ---------------- Vista: Reportes ----------------
+// Excel: se arma en el navegador con SheetJS y se descarga.
+// PDF: se arma una versión para imprimir y se abre el diálogo de impresión
+// (elegí "Guardar como PDF").
+let movimientosFiltrados = [];
+
+function hoyTexto() {
+  return new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date());
+}
+
+function linkDrive(id) {
+  return id ? "https://drive.google.com/file/d/" + id + "/view" : "";
+}
+
+async function descargarExcel(nombre, hojas) {
+  if (!(await hayLibreria("xlsx"))) { toast("No se pudo cargar el generador de Excel. Revisá la conexión y probá de nuevo.", "error"); return; }
+  try {
+    const wb = XLSX.utils.book_new();
+    // Las fechas dd/mm/aaaa van como fechas de verdad (Excel las ordena y filtra). Se escribe el
+    // número de día de Excel directo: pasar un Date corre la fecha un día por la zona horaria.
+    const serialExcel = v => {
+      if (typeof v !== "string" || !/^\d{2}\/\d{2}\/\d{4}$/.test(v)) return null;
+      const p = v.split("/").map(Number);
+      const ms = Date.UTC(p[2], p[1] - 1, p[0]);
+      const d = new Date(ms);
+      if (d.getUTCDate() !== p[0] || d.getUTCMonth() !== p[1] - 1) return null;
+      return (ms - Date.UTC(1899, 11, 30)) / 86400000;
+    };
+    hojas.forEach(h => {
+      const ws = XLSX.utils.aoa_to_sheet(h.filas);
+      h.filas.forEach((fila, r) => fila.forEach((v, c) => {
+        const n = serialExcel(v);
+        if (n !== null) ws[XLSX.utils.encode_cell({ r: r, c: c })] = { t: "n", v: n, z: "dd/mm/yyyy" };
+      }));
+      if (h.anchos) ws["!cols"] = h.anchos.map(w => ({ wch: w }));
+      XLSX.utils.book_append_sheet(wb, ws, h.nombre.substring(0, 31));
+    });
+    XLSX.writeFile(wb, nombreSeguroArchivo(nombre) + ".xlsx");
+    toast("Excel generado: " + nombre + ".xlsx", "ok");
+  } catch (err) {
+    toast("No se pudo generar el Excel: " + msgErr(err), "error");
+  }
+}
+
+function nombreSeguroArchivo(s) {
+  let r = "";
+  const prohibidos = "/:*?<>|" + String.fromCharCode(34, 92);
+  String(s || "reporte").split("").forEach(ch => { r += prohibidos.indexOf(ch) >= 0 ? "-" : ch; });
+  return r.trim();
+}
+
+function imprimir(nodo) {
+  const area = $("areaImpresion");
+  area.replaceChildren(nodo);
+  document.body.classList.add("imprimiendo");
+  const fin = () => { document.body.classList.remove("imprimiendo"); window.removeEventListener("afterprint", fin); };
+  window.addEventListener("afterprint", fin);
+  setTimeout(() => { window.print(); setTimeout(fin, 1000); }, 50);
+}
+
+// ---------------- PDF descargable ----------------
+// El servidor convierte el HTML en PDF. El conversor de Google no entiende flex ni
+// grid: el encabezado y las firmas se pasan a tablas y los estilos van en el HTML.
+const CSS_PDF = "body{font-family:Arial,Helvetica,sans-serif;font-size:10.5px;color:#0f1b2d;margin:0}" +
+  ".rep-marca{font-size:11px;font-weight:bold;color:#8a6a2f;letter-spacing:.5px}" +
+  "h1{font-size:18px;margin:2px 0 4px;color:#0b1f3a}h2{font-size:12.5px;margin:16px 0 6px;color:#0b1f3a}" +
+  ".rep-sub{font-size:10.5px;color:#5a6577}.rep-meta{font-size:9.5px;color:#5a6577;text-align:right}" +
+  ".pdf-head{width:100%;border-collapse:collapse;border-bottom:2px solid #0b1f3a;margin-bottom:12px}.pdf-head td{vertical-align:top;padding:0 0 8px 0}" +
+  ".rep-tabla{width:100%;border-collapse:collapse;font-size:10px}" +
+  ".rep-tabla th{background:#eef2f7;color:#3a4555;font-weight:bold;text-align:left;padding:4px 6px;border-bottom:1px solid #cdd5e0}" +
+  ".rep-tabla td{padding:4px 6px;border-bottom:1px solid #e3e8ef;vertical-align:top}" +
+  ".rep-tabla .num{text-align:right;white-space:nowrap}" +
+  ".rep-destacada td{background:#f7f9fc;font-weight:bold}.rep-total td{background:#eef2f7;font-weight:bold;border-top:1.5px solid #0b1f3a}" +
+  ".rep-nota{font-size:9.5px;color:#5a6577;margin:5px 0 0}.parte-alerta{color:#b42318;font-weight:bold}" +
+  ".pdf-firmas{width:100%;border-collapse:collapse;margin-top:44px}.pdf-firmas td{width:33%;padding:0 14px;text-align:center;font-size:10px;vertical-align:top}" +
+  ".pdf-linea{border-top:1px solid #0f1b2d;height:4px}";
+
+function htmlParaPdf(nodo) {
+  const c = nodo.cloneNode(true);
+  c.querySelectorAll(".rep-head").forEach(h => {
+    const t = el("table", "pdf-head");
+    const tr = el("tr");
+    const izq = el("td"), der = el("td", "rep-meta");
+    const hijos = Array.from(h.children);
+    if (hijos[0]) izq.innerHTML = hijos[0].innerHTML;
+    if (hijos[1]) der.innerHTML = hijos[1].innerHTML;
+    tr.append(izq, der);
+    t.append(tr);
+    h.replaceWith(t);
+  });
+  c.querySelectorAll(".rep-firmas").forEach(f => {
+    const t = el("table", "pdf-firmas");
+    const tr = el("tr");
+    Array.from(f.children).forEach(x => {
+      const td = el("td");
+      td.append(el("div", "pdf-linea"));
+      Array.from(x.children).filter(y => !y.classList.contains("rep-linea")).forEach(y => td.append(el("div", y.className || null, y.textContent.trim())));
+      tr.append(td);
+    });
+    t.append(tr);
+    f.replaceWith(t);
+  });
+  return "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>" + CSS_PDF + "</style></head><body>" + c.innerHTML + "</body></html>";
+}
+
+async function descargarPdfDeNodo(nodo, nombre) {
+  const res = await runJson("pdfDeHtml", { html: htmlParaPdf(nodo), nombre: nombre });
+  const url = URL.createObjectURL(base64ABlob(res.base64, "application/pdf"));
+  const a = el("a");
+  a.href = url;
+  a.download = res.nombre;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+  toast("PDF descargado: " + res.nombre, "ok");
+}
+
+function encabezadoReporte(titulo, lineas) {
+  const h = el("div", "rep-head");
+  const izq = el("div");
+  izq.append(el("div", "rep-marca", "Tesorería · " + (config.empresa || "")), el("h1", null, titulo));
+  lineas.forEach(l => izq.append(el("div", "rep-sub", l)));
+  const der = el("div", "rep-meta");
+  der.append(el("div", null, "Generado el " + hoyTexto()), el("div", null, "Por " + (usuarioActual ? usuarioActual.nombre : "")));
+  h.append(izq, der);
+  return h;
+}
+
+function tablaReporte(encabezados, filas, clasesNum) {
+  const t = el("table", "rep-tabla");
+  const trh = el("tr");
+  encabezados.forEach((h, i) => { const th = el("th", clasesNum && clasesNum.indexOf(i) >= 0 ? "num" : null, h); trh.append(th); });
+  t.append(trh);
+  filas.forEach(f => {
+    const tr = el("tr", f.clase || "");
+    (f.celdas || f).forEach((v, i) => tr.append(el("td", clasesNum && clasesNum.indexOf(i) >= 0 ? "num" : null, v == null ? "" : String(v))));
+    t.append(tr);
+  });
+  return t;
+}
+
+function firmas() {
+  const f = el("div", "rep-firmas");
+  ["Preparó", "Revisó", "Aprobó"].forEach(t => {
+    const d = el("div");
+    d.append(el("div", "rep-linea"), el("div", null, t), el("div", "rep-sub", "Firma y aclaración"));
+    f.append(d);
+  });
+  return f;
+}
+
+// ----- Libro banco -----
+function partidasLibroBanco(cuenta, fuente) {
+  const movs = transferenciasDatos
+    .filter(f => mismaCuenta(f, cuenta) && (fuente === "banco" ? f["Origen"] === "Resumen" : f["Origen"] !== "Resumen"))
+    .map(f => ({
+      iso: fechaAOrden(fechaMov(f)), fecha: fechaMov(f), interno: f["N° Interno"], concepto: f["Concepto"] || "",
+      contraparte: f["Destinatario"] || f["Contraparte"] || "", referencia: String(f["N° de Referencia"] || "").indexOf("RES-") === 0 ? "" : f["N° de Referencia"],
+      importe: parseImporte(f["Monto"]), conciliado: f["Conciliación"] || "", comprobante: f["Comprobante"] || ""
+    }));
+  if (fuente !== "banco") {
+    // Solo los cheques que pasan por la cuenta: no los anulados, caducados, rechazados ni
+    // endosados, ni los de terceros que siguen en cartera. Van con la fecha de débito o de
+    // acreditación si se conoce; si no, con la de pago.
+    chequesDatos.filter(c => mismaCuenta(c, cuenta) && (c["Tipo"] === "Emitido" || (c["Tipo"] === "De terceros" && !chequeAbierto(c))) &&
+      ESTADOS_CHEQUE_SIN_EFECTO.indexOf(normalizar(c["Estado"] || "").trim()) < 0).forEach(c => {
+      const deb = debitoDeCheque(c);
+      const fecha = deb ? isoADma(deb.iso) : (c["Fecha de Pago"] || c["Fecha de Emisión"]);
+      const imp = Math.abs(parseImporte(c["Importe"]));
+      movs.push({ iso: fechaAOrden(fecha), fecha: fecha, interno: "", concepto: "Cheque " + (c["Tipo"] === "Emitido" ? "emitido" : "de terceros") + " N° " + c["N° de Cheque"],
+        contraparte: c["Titular"] || "", referencia: c["N° de Cheque"], importe: c["Tipo"] === "Emitido" ? -imp : imp, conciliado: c["Conciliación"] || "", comprobante: c["Comprobante"] || "" });
+    });
+  }
+  return movs.filter(m => m.iso).sort((a, b) => a.iso.localeCompare(b.iso) || String(a.interno).localeCompare(String(b.interno)));
+}
+
+function datosLibroBanco() {
+  const cuenta = cuentaPorId($("repCuenta").value);
+  const desde = $("repDesde").value, hasta = $("repHasta").value, fuente = $("repFuente").value;
+  if (!cuenta) throw new Error("Elegí la cuenta.");
+  if (!desde || !hasta || desde > hasta) throw new Error("Revisá el período.");
+  const todas = partidasLibroBanco(cuenta, fuente);
+  const base = ultimoSaldo(cuenta, sumarDiasIso(desde, -1));
+  let saldoIni = null;
+  if (base) {
+    const bIso = fechaAOrden(base["Fecha"]);
+    saldoIni = parseImporte(base["Saldo"]) + todas.filter(m => m.iso > bIso && m.iso < desde).reduce((a, m) => a + m.importe, 0);
+  }
+  const periodo = todas.filter(m => m.iso >= desde && m.iso <= hasta);
+  let saldo = saldoIni === null ? 0 : saldoIni;
+  periodo.forEach(m => { saldo += m.importe; m.saldo = saldo; });
+  return { cuenta: cuenta, desde: desde, hasta: hasta, fuente: fuente, saldoIni: saldoIni, saldoFin: saldo, filas: periodo,
+    debitos: periodo.filter(m => m.importe < 0).reduce((a, m) => a + m.importe, 0),
+    creditos: periodo.filter(m => m.importe > 0).reduce((a, m) => a + m.importe, 0) };
+}
+
+function tituloFuente(f) {
+  return f === "banco" ? "Según extracto bancario (resúmenes)" : "Según registros propios (comprobantes, cargas manuales y cheques)";
+}
+
+async function exportarLibroBanco(formato) {
+  try {
+    await Promise.all([asegurarTransferencias(), asegurarCheques(), runJson("obtenerSaldos", {}).then(r => { saldosGuardados = r.saldos || []; })]);
+    const d = datosLibroBanco();
+    const cta = d.cuenta["Banco"] + " · " + etiquetaCuenta(d.cuenta);
+    const per = isoADma(d.desde) + " al " + isoADma(d.hasta);
+    const nombre = "Libro banco - " + d.cuenta["Banco"] + " " + d.cuenta["N° de Cuenta"] + " - " + d.desde + " a " + d.hasta;
+    if (formato === "excel") {
+      const filas = [["Libro banco · " + (config.empresa || "")], [cta], ["Período: " + per], [tituloFuente(d.fuente)], ["Generado el " + hoyTexto() + " por " + (usuarioActual ? usuarioActual.nombre : "")], [],
+        ["Fecha", "N° interno", "Concepto", "Contraparte", "Referencia", "Débito", "Crédito", "Saldo", "Conciliación", "Comprobante"],
+        ["", "", "Saldo inicial", "", "", "", "", d.saldoIni === null ? "Sin saldo informado" : d.saldoIni, "", ""]];
+      d.filas.forEach(m => filas.push([m.fecha, m.interno, m.concepto, m.contraparte, m.referencia, m.importe < 0 ? -m.importe : "", m.importe > 0 ? m.importe : "", m.saldo, m.conciliado, linkDrive(m.comprobante)]));
+      filas.push(["", "", "Totales del período", "", "", -d.debitos, d.creditos, d.saldoFin, "", ""]);
+      descargarExcel(nombre, [{ nombre: "Libro banco", filas: filas, anchos: [11, 9, 42, 30, 20, 15, 15, 16, 18, 40] }]);
+      return;
+    }
+    const rep = el("div", "rep");
+    rep.append(encabezadoReporte("Libro banco", [cta, "Período: " + per, tituloFuente(d.fuente)]));
+    const filas = [{ clase: "rep-destacada", celdas: ["", "", "Saldo inicial", "", "", "", "", d.saldoIni === null ? "Sin saldo informado" : fmtImp(d.saldoIni)] }];
+    d.filas.forEach(m => filas.push([m.fecha, m.interno, m.concepto, m.contraparte, m.referencia, m.importe < 0 ? fmtImp(-m.importe) : "", m.importe > 0 ? fmtImp(m.importe) : "", fmtImp(m.saldo)]));
+    filas.push({ clase: "rep-total", celdas: ["", "", "Totales del período · " + d.filas.length + " movimiento(s)", "", "", fmtImp(-d.debitos), fmtImp(d.creditos), fmtImp(d.saldoFin)] });
+    rep.append(tablaReporte(["Fecha", "N°", "Concepto", "Contraparte", "Referencia", "Débito", "Crédito", "Saldo"], filas, [5, 6, 7]));
+    if (d.saldoIni === null) rep.append(el("p", "rep-nota", "No hay un saldo informado antes del período: los saldos parten de cero."));
+    rep.append(firmas());
+    imprimir(rep);
+  } catch (err) {
+    toast(msgErr(err), "error");
+  }
+}
+
+// ----- Conciliación -----
+function itemReporte(tipo, id) {
+  // Partida de un extracto leído desde archivo: trae sus propios datos.
+  if (id && typeof id === "object") return { fecha: id.fecha || "", concepto: (id.concepto || "Movimiento del banco") + " (del archivo)", importe: id.importe || 0 };
+  if (tipo === "cheque") {
+    const c = chequesDatos.find(x => claveChequeCliente(x["Banco"], x["N° de Cheque"]) === id);
+    if (!c) return { fecha: "", concepto: "Cheque " + String(id).split("|")[1], importe: 0 };
+    const imp = Math.abs(parseImporte(c["Importe"]));
+    return { fecha: c["Fecha de Pago"] || c["Fecha de Emisión"], concepto: "Cheque " + (c["Tipo"] === "Emitido" ? "emitido" : "de terceros") + " N° " + c["N° de Cheque"] + (c["Titular"] ? " · " + c["Titular"] : ""), importe: c["Tipo"] === "Emitido" ? -imp : imp };
+  }
+  const f = transferenciasDatos.find(x => x["N° Interno"] === String(id));
+  if (!f) return { fecha: "", concepto: "Movimiento N° " + id, importe: 0 };
+  return { fecha: fechaMov(f), concepto: (f["Concepto"] || "Movimiento") + " · N° " + f["N° Interno"], importe: parseImporte(f["Monto"]) };
+}
+
+// datos: {titulo, cuentaTxt, periodo, id, hechaPor, lineas, pares:[{b, l, modo}], pendB, pendL}
+function reporteConciliacionNodo(d) {
+  const rep = el("div", "rep");
+  rep.append(encabezadoReporte("Conciliación bancaria", [d.cuentaTxt, "Período: " + d.periodo, d.id ? "N° " + d.id + (d.hechaPor ? " · hecha por " + d.hechaPor : "") : "Borrador sin guardar"]));
+  const L = d.lineas || {};
+  const v = n => (n === null || n === undefined || n === "") ? "—" : fmtImp(Number(n));
+  rep.append(el("h2", null, "Estado de conciliación"));
+  rep.append(tablaReporte(["Concepto", "Importe"], [
+    { clase: "rep-destacada", celdas: ["Saldo según extracto bancario", v(L.saldoBanco)] },
+    ["Más: créditos registrados que el banco todavía no acreditó", v(L.creditosTransito)],
+    ["Menos: débitos registrados que el banco todavía no debitó", v(L.debitosPendientes)],
+    ["Se revierten: movimientos del banco sin registro propio", v(L.noRegistrados === undefined ? "" : -L.noRegistrados)],
+    { clase: "rep-total", celdas: ["Saldo según libros conciliado", v(L.saldoLibros)] }
+  ], [1]));
+  rep.append(el("h2", null, "Partidas conciliadas (" + d.pares.length + ")"));
+  rep.append(tablaReporte(["Fecha banco", "Concepto en el banco", "Importe", "Registro propio", "Cómo"],
+    d.pares.map(p => [p.b.fecha, p.b.concepto, fmtImp(p.b.importe), p.l ? p.l.fecha + " · " + p.l.concepto : "Partida bancaria aceptada", p.modo]), [2]));
+  rep.append(el("h2", null, "Pendientes en el banco (" + d.pendB.length + ")"));
+  rep.append(d.pendB.length ? tablaReporte(["Fecha", "Concepto", "Importe"], d.pendB.map(p => [p.fecha, p.concepto, fmtImp(p.importe)]), [2]) : el("p", "rep-nota", "Sin partidas pendientes."));
+  rep.append(el("h2", null, "Pendientes en registros propios (" + d.pendL.length + ")"));
+  rep.append(d.pendL.length ? tablaReporte(["Fecha", "Concepto", "Importe"], d.pendL.map(p => [p.fecha, p.concepto, fmtImp(p.importe)]), [2]) : el("p", "rep-nota", "Sin partidas pendientes."));
+  rep.append(firmas());
+  return rep;
+}
+
+function excelConciliacion(d, nombre) {
+  const L = d.lineas || {};
+  const n = x => (x === null || x === undefined || x === "") ? "" : Number(x);
+  const estado = [["Conciliación bancaria · " + (config.empresa || "")], [d.cuentaTxt], ["Período: " + d.periodo], [d.id ? "N° " + d.id : "Borrador"], [],
+    ["Saldo según extracto bancario", n(L.saldoBanco)], ["Más: créditos registrados no acreditados", n(L.creditosTransito)],
+    ["Menos: débitos registrados no debitados", n(L.debitosPendientes)], ["Se revierten: movimientos del banco sin registro", L.noRegistrados === undefined ? "" : -L.noRegistrados],
+    ["Saldo según libros conciliado", n(L.saldoLibros)]];
+  const pares = [["Fecha banco", "Concepto en el banco", "Importe banco", "Fecha registro", "Registro propio", "Importe registro", "Cómo"]];
+  d.pares.forEach(p => pares.push([p.b.fecha, p.b.concepto, p.b.importe, p.l ? p.l.fecha : "", p.l ? p.l.concepto : "Partida bancaria aceptada", p.l ? p.l.importe : "", p.modo]));
+  const pend = [["Lado", "Fecha", "Concepto", "Importe"]];
+  d.pendB.forEach(p => pend.push(["Banco", p.fecha, p.concepto, p.importe]));
+  d.pendL.forEach(p => pend.push(["Registros propios", p.fecha, p.concepto, p.importe]));
+  descargarExcel(nombre, [
+    { nombre: "Estado", filas: estado, anchos: [48, 18] },
+    { nombre: "Conciliadas", filas: pares, anchos: [12, 44, 15, 12, 44, 15, 22] },
+    { nombre: "Pendientes", filas: pend, anchos: [18, 12, 50, 15] }
+  ]);
+}
+
+// Conciliación en curso (pantalla Conciliación)
+function datosConciliacionActual() {
+  return {
+    cuentaTxt: conc.cuenta["Banco"] + " · " + etiquetaCuenta(conc.cuenta), periodo: isoADma(conc.desde) + " al " + isoADma(conc.hasta),
+    id: "", hechaPor: "", lineas: conc.lineas,
+    pares: conc.pares.map(p => ({ b: p.b, l: p.l, modo: p.modo })).concat(conc.aceptadas.map(p => ({ b: p, l: null, modo: "Partida bancaria aceptada" }))),
+    pendB: pendientesBanco(), pendL: pendientesLibros()
+  };
+}
+
+// Conciliación guardada
+async function datosConciliacionGuardada(id) {
+  await Promise.all([asegurarTransferencias(), asegurarCheques()]);
+  const res = await runJson("obtenerConciliacion", { id: id });
+  const c = res.conciliacion, det = res.detalle || {}, r = det.resumen || {};
+  return {
+    cuentaTxt: c["Banco"] + " · " + c["N° de Cuenta"], periodo: c["Desde"] + " al " + c["Hasta"], id: c["ID"], hechaPor: c["Usuario"],
+    lineas: r.lineas || { saldoBanco: c["Saldo según Banco"] ? parseImporte(c["Saldo según Banco"]) : null, saldoLibros: c["Saldo según Libros"] ? parseImporte(c["Saldo según Libros"]) : null },
+    pares: (det.pares || []).map(p => ({ b: String(p.banco).indexOf("ARCH-") === 0 ? itemReporte("mov", { fecha: p.fechaBanco, concepto: p.conceptoBanco, importe: p.importeBanco }) : itemReporte("mov", p.banco), l: p.libro ? itemReporte(p.libro.tipo, p.libro.id) : null, modo: p.modo })),
+    pendB: (r.pendientesBancoIds || []).map(id2 => itemReporte("mov", id2)),
+    pendL: (r.pendientesLibrosIds || []).map(x => itemReporte(x.tipo, x.id))
+  };
+}
+
+async function exportarConciliacionGuardada(id, formato) {
+  try {
+    const d = await datosConciliacionGuardada(id);
+    if (formato === "excel") excelConciliacion(d, "Conciliación " + d.id);
+    else imprimir(reporteConciliacionNodo(d));
+  } catch (err) {
+    toast("No se pudo generar: " + msgErr(err), "error");
+  }
+}
+
+// ----- Movimientos y cheques -----
+function filasExcelMovimientos(lista) {
+  const H = ["N° Interno", "Fecha", "Banco", "N° de Cuenta", "Tipo de Cuenta", "Condición", "Moneda", "Importe", "Concepto", "Destinatario", "CUIT Destino",
+    "Cuenta Destino", "Banco Destino", "N° de Referencia", "Origen", "Entre Cuentas Propias", "Otra cuenta propia", "Contraparte", "Cargado por", "Conciliación", "Comprobante", "Fecha de Carga"];
+  const filas = [H];
+  lista.forEach(f => filas.push([f["N° Interno"], fechaMov(f), f["Banco"], f["N° de Cuenta"], f["Tipo de Cuenta"], f["Condición"], f["Moneda"], parseImporte(f["Monto"]),
+    f["Concepto"], f["Destinatario"], f["CUIT Destino"], f["Cuenta Destino"], f["Banco Destino"], String(f["N° de Referencia"] || "").indexOf("RES-") === 0 ? "" : f["N° de Referencia"],
+    f["Origen"], f["Entre Cuentas Propias"], f["Otra Cuenta Propia"], f["Contraparte"], f["Cargado por"], f["Conciliación"], linkDrive(f["Comprobante"]), f["Fecha de Carga"]]));
+  return filas;
+}
+
+function filasExcelCheques(lista) {
+  const H = ["Banco", "Tipo", "N° de Cheque", "Titular", "CUIT", "Fecha de Emisión", "Fecha de Pago", "Importe", "Estado", "Fecha de Débito / Acreditación", "Hora", "Tasa de descuento", "Tipo de tasa", "Neto descontado", "Concepto", "Banco Aceptante", "N° de Cuenta", "Tipo de Cuenta", "Cargado por", "Conciliación", "Comprobante"];
+  const filas = [H];
+  lista.forEach(c => filas.push([c["Banco"], c["Tipo"], c["N° de Cheque"], c["Titular"], c["CUIT"], c["Fecha de Emisión"], c["Fecha de Pago"], Math.abs(parseImporte(c["Importe"])),
+    estadoCheque(c).texto, c["Fecha de Débito"] || "", c["Hora de Débito"] || "",
+    c["Tasa de Descuento"] ? parseImporte(c["Tasa de Descuento"]) : "", c["Tipo de Tasa"] || "", c["Neto Descontado"] ? parseImporte(c["Neto Descontado"]) : "", c["Concepto"], c["Banco Aceptante"] || "", c["N° de Cuenta"], c["Tipo de Cuenta"], c["Cargado por"], c["Conciliación"], linkDrive(c["Comprobante"])]));
+  return filas;
+}
+
+const ANCHOS_MOV = [9, 11, 12, 16, 16, 9, 7, 15, 40, 30, 15, 24, 14, 20, 12, 10, 26, 24, 18, 40, 11];
+
+$("btnExportarMovimientos").addEventListener("click", () => {
+  descargarExcel("Movimientos " + hoyIso(), [{ nombre: "Movimientos", filas: filasExcelMovimientos(movimientosFiltrados), anchos: ANCHOS_MOV }]);
+});
+$("repMovTodos").addEventListener("click", async () => {
+  await asegurarTransferencias();
+  descargarExcel("Movimientos completos " + hoyIso(), [{ nombre: "Movimientos", filas: filasExcelMovimientos(transferenciasDatos), anchos: ANCHOS_MOV }]);
+});
+$("repChequesTodos").addEventListener("click", async () => {
+  await asegurarCheques();
+  descargarExcel("Cheques " + hoyIso(), [{ nombre: "Cheques", filas: filasExcelCheques(chequesDatos), anchos: [12, 11, 12, 30, 15, 12, 12, 15, 24, 14, 8, 10, 10, 15, 36, 18, 16, 16, 24, 18, 40] }]);
+});
+$("repLibroExcel").addEventListener("click", () => exportarLibroBanco("excel"));
+$("repLibroPdf").addEventListener("click", () => exportarLibroBanco("pdf"));
+$("repConcExcel").addEventListener("click", () => { const id = $("repConc").value; if (!id) { toast("Elegí una conciliación.", "error"); return; } exportarConciliacionGuardada(id, "excel"); });
+$("repConcPdf").addEventListener("click", () => { const id = $("repConc").value; if (!id) { toast("Elegí una conciliación.", "error"); return; } exportarConciliacionGuardada(id, "pdf"); });
+$("repBanco").addEventListener("change", () => llenarSelect($("repCuenta"), opcionesCuentas($("repBanco").value), "Elegí la cuenta"));
+
+// ----- Resumen general de tesorería -----
+// Ingresos contra egresos del período (movimientos y cheques), el desfasaje entre ambos, la
+// inyección de fondos que lo cubrió (separada por tipo), los cheques, los saldos y los montos
+// más relevantes. Solo pesos: lo que está en dólares se informa aparte. No cambia ningún dato.
+// Para no contar dos veces: los cheques salen de Cheques (no de las líneas del extracto), los
+// rescates y suscripciones de FCI y Bolsa, y lo conciliado contra el resumen va una sola vez.
+const CLAVES_EXTRACTO_CHEQUE = ["CHEQUE", "ECHEQ", "E-CHEQ", "CHQ"];
+const CLAVES_EXTRACTO_FCI = ["FCI", "FONDO COMUN", "FDO COMUN", "RESCATE", "SUSCRIPCION"];
+
+const TEXTOS_INYECCION = {
+  fci: "Plata que estaba invertida en los fondos comunes (FCI) de los bancos y se pasó a la cuenta. No es un ingreso nuevo: es plata propia que estaba invertida y se usó para pagar.",
+  descuento: "Financiamiento con cheques: cheques de terceros vendidos al banco antes de su fecha de pago (entra el neto) y cheques o pagarés propios negociados en bolsa con una ALYC (entra lo recibido y al vencimiento se paga el nominal). Tiene costo: la diferencia entre el nominal y lo recibido.",
+  propias: "Plata pasada de una cuenta propia a otra para cubrir la que no tenía fondos: qué cuentas hubo que cubrir y desde dónde.",
+  brokers: "Plata que entró desde cuentas de inversión en brokers o ALYC (Cocos, Balanz, IOL, Allaria, etc.). Se le resta lo que ya corresponde a cheques negociados en bolsa, que se cuenta en el punto anterior, para no sumarlo dos veces."
+};
+
+function textoDeMov(f) {
+  return normalizar([f["Concepto"], f["Destinatario"], f["Contraparte"], f["Ordenante"]].join(" "));
+}
+
+function tieneClave(texto, claves) {
+  return claves.some(k => texto.indexOf(k) >= 0);
+}
+
+// Fecha a aaaa-mm-dd aceptando "dd/mm/aaaa", "dd/mm/aaaa hh:mm:ss", "d/m/aa" y "aaaa-mm-dd(...)".
+// fechaAOrden no corta la hora: "05/10/2026 09:12" quedaba fuera de cualquier período.
+function isoFechaRep(v) {
+  let t = String(v || "").trim();
+  if (!t) return "";
+  const corte = Math.min(t.indexOf(" ") < 0 ? t.length : t.indexOf(" "), t.indexOf("T") < 0 ? t.length : t.indexOf("T"));
+  t = t.substring(0, corte);
+  let y, m, d;
+  if (t.indexOf("/") > 0) {
+    const p = t.split("/");
+    if (p.length !== 3) return "";
+    d = +p[0]; m = +p[1]; y = +p[2];
+    if (p[2].length === 2) y += 2000;
+  } else if (t.indexOf("-") > 0) {
+    const p = t.split("-");
+    if (p.length !== 3 || p[0].length !== 4) return "";
+    y = +p[0]; m = +p[1]; d = +p[2];
+  } else return "";
+  if (!(y > 1900 && m >= 1 && m <= 12 && d >= 1 && d <= 31)) return "";
+  return y + "-" + dosDigitos(m) + "-" + dosDigitos(d);
+}
+
+function lunesDe(iso) {
+  const p = iso.split("-");
+  const dia = new Date(+p[0], +p[1] - 1, +p[2]).getDay();
+  return sumarDiasIso(iso, dia === 0 ? -6 : 1 - dia);
+}
+
+function datosResumenGeneral(desde, hasta) {
+  const enPer = iso => !!iso && iso >= desde && iso <= hasta;
+  const ingresos = [], egresos = [];
+  const usd = { mov: 0, cheques: 0 };
+  const omitidos = { n: 0, importe: 0 };
+  let sinFecha = 0;
+  const puente = { ing: 0, egr: 0, nIng: 0, nEgr: 0, concIng: 0, concEgr: 0, extIng: 0, extEgr: 0 };
+  // Lo que suma el punto 1, ítem por ítem: movimientos como la pestaña y cheques por vencimiento.
+  const p1 = [];
+  const fciMov = [];
+  const iny = { rescates: [], suscripciones: [], descTerceros: [], bolsaRecibido: [], bolsaPagado: [], bolsaSinRecibido: 0,
+    propiasEnt: [], propiasSal: [], brokersEnt: [], brokersSal: [] };
+  const ch = { emitidosN: 0, emitidosImp: 0, debitados: [], recibidosN: 0, recibidosImp: 0, acreditados: [], endosados: [], rechazados: [] };
+  // Por vencimiento (Fecha de Pago en el período), como la pestaña Cheques; estado de hoy.
+  const nuevoGrupo = () => ({ n: 0, imp: 0 });
+  const venc = {
+    emit: { tot: nuevoGrupo(), pagados: nuevoGrupo(), pend: nuevoGrupo(), baja: nuevoGrupo() },
+    terc: { tot: nuevoGrupo(), acred: nuevoGrupo(), endos: nuevoGrupo(), desc: nuevoGrupo(), rech: nuevoGrupo(), cartera: nuevoGrupo() }
+  };
+  const sumarGrupo = (g, imp) => { g.n++; g.imp += imp; };
+
+  // Movimientos
+  transferenciasDatos.forEach(f => {
+    const iso = isoFechaRep(fechaMov(f));
+    if (!iso) { sinFecha++; return; }
+    if (!enPer(iso)) return;
+    const m = parseImporte(f["Monto"]);
+    if (!m) return;
+    if (f["Moneda"] === "USD") { if (!esPropia(f)) usd.mov++; return; }
+    const conciliadaResumen = f["Origen"] === "Resumen" && f["Conciliación"];
+    // Lo mismo que suma la pestaña Movimientos: todo lo del período en pesos, sin cuentas propias.
+    if (!esPropia(f)) {
+      if (m > 0) { puente.ing += m; puente.nIng++; } else { puente.egr += m; puente.nEgr++; }
+      p1.push({ iso: iso, fecha: isoADma(iso), origen: "Movimiento", banco: f["Banco"] || "", texto: f["Concepto"] || "Movimiento",
+        contraparte: m > 0 ? (f["Ordenante"] || f["Contraparte"] || "") : (f["Destinatario"] || f["Contraparte"] || ""), importe: m });
+    }
+    if (conciliadaResumen) { if (!esPropia(f)) { if (m > 0) puente.concIng += m; else puente.concEgr += m; } return; }
+    const item = { iso: iso, fecha: isoADma(iso), origen: "Movimiento", banco: f["Banco"] || "", texto: f["Concepto"] || "Movimiento",
+      contraparte: m > 0 ? (f["Ordenante"] || f["Contraparte"] || "") : (f["Destinatario"] || f["Contraparte"] || ""), importe: m };
+    if (esPropia(f)) { (m > 0 ? iny.propiasEnt : iny.propiasSal).push(item); return; }
+    if (esMovimientoFinanciero(f)) { (m > 0 ? iny.brokersEnt : iny.brokersSal).push(item); return; }
+    if (f["Instrumento"] === "FCI") { fciMov.push(item); return; }
+    const t = textoDeMov(f);
+    if (f["Origen"] === "Resumen" && (tieneClave(t, CLAVES_EXTRACTO_CHEQUE) || tieneClave(t, CLAVES_EXTRACTO_FCI))) {
+      omitidos.n++; omitidos.importe += m;
+      if (m > 0) puente.extIng += m; else puente.extEgr += m;
+      return;
+    }
+    (m > 0 ? ingresos : egresos).push(item);
+  });
+
+  // Cheques. Los negociados en bolsa no entran en el flujo (van con Bolsa), pero sí en los
+  // conteos por vencimiento, igual que en la pestaña Cheques.
+  chequesDatos.forEach(c => {
+    const imp = Math.abs(parseImporte(c["Importe"]));
+    if (!imp) return;
+    const estado = normalizar(c["Estado"] || "").trim();
+    const isoEmi = isoFechaRep(c["Fecha de Emisión"] || "");
+    const isoVto = isoFechaRep(c["Fecha de Pago"] || "");
+    const abierto = chequeAbierto(c);
+    // Cerrado sin fecha de débito cargada: se toma la de pago.
+    const isoEf = isoFechaRep(c["Fecha de Débito"] || "") || (abierto ? "" : (isoVto || isoEmi));
+    if (monedaCheque(c) === "USD") { if (enPer(isoEf) || enPer(isoVto)) usd.cheques++; return; }
+    const emitido = c["Tipo"] === "Emitido";
+    const sinEfecto = ESTADOS_CHEQUE_SIN_EFECTO.indexOf(estado) >= 0;
+    const rech = ["RECHAZADO", "DEVOLUCION", "CADUCADO", "ANULADO"].indexOf(estado) >= 0;
+
+    if (enPer(isoVto) && !rech) p1.push({ iso: isoVto, fecha: isoADma(isoVto), origen: emitido ? "Cheque emitido" : "Cheque de terceros", banco: c["Banco"] || "",
+      texto: (emitido ? "Cheque emitido N° " : "Cheque de terceros N° ") + c["N° de Cheque"], contraparte: c["Titular"] || "", importe: emitido ? -imp : imp });
+    if (enPer(isoVto)) {
+      if (emitido) {
+        sumarGrupo(venc.emit.tot, imp);
+        sumarGrupo(abierto ? venc.emit.pend : rech ? venc.emit.baja : venc.emit.pagados, imp);
+      } else {
+        sumarGrupo(venc.terc.tot, imp);
+        sumarGrupo(abierto ? venc.terc.cartera : estado === "DESCONTADO" ? venc.terc.desc : estado === "ENDOSADO" ? venc.terc.endos : rech ? venc.terc.rech : venc.terc.acred, imp);
+      }
+    }
+    if (c["Canal"] === "Bolsa") return;
+
+    const base = { fecha: isoEf ? isoADma(isoEf) : (c["Fecha de Pago"] || ""), banco: c["Banco"] || "", contraparte: c["Titular"] || "", estado: estadoCheque(c).texto };
+    if (emitido) {
+      base.texto = "Cheque emitido N° " + c["N° de Cheque"];
+      if (enPer(isoEmi)) { ch.emitidosN++; ch.emitidosImp += imp; }
+      if (!abierto && !sinEfecto && enPer(isoEf)) {
+        const x = Object.assign({ iso: isoEf, origen: "Cheque emitido", importe: -imp }, base);
+        egresos.push(x); ch.debitados.push(x);
+      }
+      return;
+    }
+    base.texto = "Cheque de terceros N° " + c["N° de Cheque"];
+    const isoIng = isoFechaRep(c["Fecha de Ingreso"] || "") || isoEmi;
+    if (enPer(isoIng)) { ch.recibidosN++; ch.recibidosImp += imp; }
+    if (abierto || !enPer(isoEf)) return;
+    if (estado === "DESCONTADO") {
+      const neto = parseImporte(c["Neto Descontado"]);
+      iny.descTerceros.push(Object.assign({ iso: isoEf, importe: neto > 0 ? neto : imp, nominal: imp }, base));
+    } else if (estado === "ENDOSADO") ch.endosados.push(Object.assign({ iso: isoEf, importe: imp }, base));
+    else if (rech) ch.rechazados.push(Object.assign({ iso: isoEf, importe: imp }, base));
+    else if (!sinEfecto) {
+      const x = Object.assign({ iso: isoEf, origen: "Cheque de terceros", importe: imp }, base);
+      ingresos.push(x); ch.acreditados.push(x);
+    }
+  });
+
+  // FCI: rescates y suscripciones de la pestaña FCI y Bolsa; si no hay, los de Movimientos.
+  fciDatos.forEach(f => {
+    const iso = isoFechaRep(f["Fecha"]);
+    if (!enPer(iso) || f["Moneda"] === "USD") return;
+    const mov = normalizar(f["Movimiento"] || "").trim();
+    const m = Math.abs(parseImporte(f["Monto"]));
+    if (!m) return;
+    const x = { iso: iso, fecha: isoADma(iso), banco: f["Banco"] || "", texto: (f["Fondo"] || "FCI") + (f["Banco"] ? " · " + f["Banco"] : ""), importe: m };
+    if (mov.indexOf("RESCAT") === 0) iny.rescates.push(x);
+    else if (mov.indexOf("SUSCRIP") === 0) iny.suscripciones.push(Object.assign(x, { importe: -m }));
+  });
+  if (!iny.rescates.length && !iny.suscripciones.length) fciMov.forEach(x => (x.importe > 0 ? iny.rescates : iny.suscripciones).push(x));
+
+  // Bolsa: lo recibido al negociar (por fecha de carga) y lo pagado al vencimiento.
+  bolsaDatos.forEach(b => {
+    if (b["Moneda"] === "USD") return;
+    const nominal = Math.abs(parseImporte(b["Monto"]));
+    const texto = "Cheque N° " + (b["Numero de cheque"] || b["ID"] || "") + (b["ALYC"] ? " · " + b["ALYC"] : "");
+    const isoCarga = isoFechaRep(b["Fecha de carga"]);
+    if (enPer(isoCarga)) {
+      const rec = parseImporte(b["Importe recibido"]);
+      if (rec > 0) iny.bolsaRecibido.push({ iso: isoCarga, fecha: isoADma(isoCarga), texto: texto, importe: rec, nominal: nominal });
+      else iny.bolsaSinRecibido++;
+    }
+    const isoDeb = isoFechaRep(b["Fecha de debito"]);
+    if (parseImporte(b["Monto"]) < 0 && !bolsaAbierta(b) && enPer(isoDeb)) iny.bolsaPagado.push({ iso: isoDeb, fecha: isoADma(isoDeb), texto: texto, importe: -nominal });
+  });
+
+  // Inyección: los movimientos entre cuentas propias del período, los mismos que muestra la
+  // pestaña Movimientos en "Entre cuentas propias" con este filtro de fechas. Inyección = lo que
+  // salió menos lo que entró (el neto que se pasó a otras cuentas propias).
+  const nombreCuenta = f => { const c = cuentaDeFila(f); return c ? cuentaTexto(c) : ((f["Banco"] || "") + " " + (f["N° de Cuenta"] || "")).trim() || "Sin cuenta asignada"; };
+  const transferencias = [];
+  let propiasUsd = 0;
+  transferenciasDatos.forEach(f => {
+    if (!esPropia(f)) return;
+    const iso = isoFechaRep(fechaMov(f));
+    if (!enPer(iso)) return;
+    if (f["Moneda"] === "USD") { propiasUsd++; return; }
+    const m = parseImporte(f["Monto"]);
+    const otra = f["Otra Cuenta Propia"] || (m < 0 ? (((f["Banco Destino"] || "") + " " + (f["Cuenta Destino"] || "")).trim() || f["Destinatario"] || f["Contraparte"] || "")
+      : (f["Ordenante"] || f["Contraparte"] || ""));
+    transferencias.push({ iso: iso, fecha: isoADma(iso), cuenta: nombreCuenta(f), otra: otra, texto: f["Concepto"] || "", importe: m });
+  });
+  transferencias.sort((a, b) => a.iso.localeCompare(b.iso) || a.importe - b.importe);
+  const porCuentaPropia = {};
+  transferencias.forEach(x => {
+    const y = porCuentaPropia[x.cuenta] || (porCuentaPropia[x.cuenta] = { nombre: x.cuenta, n: 0, sal: 0, ent: 0 });
+    y.n++;
+    if (x.importe < 0) y.sal += x.importe; else y.ent += x.importe;
+  });
+
+  // Totales
+  const tot = l => l.reduce((a, x) => a + x.importe, 0);
+  const totIng = tot(ingresos), totEgr = tot(egresos);
+  const desfasaje = -totEgr - totIng;
+  const rescates = tot(iny.rescates), descT = tot(iny.descTerceros), bolsaRec = tot(iny.bolsaRecibido);
+  const brokersEnt = tot(iny.brokersEnt);
+  const brokersNeto = Math.max(0, brokersEnt - bolsaRec);
+  const propSal = transferencias.filter(x => x.importe < 0).reduce((a, x) => a + x.importe, 0);
+  const propEnt = transferencias.filter(x => x.importe > 0).reduce((a, x) => a + x.importe, 0);
+  const inyeccion = Math.abs(propSal + propEnt);
+  const costoDesc = iny.descTerceros.reduce((a, x) => a + (x.nominal - x.importe), 0) + iny.bolsaRecibido.reduce((a, x) => a + Math.max(0, x.nominal - x.importe), 0);
+  const salidasFin = tot(iny.suscripciones) + tot(iny.bolsaPagado) + tot(iny.brokersSal);
+
+  // Por semana y peores días
+  const semanas = {}, dias = {};
+  const sumar = (mapa, k, campo, v) => { const s = mapa[k] || (mapa[k] = { k: k, ing: 0, egr: 0, iny: 0 }); s[campo] += v; };
+  p1.forEach(x => { const k = x.importe > 0 ? "ing" : "egr"; sumar(semanas, lunesDe(x.iso), k, x.importe); sumar(dias, x.iso, k, x.importe); });
+  transferencias.forEach(x => sumar(semanas, lunesDe(x.iso), "iny", -x.importe));
+  const listaSemanas = Object.keys(semanas).sort().map(k => Object.assign(semanas[k], { desdeIso: k < desde ? desde : k, hastaIso: sumarDiasIso(k, 6) > hasta ? hasta : sumarDiasIso(k, 6) }));
+  const peoresDias = Object.keys(dias).map(k => dias[k]).filter(d => d.ing + d.egr < 0).sort((a, b) => (a.ing + a.egr) - (b.ing + b.egr)).slice(0, 5);
+
+  // Montos más relevantes y contrapartes
+  const top = (l, n) => l.slice().sort((a, b) => Math.abs(b.importe) - Math.abs(a.importe)).slice(0, n);
+  const porContraparte = l => {
+    const m = {};
+    l.forEach(x => {
+      const k = String(x.contraparte || x.texto || "Sin dato").trim();
+      const g = m[k] || (m[k] = { nombre: k, n: 0, importe: 0 });
+      g.n++; g.importe += x.importe;
+    });
+    return Object.keys(m).map(k => m[k]).sort((a, b) => Math.abs(b.importe) - Math.abs(a.importe)).slice(0, 8);
+  };
+
+  // Propias por banco
+  const propias = {};
+  iny.propiasEnt.concat(iny.propiasSal).forEach(x => {
+    const p = propias[x.banco || "Sin banco"] || (propias[x.banco || "Sin banco"] = { banco: x.banco || "Sin banco", ent: 0, sal: 0 });
+    if (x.importe > 0) p.ent += x.importe; else p.sal += x.importe;
+  });
+
+  // Saldos de cuentas en pesos (estimados: último saldo informado + lo registrado después)
+  const antes = sumarDiasIso(desde, -1);
+  const saldos = (catalogo.cuentas || []).filter(c => c["Moneda"] !== "USD").map(c => {
+    const a = saldoEstimado(c, antes), b = saldoEstimado(c, hasta);
+    return { cuenta: cuentaTexto(c), ini: a ? a.estimado : null, fin: b ? b.estimado : null };
+  }).filter(s => s.ini !== null || s.fin !== null);
+  const fciEn = iso => {
+    const l = fciQueSuma(fciVigentes(iso)).filter(f => f.moneda !== "USD");
+    return l.length ? l.reduce((a, f) => a + f.saldo, 0) : null;
+  };
+
+  return {
+    desde: desde, hasta: hasta, ingresos: ingresos, egresos: egresos, totIng: totIng, totEgr: totEgr, desfasaje: desfasaje,
+    fciMov: fciMov,
+    movIng: tot(ingresos.filter(x => x.origen === "Movimiento")), movEgr: tot(egresos.filter(x => x.origen === "Movimiento")),
+    chIng: tot(ch.acreditados), chEgr: tot(ch.debitados),
+    iny: iny, rescates: rescates, descT: descT, bolsaRec: bolsaRec, brokersEnt: brokersEnt, brokersNeto: brokersNeto, inyeccion: inyeccion,
+    transferencias: transferencias, propSal: propSal, propEnt: propEnt, propiasUsd: propiasUsd,
+    porCuentaPropia: Object.keys(porCuentaPropia).map(k => porCuentaPropia[k]).sort((a, b) => (a.sal + a.ent) - (b.sal + b.ent)),
+    costoDesc: costoDesc, salidasFin: salidasFin, propias: Object.keys(propias).map(k => propias[k]).sort((a, b) => b.ent - a.ent),
+    propiasEnt: tot(iny.propiasEnt), ch: ch, semanas: listaSemanas, peoresDias: peoresDias,
+    p1: p1, topIng: top(p1.filter(x => x.importe > 0), 10), topEgr: top(p1.filter(x => x.importe < 0), 10),
+    contIng: porContraparte(p1.filter(x => x.importe > 0)), contEgr: porContraparte(p1.filter(x => x.importe < 0)),
+    saldos: saldos, fciIni: fciEn(antes), fciFin: fciEn(hasta), usd: usd, omitidos: omitidos, sinFecha: sinFecha, puente: puente, venc: venc
+  };
+}
+
+function pctTextoSimple(a, b) {
+  return b > 0 ? (Math.round(a / b * 1000) / 10).toString().split(".").join(",") + "%" : "-";
+}
+
+// Punto 1: movimientos como la pestaña Movimientos y cheques por vencimiento como la pestaña Cheques.
+function totalesResumenGeneral(d) {
+  const v = d.venc;
+  const t = {
+    movIng: d.puente.ing, movEgr: d.puente.egr, movNIng: d.puente.nIng, movNEgr: d.puente.nEgr,
+    chIng: v.terc.tot.imp - v.terc.rech.imp, chNIng: v.terc.tot.n - v.terc.rech.n,
+    chEgr: -(v.emit.tot.imp - v.emit.baja.imp), chNEgr: v.emit.tot.n - v.emit.baja.n
+  };
+  t.ing = t.movIng + t.chIng;
+  t.egr = t.movEgr + t.chEgr;
+  t.desfasaje = -t.egr - t.ing;
+  return t;
+}
+
+function notasResumenGeneral(d) {
+  const n = [];
+  if (d.iny.bolsaSinRecibido) n.push(d.iny.bolsaSinRecibido + " cheque(s) negociado(s) en bolsa en el período no tienen cargado el importe recibido: no suman en la inyección.");
+  if (d.sinFecha) n.push(d.sinFecha + " movimiento(s) sin fecha válida no se tuvieron en cuenta.");
+  if (d.usd.mov || d.usd.cheques) n.push("En dólares (no sumados): " + d.usd.mov + " movimiento(s) y " + d.usd.cheques + " cheque(s).");
+  n.push("En el punto 1 los cheques cuentan por su fecha de pago (vencimiento). Los saldos de cuentas son estimados: último saldo informado más lo registrado después.");
+  return n;
+}
+
+function reporteResumenGeneralNodo(d) {
+  const rep = el("div", "rep");
+  const per = isoADma(d.desde) + " al " + isoADma(d.hasta);
+  rep.append(encabezadoReporte("Resumen general de tesorería", ["Período: " + per, "Importes en pesos"]));
+  const f = fmtImp;
+
+  const t = totalesResumenGeneral(d);
+  rep.append(el("h2", null, "1. Ingresos, egresos y desfasaje"));
+  rep.append(tablaReporte(["Concepto", "Cant. ingresos", "Ingresos", "Cant. egresos", "Egresos", "Neto"], [
+    ["Movimientos", String(t.movNIng), f(t.movIng), String(t.movNEgr), f(t.movEgr), f(t.movIng + t.movEgr)],
+    ["Cheques (de terceros / emitidos)", String(t.chNIng), f(t.chIng), String(t.chNEgr), f(t.chEgr), f(t.chIng + t.chEgr)],
+    { clase: "rep-total", celdas: ["Total", String(t.movNIng + t.chNIng), f(t.ing), String(t.movNEgr + t.chNEgr), f(t.egr), f(t.ing + t.egr)] }
+  ], [1, 2, 3, 4, 5]));
+  rep.append(tablaReporte(["Resultado", "Importe"], [
+    { clase: "rep-total", celdas: [t.desfasaje > 0 ? "Desfasaje (egresos mayores que ingresos)" : "Sin desfasaje: los ingresos superan a los egresos por", f(Math.abs(t.desfasaje))] },
+    ["Inyección de fondos (punto 2)", f(d.inyeccion)],
+    ["Cobertura del desfasaje con la inyección", t.desfasaje > 0 ? pctTextoSimple(d.inyeccion, t.desfasaje) : "-"]
+  ], [1]));
+  rep.append(el("p", "rep-nota", "Movimientos: los mismos que muestra la pestaña Movimientos con este filtro de fechas (en pesos, sin los movimientos entre cuentas propias). " +
+    "Cheques: los que vencen en el período (fecha de pago), como la pestaña Cheques con el filtro Vencimiento, sumando En curso y Pagados y cerrados; no cuentan los anulados, rechazados, devueltos ni caducados. " +
+    "Desfasaje = egresos − ingresos."));
+
+  rep.append(el("h2", null, "2. Inyección de fondos (movimientos entre cuentas propias)"));
+  rep.append(el("p", "rep-nota", "Los mismos movimientos que muestra la pestaña Movimientos en \"Entre cuentas propias\" con este filtro de fechas."));
+  rep.append(tablaReporte(["Concepto", "Cantidad", "Importe"], [
+    ["Salidas hacia otras cuentas propias", String(d.transferencias.filter(x => x.importe < 0).length), f(d.propSal)],
+    ["Entradas desde otras cuentas propias", String(d.transferencias.filter(x => x.importe > 0).length), f(d.propEnt)],
+    { clase: "rep-total", celdas: ["Inyección (neto entre salidas y entradas)", String(d.transferencias.length), f(d.inyeccion)] }
+  ], [1, 2]));
+  rep.append(tablaReporte(["Cuenta", "Cantidad", "Salió", "Entró", "Neto"], d.porCuentaPropia.map(x => [x.nombre, String(x.n), f(x.sal), f(x.ent), f(x.sal + x.ent)]), [1, 2, 3, 4]));
+  if (d.transferencias.length) {
+    rep.append(el("p", "rep-nota", "Detalle de cada movimiento:"));
+    rep.append(tablaReporte(["Fecha", "Cuenta", "Otra cuenta / contraparte", "Concepto", "Importe"], d.transferencias.map(x => [x.fecha, x.cuenta, x.otra, x.texto, f(x.importe)]), [4]));
+  }
+  if (d.propiasUsd) rep.append(el("p", "rep-nota", d.propiasUsd + " movimiento(s) entre cuentas propias en dólares no se suman."));
+
+  rep.append(el("h2", null, "3. Cheques"));
+  const v = d.venc, g = (x, signo) => [String(x.n), f(signo * x.imp)];
+  rep.append(el("p", "rep-nota", "Con vencimiento (fecha de pago) en el período, y su estado hoy: igual que la pestaña Cheques con el filtro Vencimiento."));
+  rep.append(tablaReporte(["Cheques emitidos (propios)", "Cantidad", "Importe"], [
+    { clase: "rep-destacada", celdas: ["Vencen en el período"].concat(g(v.emit.tot, -1)) },
+    ["Ya debitados o pagados"].concat(g(v.emit.pagados, -1)),
+    ["Pendientes, sin debitar (Emitidos pendientes en la pestaña, solapa En curso)"].concat(g(v.emit.pend, -1)),
+    ["Anulados, rechazados o caducados"].concat(g(v.emit.baja, -1))
+  ], [1, 2]));
+  rep.append(tablaReporte(["Cheques de terceros (recibidos)", "Cantidad", "Importe"], [
+    { clase: "rep-destacada", celdas: ["Vencen en el período"].concat(g(v.terc.tot, 1)) },
+    ["Depositados y acreditados"].concat(g(v.terc.acred, 1)),
+    ["Endosados a proveedores"].concat(g(v.terc.endos, 1)),
+    ["Descontados"].concat(g(v.terc.desc, 1)),
+    ["Rechazados, devueltos o caducados"].concat(g(v.terc.rech, 1)),
+    ["En cartera, sin acreditar (De terceros en cartera en la pestaña, solapa En curso)"].concat(g(v.terc.cartera, 1))
+  ], [1, 2]));
+  const c = d.ch;
+  rep.append(el("p", "rep-nota", "Movimiento de cheques en el período, por la fecha de cada hecho (cualquiera sea su vencimiento):"));
+  rep.append(tablaReporte(["Concepto", "Cantidad", "Importe"], [
+    ["Emitidos (por fecha de emisión)", String(c.emitidosN), f(-c.emitidosImp)],
+    ["Emitidos debitados (por fecha de débito)", String(c.debitados.length), f(d.chEgr)],
+    ["De terceros recibidos (por fecha de ingreso)", String(c.recibidosN), f(c.recibidosImp)],
+    ["De terceros acreditados (por fecha de acreditación)", String(c.acreditados.length), f(d.chIng)],
+    ["De terceros endosados (por fecha de endoso)", String(c.endosados.length), f(c.endosados.reduce((a, x) => a + x.importe, 0))],
+    ["De terceros descontados (nominal, por fecha de descuento)", String(d.iny.descTerceros.length), f(d.iny.descTerceros.reduce((a, x) => a + x.nominal, 0))],
+    ["De terceros rechazados o caducados", String(c.rechazados.length), f(c.rechazados.reduce((a, x) => a + x.importe, 0))]
+  ], [1, 2]));
+  rep.append(el("p", "rep-nota", "Los endosados pagan a un proveedor sin pasar por el banco: no entran en ingresos ni egresos. Los cheques negociados en bolsa no entran en el flujo de cheques: van en el punto 2.2."));
+
+  rep.append(el("h2", null, "4. Saldos"));
+  const todas = d.saldos.concat([{ cuenta: "FCI (todos los bancos)", ini: d.fciIni, fin: d.fciFin }]);
+  const sinDato = "Sin saldo informado";
+  const filasSaldos = todas.map(s => [s.cuenta, s.ini === null ? sinDato : f(s.ini), s.fin === null ? sinDato : f(s.fin), s.ini === null || s.fin === null ? "" : f(s.fin - s.ini)]);
+  const conIni = todas.filter(s => s.ini !== null), conFin = todas.filter(s => s.fin !== null), ambos = todas.filter(s => s.ini !== null && s.fin !== null);
+  filasSaldos.push({ clase: "rep-total", celdas: ["Total de fondos",
+    conIni.length ? f(conIni.reduce((a, s) => a + s.ini, 0)) : sinDato, conFin.length ? f(conFin.reduce((a, s) => a + s.fin, 0)) : sinDato,
+    ambos.length ? f(ambos.reduce((a, s) => a + s.fin - s.ini, 0)) : ""] });
+  rep.append(tablaReporte(["Cuenta", "Al " + isoADma(sumarDiasIso(d.desde, -1)), "Al " + isoADma(d.hasta), "Variación"], filasSaldos, [1, 2, 3]));
+  if (todas.some(s => s.ini === null)) rep.append(el("p", "rep-nota", "\"" + sinDato + "\": no hay un saldo cargado de esa cuenta en esa fecha o antes, así que no se puede calcular su variación. La variación total suma solo las cuentas con los dos saldos."));
+
+  rep.append(el("h2", null, "5. Por semana"));
+  rep.append(tablaReporte(["Semana", "Ingresos", "Egresos", "Desfasaje", "Inyección"], d.semanas.map(s => [isoADma(s.desdeIso).substring(0, 5) + " al " + isoADma(s.hastaIso).substring(0, 5), f(s.ing), f(s.egr), s.ing + s.egr < 0 ? f(-(s.ing + s.egr)) : "-", f(s.iny)]), [1, 2, 3, 4]));
+  if (d.peoresDias.length) {
+    rep.append(el("p", "rep-nota", "Días con mayor desfasaje:"));
+    rep.append(tablaReporte(["Día", "Ingresos", "Egresos", "Desfasaje"], d.peoresDias.map(x => [isoADma(x.k), f(x.ing), f(x.egr), f(-(x.ing + x.egr))]), [1, 2, 3]));
+  }
+
+  rep.append(el("h2", null, "6. Montos más relevantes"));
+  const filaTop = x => [x.fecha, x.origen, x.texto, x.contraparte || "", f(x.importe)];
+  rep.append(el("p", "rep-nota", "Mayores egresos:"));
+  rep.append(tablaReporte(["Fecha", "Origen", "Concepto", "Contraparte", "Importe"], d.topEgr.map(filaTop), [4]));
+  rep.append(el("p", "rep-nota", "Mayores ingresos:"));
+  rep.append(tablaReporte(["Fecha", "Origen", "Concepto", "Contraparte", "Importe"], d.topIng.map(filaTop), [4]));
+  rep.append(el("p", "rep-nota", "A quién se le pagó más:"));
+  rep.append(tablaReporte(["Contraparte", "Cantidad", "Total", "% de egresos"], d.contEgr.map(x => [x.nombre, String(x.n), f(x.importe), pctTextoSimple(-x.importe, -t.egr)]), [1, 2, 3]));
+  rep.append(el("p", "rep-nota", "De quién entró más:"));
+  rep.append(tablaReporte(["Contraparte", "Cantidad", "Total", "% de ingresos"], d.contIng.map(x => [x.nombre, String(x.n), f(x.importe), pctTextoSimple(x.importe, t.ing)]), [1, 2, 3]));
+
+  rep.append(el("h2", null, "Notas"));
+  notasResumenGeneral(d).forEach(t => rep.append(el("p", "rep-nota", t)));
+  return rep;
+}
+
+function excelResumenGeneral(d) {
+  const tt = totalesResumenGeneral(d);
+  const per = isoADma(d.desde) + " al " + isoADma(d.hasta);
+  const resumen = [["Resumen general de tesorería · " + (config.empresa || "")], ["Período: " + per + " · importes en pesos"], ["Generado el " + hoyTexto() + " por " + (usuarioActual ? usuarioActual.nombre : "")], [],
+    ["Concepto", "Cant. ingresos", "Ingresos", "Cant. egresos", "Egresos", "Neto"],
+    ["Movimientos", tt.movNIng, tt.movIng, tt.movNEgr, tt.movEgr, tt.movIng + tt.movEgr],
+    ["Cheques (vencen en el período)", tt.chNIng, tt.chIng, tt.chNEgr, tt.chEgr, tt.chIng + tt.chEgr],
+    ["Total", tt.movNIng + tt.chNIng, tt.ing, tt.movNEgr + tt.chNEgr, tt.egr, tt.ing + tt.egr], [],
+    ["Desfasaje (egresos − ingresos)", tt.desfasaje], ["Inyección de fondos (total)", d.inyeccion],
+    ["Cobertura del desfasaje", tt.desfasaje > 0 ? d.inyeccion / tt.desfasaje : ""], [],
+    ["Inyección (entre cuentas propias)", "Cantidad", "Importe"],
+    ["Salidas hacia otras cuentas propias", d.transferencias.filter(x => x.importe < 0).length, d.propSal],
+    ["Entradas desde otras cuentas propias", d.transferencias.filter(x => x.importe > 0).length, d.propEnt],
+    ["Inyección (neto)", d.transferencias.length, d.inyeccion], [],
+    ["Cuenta", "Cantidad", "Salió", "Entró", "Neto"]].concat(d.porCuentaPropia.map(x => [x.nombre, x.n, x.sal, x.ent, x.sal + x.ent])).concat([[],
+    ["Cheques con vencimiento en el período (estado de hoy)", "Cantidad", "Importe"],
+    ["Emitidos: vencen en el período", d.venc.emit.tot.n, -d.venc.emit.tot.imp], ["Emitidos: debitados o pagados", d.venc.emit.pagados.n, -d.venc.emit.pagados.imp],
+    ["Emitidos: pendientes sin debitar", d.venc.emit.pend.n, -d.venc.emit.pend.imp], ["Emitidos: anulados, rechazados o caducados", d.venc.emit.baja.n, -d.venc.emit.baja.imp],
+    ["De terceros: vencen en el período", d.venc.terc.tot.n, d.venc.terc.tot.imp], ["De terceros: acreditados", d.venc.terc.acred.n, d.venc.terc.acred.imp],
+    ["De terceros: endosados", d.venc.terc.endos.n, d.venc.terc.endos.imp], ["De terceros: descontados", d.venc.terc.desc.n, d.venc.terc.desc.imp],
+    ["De terceros: rechazados o caducados", d.venc.terc.rech.n, d.venc.terc.rech.imp], ["De terceros: en cartera", d.venc.terc.cartera.n, d.venc.terc.cartera.imp], [],
+    ["Cheques por fecha de cada hecho", "Cantidad", "Importe"],
+    ["Emitidos (por emisión)", d.ch.emitidosN, -d.ch.emitidosImp], ["Emitidos debitados (por débito)", d.ch.debitados.length, d.chEgr],
+    ["De terceros recibidos (por ingreso)", d.ch.recibidosN, d.ch.recibidosImp], ["De terceros acreditados (por acreditación)", d.ch.acreditados.length, d.chIng],
+    ["De terceros endosados", d.ch.endosados.length, d.ch.endosados.reduce((a, x) => a + x.importe, 0)],
+    ["De terceros rechazados o caducados", d.ch.rechazados.length, d.ch.rechazados.reduce((a, x) => a + x.importe, 0)], [],
+    ["Notas"]]).concat(notasResumenGeneral(d).map(t => [t]));
+  const det = l => l.map(x => [x.fecha, x.origen || "", x.texto, x.contraparte || "", x.banco || "", x.importe]);
+  const H = ["Fecha", "Origen", "Concepto", "Contraparte", "Banco", "Importe"];
+  const inyFilas = [["Fecha", "Cuenta", "Otra cuenta / contraparte", "Concepto", "Importe"]].concat(d.transferencias.map(x => [x.fecha, x.cuenta, x.otra, x.texto, x.importe]));
+  const saldos = [["Cuenta", "Saldo inicial", "Saldo final", "Variación"]].concat(d.saldos.map(s => [s.cuenta, s.ini === null ? "" : s.ini, s.fin === null ? "" : s.fin, s.ini === null || s.fin === null ? "" : s.fin - s.ini]))
+    .concat([["FCI", d.fciIni === null ? "" : d.fciIni, d.fciFin === null ? "" : d.fciFin, d.fciIni === null || d.fciFin === null ? "" : d.fciFin - d.fciIni]]);
+  const semanas = [["Desde", "Hasta", "Ingresos", "Egresos", "Desfasaje", "Inyección"]].concat(d.semanas.map(s => [isoADma(s.desdeIso), isoADma(s.hastaIso), s.ing, s.egr, Math.max(0, -(s.ing + s.egr)), s.iny]));
+  descargarExcel("Resumen general " + d.desde + " a " + d.hasta, [
+    { nombre: "Resumen", filas: resumen, anchos: [52, 14, 18, 90] },
+    { nombre: "Ingresos", filas: [H].concat(det(d.p1.filter(x => x.importe > 0))), anchos: [11, 18, 40, 30, 12, 16] },
+    { nombre: "Egresos", filas: [H].concat(det(d.p1.filter(x => x.importe < 0))), anchos: [11, 18, 40, 30, 12, 16] },
+    { nombre: "Inyección", filas: inyFilas, anchos: [11, 34, 34, 40, 16] },
+    { nombre: "Saldos", filas: saldos, anchos: [36, 16, 16, 16] },
+    { nombre: "Por semana", filas: semanas, anchos: [12, 12, 16, 16, 16, 16] }
+  ]);
+}
+
+async function exportarResumenGeneral(formato) {
+  try {
+    const desde = $("repGenDesde").value, hasta = $("repGenHasta").value;
+    if (!desde || !hasta || desde > hasta) throw new Error("Revisá el período.");
+    await Promise.all([asegurarTransferencias(), asegurarCheques(), asegurarInversiones().catch(() => {}),
+      runJson("obtenerSaldos", {}).then(r => { saldosGuardados = r.saldos || []; })]);
+    const d = datosResumenGeneral(desde, hasta);
+    if (formato === "excel") excelResumenGeneral(d);
+    else if (formato === "imprimir") imprimir(reporteResumenGeneralNodo(d));
+    else {
+      const btn = $("repGenPdf");
+      btn.disabled = true;
+      btn.classList.add("is-loading");
+      try {
+        await descargarPdfDeNodo(reporteResumenGeneralNodo(d), "Resumen general " + isoADma(desde).split("/").join("-") + " al " + isoADma(hasta).split("/").join("-"));
+      } catch (e) {
+        throw new Error(msgErr(e) + ". Probá con Imprimir y elegí “Guardar como PDF”");
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove("is-loading");
+      }
+    }
+  } catch (err) {
+    toast("No se pudo generar el resumen: " + msgErr(err), "error");
+  }
+}
+
+$("repGenPdf").addEventListener("click", () => exportarResumenGeneral("pdf"));
+$("repGenExcel").addEventListener("click", () => exportarResumenGeneral("excel"));
+$("repGenImprimir").addEventListener("click", () => exportarResumenGeneral("imprimir"));
+
+// ---------------- Reporte por contraparte ----------------
+// Todo lo que se movió con un proveedor o cliente en un período, en un Excel con formato (ExcelJS): un
+// resumen y una hoja por tipo, con la misma organización que el reporte armado desde la planilla de flujo
+// de fondos. Columnas de la planilla en la app: Ordenante = Origen y Destinatario = Destino (TF y EFT);
+// en los cheques de terceros, Titular = de quién vino y Fecha de Débito = acreditación o endoso.
+// Se busca el nombre (o el CUIT) sin importar mayúsculas, tildes ni espacios.
+
+function cpCompacto(s) {
+  return normalizar(s).replace(/[^A-Z0-9]/g, "");
+}
+
+/** Arma la función que dice si un texto nombra a la contraparte. Acepta varios nombres separados por coma. */
+function cpBuscador(texto) {
+  const terminos = String(texto || "").split(",").map(t => t.trim()).filter(Boolean);
+  const nombres = terminos.map(cpCompacto).filter(t => t.length >= 3 && !/^\d+$/.test(t));
+  const cuits = terminos.map(t => soloDigitosTexto(t)).filter(t => t.length >= 8);
+  return {
+    nombres: nombres, cuits: cuits,
+    texto: v => { const c = cpCompacto(v); return !!c && nombres.some(n => c.indexOf(n) >= 0); },
+    cuit: v => { const d = soloDigitosTexto(v); return !!d && cuits.some(c => d === c); }
+  };
+}
+
+function soloDigitosTexto(s) {
+  return String(s || "").replace(/\D/g, "");
+}
+
+function cpMoneda(f) {
+  const m = normalizar(f["Moneda"] || "");
+  return m === "USD" || m.indexOf("U$") >= 0 || m.indexOf("DOLAR") >= 0 || m.indexOf("US$") >= 0 ? "USD" : "Pesos";
+}
+
+function cpPrimeraFecha(f, campos) {
+  for (let i = 0; i < campos.length; i++) { const iso = fechaAOrden(f[campos[i]]); if (iso) return iso; }
+  return "";
+}
+
+function datosContraparte(texto, desde, hasta) {
+  const b = cpBuscador(texto);
+  if (!b.nombres.length && !b.cuits.length) throw new Error("Escribí el nombre (al menos 3 letras) o el CUIT.");
+  const enRango = iso => !!iso && iso >= desde && iso <= hasta;
+  const encontrados = {};
+  const anotar = (...vals) => vals.forEach(v => { const t = String(v || "").trim(); if (t && b.texto(t)) encontrados[t] = (encontrados[t] || 0) + 1; });
+  const s = { tf: [], eft: [], rel: [], emitidos: [], endosados: [], devueltos: [], recibidos: [], cartera: [] };
+  let relCheques = 0;
+
+  transferenciasDatos.forEach(f => {
+    const principal = b.texto(f["Ordenante"]) || b.texto(f["Destinatario"]) || b.texto(f["Contraparte"]) || b.cuit(f["CUIT Destino"]);
+    const porConcepto = b.texto(f["Concepto"]) || b.texto(f["Factura Asociada"]);
+    if (!principal && !porConcepto) return;
+    if (esPropia(f) && !principal) return;
+    const iso = cpPrimeraFecha(f, ["Fecha del Movimiento", "Fecha de Carga"]);
+    if (!enRango(iso)) return;
+    anotar(f["Ordenante"], f["Destinatario"], f["Contraparte"]);
+    const x = { f: f, iso: iso };
+    if (f["Instrumento"] === "Efectivo") s.eft.push(x);
+    else (principal ? s.tf : s.rel).push(x);
+  });
+
+  chequesDatos.forEach(f => {
+    const est = normalizar(f["Estado"] || "");
+    if (f["Tipo"] === "Emitido") {
+      const a = b.texto(f["Destino"]) || b.texto(f["Titular"]) || b.cuit(f["CUIT"]);
+      if (!a) {
+        if (b.texto(f["Concepto"]) && enRango(cpPrimeraFecha(f, ["Fecha de Emisión", "Fecha de Pago"]))) relCheques++;
+        return;
+      }
+      const iso = cpPrimeraFecha(f, ["Fecha de Emisión", "Fecha de Ingreso", "Fecha de Pago"]);
+      if (enRango(iso)) { anotar(f["Destino"], f["Titular"]); s.emitidos.push({ f: f, iso: iso }); }
+      return;
+    }
+    const deElla = b.texto(f["Titular"]) || b.cuit(f["CUIT"]);
+    const aElla = b.texto(f["Destino"]);
+    if (!deElla && !aElla) return;
+    if (aElla && est.indexOf("ENDOS") === 0) {
+      const iso = cpPrimeraFecha(f, ["Fecha de Débito", "Fecha de Emisión", "Fecha de Ingreso"]);
+      if (enRango(iso)) { anotar(f["Destino"], f["Titular"]); s.endosados.push({ f: f, iso: iso }); }
+    } else if (aElla && est.indexOf("DEVOL") === 0) {
+      const iso = cpPrimeraFecha(f, ["Fecha de Débito", "Fecha de Emisión", "Fecha de Ingreso"]);
+      if (enRango(iso)) { anotar(f["Destino"], f["Titular"]); s.devueltos.push({ f: f, iso: iso }); }
+    } else if (deElla) {
+      const iso = cpPrimeraFecha(f, ["Fecha de Emisión", "Fecha de Ingreso", "Fecha de Pago"]);
+      if (enRango(iso)) { anotar(f["Titular"]); s.recibidos.push({ f: f, iso: iso }); }
+    }
+    // Los que siguen en cartera van siempre (aunque hayan entrado antes del período): son plata de hoy.
+    if (est === "EN CARTERA") s.cartera.push({ f: f, iso: cpPrimeraFecha(f, ["Fecha de Pago", "Fecha de Emisión"]) });
+  });
+  Object.keys(s).forEach(k => s[k].sort((a, c) => a.iso.localeCompare(c.iso)));
+  return { texto: texto, nombre: texto.split(",")[0].trim(), desde: desde, hasta: hasta, s: s, encontrados: encontrados, relCheques: relCheques };
+}
+
+// ----- Excel con formato (mismos colores y organización que el reporte de la planilla) -----
+const CPX = { azul: "FF0B1F3A", gris: "FF5A6577", enc: "FF1F4E79", total: "FFDDEBF7", zebra: "FFF7F9FC", borde: "FFD0D7E2" };
+const CPX_NUM = "#,##0.00;[Red]-#,##0.00";
+
+// Cheques anulados, devueltos, caducados o rechazados: se listan pero no suman en ningún total.
+function cpxSuma(f) {
+  const e = normalizar(f["Estado"] || "").trim();
+  return !/^(ANUL|DEVOL|CADUC|RECHAZ)/.test(e);
+}
+
+function cpxFecha(iso) {
+  if (!iso) return null;
+  const p = iso.split("-").map(Number);
+  return new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+}
+
+function cpxFechaDe(v) {
+  return cpxFecha(fechaAOrden(v)) || (v ? String(v) : null);
+}
+
+function cpxTitulo(ws, titulo, nota, ancho) {
+  ws.getCell("A1").value = titulo;
+  ws.getCell("A1").font = { bold: true, size: 14, color: { argb: CPX.azul } };
+  ws.getCell("A2").value = nota;
+  ws.getCell("A2").font = { italic: true, size: 9.5, color: { argb: CPX.gris } };
+  ws.getCell("A2").alignment = { wrapText: true, vertical: "top" };
+  ws.mergeCells(2, 1, 2, Math.max(2, ancho));
+  ws.getRow(2).height = 44;
+}
+
+function cpxEncabezado(ws, fila, titulos) {
+  titulos.forEach((t, j) => {
+    const c = ws.getCell(fila, j + 1);
+    c.value = t;
+    c.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: CPX.enc } };
+    c.alignment = { wrapText: true, vertical: "middle" };
+  });
+}
+
+/** Hoja de detalle: título, nota, encabezado en la fila 4, filas con zebra, filtros, totales por moneda. */
+function cpxHoja(wb, nombre, titulo, nota, cols, lista) {
+  const ws = wb.addWorksheet(nombre.substring(0, 31), { views: [{ state: "frozen", xSplit: 1, ySplit: 4 }] });
+  cpxTitulo(ws, titulo, nota, Math.min(cols.length, 12));
+  cpxEncabezado(ws, 4, cols.map(c => c[0]));
+  ws.getRow(4).height = 30;
+  cols.forEach((c, j) => { ws.getColumn(j + 1).width = c[2]; });
+  const colImp = cols.findIndex(c => c[3] === "n");
+  const tot = { Pesos: 0, USD: 0 };
+  lista.forEach((x, i) => {
+    const r = 5 + i;
+    cols.forEach((c, j) => {
+      const v = c[1](x);
+      const celda = ws.getCell(r, j + 1);
+      celda.value = v === "" || v === undefined ? null : v;
+      celda.border = { bottom: { style: "thin", color: { argb: CPX.borde } } };
+      if (c[3] === "f" && v instanceof Date) celda.numFmt = "dd/mm/yyyy";
+      if (c[3] === "n") celda.numFmt = CPX_NUM;
+      if (c[3] === "l" && v) { celda.value = { text: "Ver", hyperlink: v }; celda.font = { color: { argb: "FF1F4E79" }, underline: true }; }
+      if (i % 2) celda.fill = { type: "pattern", pattern: "solid", fgColor: { argb: CPX.zebra } };
+    });
+    if (cpxSuma(x.f)) tot[cpMoneda(x.f)] += Math.abs(parseImporte(x.f[x.f["Monto"] !== undefined ? "Monto" : "Importe"]));
+  });
+  const noSuman = lista.filter(x => !cpxSuma(x.f)).length;
+  const ultima = 4 + lista.length;
+  if (lista.length) {
+    ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: ultima, column: cols.length } };
+    let r = ultima + 2;
+    ["Pesos", "USD"].forEach(m => {
+      if (!tot[m]) return;
+      ws.getCell(r, 1).value = "Total " + m;
+      const c = ws.getCell(r, colImp + 1);
+      c.value = Math.round(tot[m] * 100) / 100;
+      c.numFmt = CPX_NUM;
+      for (let j = 1; j <= cols.length; j++) { ws.getCell(r, j).font = { bold: true }; ws.getCell(r, j).fill = { type: "pattern", pattern: "solid", fgColor: { argb: CPX.total } }; }
+      r++;
+    });
+    ws.getCell(r, 1).value = lista.length + " registro(s)" + (noSuman ? " · " + noSuman + " anulado(s), devuelto(s), caducado(s) o rechazado(s) que no suman en el total" : "");
+    ws.getCell(r, 1).font = { italic: true, size: 9.5, color: { argb: CPX.gris } };
+  } else {
+    ws.getCell(5, 1).value = "No hay registros en el período.";
+    ws.getCell(5, 1).font = { italic: true, size: 9.5, color: { argb: CPX.gris } };
+  }
+  return { tot: tot, n: lista.length };
+}
+
+function cpxSumar(lista, cond) {
+  const t = { Pesos: 0, USD: 0 };
+  lista.forEach(x => { if ((!cond || cond(x.f)) && cpxSuma(x.f)) t[cpMoneda(x.f)] += Math.abs(parseImporte(x.f["Monto"] !== undefined ? x.f["Monto"] : x.f["Importe"])); });
+  return t;
+}
+
+async function excelContraparte(d) {
+  if (!(await hayLibreria("exceljs"))) throw new Error("No se pudo cargar el generador de Excel. Revisá la conexión y probá de nuevo");
+  const s = d.s, nom = d.nombre, corto = nom.length > 14 ? nom.substring(0, 14).trim() : nom;
+  const per = isoADma(d.desde) + " al " + isoADma(d.hasta);
+  const r2 = n => Math.round(n * 100) / 100;
+  const imp = x => r2(Math.abs(parseImporte(x.f["Monto"] !== undefined ? x.f["Monto"] : x.f["Importe"])));
+  const v = campo => x => x.f[campo] || null;
+  const cuenta = f => [f["Banco"], f["Tipo de Cuenta"], f["N° de Cuenta"]].filter(Boolean).join(" ") || null;
+  const comp = x => x.f["Comprobante"] ? linkDrive(x.f["Comprobante"]) : null;
+  const eg = f => f["Condición"] === "Egreso", ing = f => f["Condición"] === "Ingreso";
+
+  const colsTf = [["Fecha", x => cpxFecha(x.iso), 12, "f"], ["ID (planilla)", x => x.f["ID Planilla"] || x.f["N° Interno"] || null, 12, ""], ["Condición", v("Condición"), 11, ""],
+    ["Importe", imp, 16, "n"], ["Moneda", x => cpMoneda(x.f), 8, ""], ["Banco / cuenta", x => cuenta(x.f), 18, ""], ["N° de operación", v("N° de Referencia"), 20, ""],
+    ["Origen", v("Ordenante"), 24, ""], ["Destino", v("Destinatario"), 24, ""], ["Concepto", v("Concepto"), 48, ""], ["Clase", v("Clase"), 14, ""],
+    ["FC asociada", v("Factura Asociada"), 18, ""], ["Persona", v("Persona"), 14, ""], ["CUIT destino", v("CUIT Destino"), 15, ""],
+    ["Banco / cuenta destino", x => [x.f["Banco Destino"], x.f["Cuenta Destino"]].filter(Boolean).join(" · ") || null, 22, ""],
+    ["Conciliación", v("Conciliación"), 14, ""], ["Comprobante", comp, 12, "l"]];
+  const colsEft = [["Fecha", x => cpxFecha(x.iso), 12, "f"], ["ID (planilla)", x => x.f["ID Planilla"] || x.f["N° Interno"] || null, 12, ""], ["Condición", v("Condición"), 11, ""],
+    ["Importe", imp, 16, "n"], ["Moneda", x => cpMoneda(x.f), 8, ""], ["Origen", v("Ordenante"), 24, ""], ["Destino", v("Destinatario"), 24, ""],
+    ["Concepto", v("Concepto"), 40, ""], ["Persona", v("Persona"), 14, ""]];
+  const colsCh = [["Fecha de emisión", x => cpxFecha(x.iso), 12, "f"], ["Fecha de vencimiento", x => cpxFechaDe(x.f["Fecha de Pago"]), 12, "f"], ["N° de cheque", v("N° de Cheque"), 12, ""],
+    ["Importe", imp, 16, "n"], ["Moneda", x => cpMoneda(x.f), 8, ""], ["Banco / cuenta", x => cuenta(x.f), 16, ""], ["Chequera", v("Chequera"), 13, ""],
+    ["Estado", v("Estado"), 11, ""], ["Fecha de débito", x => cpxFechaDe(x.f["Fecha de Débito"]), 12, "f"], ["Destino", x => x.f["Destino"] || x.f["Titular"] || null, 24, ""],
+    ["Concepto", v("Concepto"), 44, ""], ["Persona", v("Persona"), 14, ""], ["Canal / ALYC", x => [x.f["Canal"], x.f["ALYC"]].filter(Boolean).join(" · ") || null, 14, ""],
+    ["ID (planilla)", v("ID Planilla"), 12, ""], ["Conciliación", v("Conciliación"), 14, ""], ["Comprobante", comp, 12, "l"]];
+  const colsCht = titF => [[titF, x => cpxFecha(x.iso), 12, "f"], ["Fecha de emisión / ingreso", x => cpxFechaDe(x.f["Fecha de Emisión"] || x.f["Fecha de Ingreso"]), 12, "f"],
+    ["Fecha de vencimiento", x => cpxFechaDe(x.f["Fecha de Pago"]), 12, "f"], ["N° de cheque", v("N° de Cheque"), 12, ""], ["Importe", imp, 16, "n"], ["Moneda", x => cpMoneda(x.f), 8, ""],
+    ["Banco", x => x.f["Banco Emisor"] || x.f["Banco Aceptante"] || null, 13, ""], ["Estado", v("Estado"), 11, ""],
+    ["Fecha acred. / endoso", x => cpxFechaDe(x.f["Fecha de Débito"]), 12, "f"], ["Origen (de quién vino)", v("Titular"), 24, ""], ["Destino (a quién fue)", v("Destino"), 24, ""],
+    ["Concepto", v("Concepto"), 44, ""], ["Persona", v("Persona"), 14, ""], ["ID (planilla)", v("ID Planilla"), 12, ""], ["Comprobante", comp, 12, "l"]];
+
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "Tesorería";
+  const resumen = wb.addWorksheet("Resumen");
+  const hojas = [
+    ["tf", "Transferencias a " + corto, "Transferencias a " + nom, "Transferencias con " + nom + " como destino u origen, con fecha entre el " + per + ". Importe en valor absoluto; la condición dice si fue pago o cobro.", colsTf, "Pagos / cobros"],
+    ["eft", "Efectivo", "Efectivo con " + nom, "Movimientos de caja entregados a " + nom + ", recibidos de " + nom + " o con su nombre en el concepto, entre el " + per + ".", colsEft, "Entregas y cobros"],
+    ["emitidos", "Cheques emitidos a " + corto, "Cheques propios emitidos a " + nom, "Cheques propios (incluye e-cheqs) con destino " + nom + " y fecha de emisión entre el " + per + ". \"Pendiente\" = todavía no se debitó.", colsCh, "Pagado a " + nom],
+    ["endosados", "Cheques endosados a " + corto, "Cheques de terceros endosados a " + nom, "Cheques de terceros endosados a " + nom + ", con fecha de endoso entre el " + per + " (si no tiene, por fecha de ingreso). La columna Origen dice de quién vino cada cheque.", colsCht("Fecha de endoso"), "Pagado a " + nom],
+    ["devueltos", "Devueltos a " + corto, "Cheques de terceros devueltos a " + nom, "Cheques que vinieron de " + nom + " y se le devolvieron (estado Devolución), entre el " + per + ".", colsCht("Fecha de devolución"), "Devuelto a " + nom],
+    ["recibidos", "Cheques recibidos de " + corto, "Cheques de terceros recibidos de " + nom, "Cheques de terceros que vinieron de " + nom + " (compra de cheques y otros), ingresados entre el " + per + ", en cualquier estado: en cartera, depositados, endosados a otros, descontados o anulados. Los devueltos están en su propia hoja.", colsCht("Fecha de ingreso"), "Recibido de " + nom],
+    ["cartera", "En cartera hoy", "Cheques de " + nom + " en cartera hoy", "Cheques de terceros relacionados con " + nom + " que hoy siguen en cartera (sin importar cuándo entraron), ordenados por vencimiento. Es una vista: también figuran en \"Cheques recibidos\".", colsCht("Vencimiento"), "Vista (incluida arriba)"],
+    ["rel", "Transf. relacionadas", "Otras transferencias que mencionan " + nom, "Transferencias donde " + nom + " aparece solo en el concepto (por ejemplo cobranzas de alquileres o pagos a terceros por cuenta de ella), entre el " + per + ". No son pagos a ella: van aparte para no mezclarlas.", colsTf, "Solo mencionan a " + nom]
+  ];
+  const res = {};
+  hojas.forEach(h => { res[h[0]] = cpxHoja(wb, h[1], h[2], h[3], h[4], s[h[0]]); });
+
+  // ----- Resumen -----
+  const ws = resumen;
+  cpxTitulo(ws, nom + " · movimientos del " + per, "Armado el " + hoyTexto() + " con los movimientos y cheques de la app. Se busca \"" + d.texto + "\" en origen, destino, titular y concepto, sin importar mayúsculas, tildes ni espacios.", 5);
+  [46, 12, 18, 16, 24, 22].forEach((w, j) => { ws.getColumn(j + 1).width = w; });
+  let r = 4;
+  const fila = (vals, negrita, relleno) => {
+    vals.forEach((val, j) => {
+      const c = ws.getCell(r, j + 1);
+      c.value = val;
+      if (j >= 2 && typeof val === "number") c.numFmt = CPX_NUM;
+      if (negrita) c.font = { bold: true };
+      if (relleno) c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: CPX.total } };
+    });
+  };
+  const seccion = t => { ws.getCell(r, 1).value = t; ws.getCell(r, 1).font = { bold: true, color: { argb: CPX.azul } }; };
+  const nota = (t, alto) => {
+    ws.getCell(r, 1).value = t;
+    ws.getCell(r, 1).font = { italic: true, size: 9.5, color: { argb: CPX.gris } };
+    ws.getCell(r, 1).alignment = { wrapText: true, vertical: "top" };
+    ws.mergeCells(r, 1, r, 5);
+    ws.getRow(r).height = alto || 44;
+  };
+  cpxEncabezado(ws, r, ["Hoja", "Registros", "Total en pesos", "Total en USD", "Sentido"]);
+  hojas.forEach(h => { r++; fila([h[1], res[h[0]].n, r2(res[h[0]].tot.Pesos), r2(res[h[0]].tot.USD), h[5]]); });
+
+  const paraElla = x => b2.texto(x.f["Destinatario"]) || b2.cuit(x.f["CUIT Destino"]);
+  const deElla = x => b2.texto(x.f["Ordenante"]);
+  const b2 = cpBuscador(d.texto);
+  const pagado = [["Transferencias a " + nom, cpxSumar(s.tf, eg)], ["Efectivo entregado", cpxSumar(s.eft.filter(paraElla), eg)],
+    ["Cheques propios emitidos", cpxSumar(s.emitidos)], ["Cheques de terceros endosados", cpxSumar(s.endosados)]];
+  const recibido = [["Transferencias de " + nom, cpxSumar(s.tf, ing)], ["Efectivo recibido", cpxSumar(s.eft.filter(deElla), ing)], ["Cheques recibidos de " + nom, cpxSumar(s.recibidos)]];
+  const bloque = (titulo, lista, total) => {
+    r += 2; seccion(titulo); r++;
+    cpxEncabezado(ws, r, ["Concepto", "", "Pesos", "USD"]);
+    const t = { Pesos: 0, USD: 0 };
+    lista.forEach(x => { r++; fila([x[0], "", r2(x[1].Pesos), r2(x[1].USD)]); t.Pesos += x[1].Pesos; t.USD += x[1].USD; });
+    r++; fila([total, "", r2(t.Pesos), r2(t.USD)], true, true);
+  };
+  bloque("Lo que salió hacia " + nom, pagado, "Total salido hacia " + nom);
+  bloque("Lo que vino de " + nom, recibido, "Total recibido de " + nom);
+  const tDev = { Pesos: 0, USD: 0 };
+  s.devueltos.forEach(x => { tDev[cpMoneda(x.f)] += Math.abs(parseImporte(x.f["Importe"])); });
+  r++; fila(["Aparte: cheques devueltos a " + nom + " (no suman en ningún total)", "", r2(tDev.Pesos), r2(tDev.USD)]);
+  r++; nota("Ojo: si hubo compras de cheques o préstamos con " + nom + ", las transferencias y cheques que salieron y los cheques que llegaron pueden ser las dos puntas de la misma operación. La diferencia entre lo que salió y lo que vino no es un saldo de cuenta corriente: para eso hay que cruzar cada operación.");
+
+  // Por mes (pesos)
+  r += 2; seccion("Por mes (pesos)"); r++;
+  const cats = [["Transf. a " + corto, s.tf, eg], ["Efectivo a " + corto, s.eft.filter(paraElla), eg], ["Cheques emitidos", s.emitidos, null],
+    ["Cheques endosados", s.endosados, null], ["Cheques recibidos de " + corto, s.recibidos, null]];
+  cpxEncabezado(ws, r, ["Mes"].concat(cats.map(c => c[0])));
+  const meses = {};
+  ["tf", "eft", "emitidos", "endosados", "recibidos"].forEach(k => s[k].forEach(x => { if (x.iso) meses[x.iso.substring(0, 7)] = 1; }));
+  const NM = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+  Object.keys(meses).sort().forEach(m => {
+    r++;
+    const vals = [NM[Number(m.substring(5, 7)) - 1] + " " + m.substring(0, 4)];
+    cats.forEach(c => vals.push(r2(cpxSumar(c[1].filter(x => x.iso.substring(0, 7) === m), c[2]).Pesos)));
+    vals.forEach((val, j) => { const c = ws.getCell(r, j + 1); c.value = val; if (j) c.numFmt = CPX_NUM; });
+  });
+
+  // Por concepto
+  r += 2; seccion("Por concepto (todo lo del período)"); r++;
+  cpxEncabezado(ws, r, ["Concepto", "Registros", "Pesos", "USD"]);
+  const pc = {};
+  ["tf", "eft", "emitidos", "endosados", "recibidos"].forEach(k => s[k].forEach(x => {
+    if (!cpxSuma(x.f)) return;
+    const c = String(x.f["Concepto"] || "").trim() || "(sin concepto)";
+    const e = pc[c] = pc[c] || [0, 0, 0];
+    e[0]++;
+    e[cpMoneda(x.f) === "Pesos" ? 1 : 2] += Math.abs(parseImporte(x.f["Monto"] !== undefined ? x.f["Monto"] : x.f["Importe"]));
+  }));
+  Object.keys(pc).sort((a, c) => pc[c][1] - pc[a][1]).forEach(c => { r++; fila([c, pc[c][0], r2(pc[c][1]), r2(pc[c][2])]); });
+
+  // Nombres que coincidieron
+  r += 2; seccion("Nombres que coincidieron (revisá que sean todos de " + nom + ")"); r++;
+  cpxEncabezado(ws, r, ["Nombre", "Veces"]);
+  Object.keys(d.encontrados).sort((a, c) => d.encontrados[c] - d.encontrados[a]).forEach(n => { r++; fila([n, d.encontrados[n]]); });
+  if (d.relCheques) { r += 2; nota("Además hay " + d.relCheques + " cheque(s) propio(s) del período pagados a otros que mencionan a " + nom + " solo en el concepto; no entran en las hojas.", 30); }
+  r += 2; nota("Si " + nom + " figura con otro nombre, buscalo de nuevo con los dos separados por coma (por ejemplo: Polo 52, Fideicomiso Polo).", 30);
+
+  const buf = await wb.xlsx.writeBuffer();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  a.download = nombreSeguroArchivo(nom + " - " + isoADma(d.desde).split("/").join("-") + " al " + isoADma(d.hasta).split("/").join("-")) + ".xlsx";
+  document.body.append(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  toast("Excel generado: " + a.download, "ok");
+}
+
+async function exportarContraparte() {
+  const btn = $("repCpExcel");
+  try {
+    const texto = $("repCpTexto").value.trim();
+    const desde = $("repCpDesde").value, hasta = $("repCpHasta").value;
+    if (!texto) throw new Error("Escribí el nombre o el CUIT de la contraparte.");
+    if (!desde || !hasta || desde > hasta) throw new Error("Revisá el período.");
+    btn.disabled = true;
+    btn.classList.add("is-loading");
+    await Promise.all([asegurarTransferencias(), asegurarCheques()]);
+    const d = datosContraparte(texto, desde, hasta);
+    const s = d.s;
+    const n = s.tf.length + s.eft.length + s.emitidos.length + s.endosados.length + s.devueltos.length + s.recibidos.length + s.cartera.length + s.rel.length;
+    $("repCpInfo").textContent = n ? s.tf.length + " transferencia(s), " + s.eft.length + " de efectivo, " + s.emitidos.length + " cheque(s) emitido(s), " + s.endosados.length + " endosado(s), " +
+      s.devueltos.length + " devuelto(s), " + s.recibidos.length + " recibido(s) de ella (" + s.cartera.length + " en cartera hoy) y " + s.rel.length + " transferencia(s) relacionada(s)."
+      : "No encontré nada con ese nombre en el período. Probá con otra forma de escribirlo o con el CUIT.";
+    if (n) await excelContraparte(d);
+  } catch (err) {
+    toast("No se pudo generar el reporte: " + msgErr(err), "error");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("is-loading");
+  }
+}
+
+$("repCpExcel").addEventListener("click", exportarContraparte);
+
+// Período rápido: desde N meses atrás (o el 1/1, o todo) hasta hoy. Las fechas se pueden cambiar a mano igual.
+function cpIso(d) {
+  return d.getFullYear() + "-" + dosDigitos(d.getMonth() + 1) + "-" + dosDigitos(d.getDate());
+}
+document.querySelectorAll("[data-cp-meses]").forEach(b => b.addEventListener("click", () => {
+  const v = b.dataset.cpMeses, hoy = new Date();
+  const desde = v === "anio" ? new Date(hoy.getFullYear(), 0, 1) : v === "todo" ? new Date(2000, 0, 1)
+    : new Date(hoy.getFullYear(), hoy.getMonth() - Number(v), hoy.getDate());
+  $("repCpDesde").value = cpIso(desde);
+  $("repCpHasta").value = cpIso(hoy);
+}));
+
+// Sugerencias de nombres: los destinatarios, ordenantes, titulares y destinos de tus movimientos y cheques
+// (los más usados primero). Se arman la primera vez que se entra al campo.
+let cpSugerenciasListas = false;
+$("repCpTexto").addEventListener("focus", async () => {
+  if (cpSugerenciasListas) return;
+  cpSugerenciasListas = true;
+  try {
+    await Promise.all([asegurarTransferencias(), asegurarCheques()]);
+    const cuenta = {}, nombre = {};
+    const sumar = v => {
+      const t = String(v || "").trim();
+      const k = cpCompacto(t);
+      if (k.length < 3 || /^\d+$/.test(k)) return;
+      cuenta[k] = (cuenta[k] || 0) + 1;
+      if (!nombre[k]) nombre[k] = t;
+    };
+    transferenciasDatos.forEach(f => { if (!esPropia(f)) ["Destinatario", "Ordenante", "Contraparte"].forEach(c => sumar(f[c])); });
+    chequesDatos.forEach(f => ["Titular", "Destino"].forEach(c => sumar(f[c])));
+    const lista = $("repCpLista");
+    lista.replaceChildren();
+    Object.keys(cuenta).sort((a, b) => cuenta[b] - cuenta[a]).slice(0, 400).forEach(k => {
+      const o = document.createElement("option");
+      o.value = nombre[k];
+      lista.append(o);
+    });
+  } catch (e) { cpSugerenciasListas = false; }
+});
+$("repCpTexto").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); exportarContraparte(); } });
+
+// ---------------- Resumen general y flujo de saldos por cuenta ----------------
+// Un Excel con formato (ExcelJS, mismo estilo que el de contraparte):
+//  - Resumen: saldo inicial y final de cada cuenta, ingresos y egresos, por mes, y lo principal de rubros,
+//    proveedores y clientes.
+//  - Por rubro, Proveedores, Clientes y Por medio de pago: la distribución completa.
+//  - Una hoja por cuenta con su flujo de saldo (el mismo cálculo que el Libro banco).
+//  - Detalle: todos los movimientos del período con su rubro.
+// Qué cuenta como ingreso o egreso (sin contar dos veces): transferencias y efectivo (sin los movimientos entre
+// cuentas propias ni las líneas del extracto bancario), cheques propios (por la fecha de débito o de pago),
+// cheques de terceros recibidos (ingreso, de quien lo dio) y endosados (egreso, a quien se lo dimos). Depositar
+// un cheque de terceros no es un ingreso nuevo: ya se contó al recibirlo.
+// El rubro sale de la columna Clase de la planilla si la tiene; si no, de reglas por palabras del concepto y de
+// la contraparte (RG_RUBROS). Es una estimación: lo que no encaja queda en "Otros / sin clasificar".
+const RG_RUBROS = [
+  ["Impuestos y tasas", ["AFIP", "ARCA", "IIBB", "INGRESOS BRUTOS", "IMPUESTO", "SICORE", "GANANCIAS", "MONOTRIBUTO", "RENTAS", "MUNICIPAL", "TASA ", "SELLOS", "PERCEPCION", "RETENCION", "F931", "AUTONOMOS"]],
+  ["Sueldos y personal", ["SUELDO", "AGUINALDO", "CHANGARIN", "JORNAL", "CARGAS SOCIALES", "SINDICATO", "VACACIONES", "EMPLEAD", "LIQUIDACION FINAL", "PERSONAL"]],
+  ["Honorarios", ["HONORARIO", "TASACION", "ESTUDIO "]],
+  ["Campo: granos", ["SOJA", "MAIZ", "TRIGO", "GIRASOL", "SORGO", "GRANOS", "FIJACION", "CEREAL", "CAMPANA"]],
+  ["Campo: insumos", ["SEMILLA", "AGROQUIM", "FERTILIZ", "INSUMO", "HERBICIDA", "GLIFOSATO", "BIDON", "CORTEVA", "UNION AGRICOLA", "AGROFINA", "BOLSAS"]],
+  ["Campo: labores y contratistas", ["TRILLA", "SIEMBRA", "FUMIGAD", "PULVERIZ", "COSECHA", "CARPID", "LABOR", "CONTRATISTA", "PICADO", "ENROLLAD", "ARADA", "DESMALEZ", "CORTE DE PASTO"]],
+  ["Fletes", ["FLETE", "TRANSPORTE", "CARGA", "DESCARGA", "ACARREO"]],
+  ["Combustible", ["GASOIL", "COMBUSTIBLE", "NAFTA", "YPF RUTA", "SURTIDOR"]],
+  ["Vehículos", ["AMAROK", "TOYOTA", "CAMIONETA", "CUBIERTA", "NEUMATICO", "COCHERA", "VOLKSWAGEN", "PATENTE", "TRACTOR"]],
+  ["Alquileres y arrendamientos", ["ALQUILER", "ARRENDAMIENTO", "EXPENSAS"]],
+  ["Mantenimiento y reparaciones", ["ARREGLO", "REPUESTO", "SERVICE", "MANTENIMIENTO", "REPARACION", "MATERIALES", "LIMPIEZA", "GOMERIA", "TALLER"]],
+  ["Inmuebles e inversiones", ["COMPRA CASA", "VENTA CASA", "TERRENO", "GALPON", "INMUEBLE", "LOTE", "CONSTRUCCION", "ESCRITURA", "FIDEICOMISO", "OBRA"]],
+  ["Financiero: cheques, préstamos y FCI", ["CHEQUE", "ESPEJO", "BOLSA", "CAUCION", "PRESTAMO", "ROLEO", "ROLLEO", "DESCUENTO", "INTERES", "FCI", "PLAZO FIJO", "CAPITAL", "DIVISA", "DOLAR", "CAMBIO", "DEUDA", "CUOTA", "VALORES", " ALIC ", " ALYC", "VENTA USD", "COMPRA USD", " MEP "]],
+  ["Tarjetas, servicios y seguros", ["TARJETA", "VISA", "MASTERCARD", "SERVICIO", "LUZ", "EPEC", "AGUA", "INTERNET", "TELEFON", "CELULAR", "SEGURO", "GAS NATURAL"]],
+  ["Cámara", ["CAMARA"]],
+  ["Oficina y administración", ["OFICINA", "LIBRERIA", "PAPELERIA", "SISTEMA", "SOFTWARE", "CONTADOR", "ESCRIBAN", "GESTORIA", "GESTORA"]],
+  ["Viajes y alojamiento", ["ALOJAMIENTO", "HOTEL", "VIAJE", "PASAJE", "VIATICO"]],
+  ["Caja chica y gastos personales", ["CAJA CHICA", "PERSONALES", "GASTOS VARIOS", "RETIRO", "PEDIDOS YA"]],
+  ["Campo: otros", ["CAMPO", " HAS ", "HECTAREA", "ESTANCIA"]]
+];
+const RG_CLASES = { "CAMPO": "Campo (según la planilla)", "PERSONAL": "Sueldos y personal", "FINANCIERO": "Financiero: cheques, préstamos y FCI", "CAMARA": "Cámara", "MANTENIMIENTOS": "Mantenimiento y reparaciones" };
+
+function rgRubro(clase, concepto, contraparte, persona) {
+  const c = normalizar(clase || "").trim();
+  if (c) return { rubro: RG_CLASES[c] || (clase.charAt(0).toUpperCase() + clase.slice(1)), segun: "Clase" };
+  const buscar = texto => {
+    const t = " " + normalizar(texto).replace(/[^A-Z0-9| ]/g, " ") + " ";
+    for (let i = 0; i < RG_RUBROS.length; i++) if (RG_RUBROS[i][1].some(p => t.indexOf(p) >= 0)) return RG_RUBROS[i][0];
+    return "";
+  };
+  // "Espejo cheques Bancor 2746-2765 - Gastos de entrega Volkswagen": la primera parte es el medio de pago,
+  // no el rubro. Primero se busca sin las partes que solo dicen cómo se pagó; si no aparece nada, con todo.
+  const partes = String(concepto || "").split(" - ");
+  const propias = partes.filter(x => !/^(ESPEJO|CHEQUES? (ESPEJO|VIA BOLSA)|COMPRA (DE )?CHEQUES?|.*CHEQUES ESPEJOS?)/.test(normalizar(x).trim()));
+  const hallado = (propias.length && propias.length < partes.length ? buscar(propias.join(" | ") + " | " + (contraparte || "")) : "") ||
+    buscar((concepto || "") + " | " + (contraparte || ""));
+  if (hallado) return { rubro: hallado, segun: "Regla" };
+  if (persona && contraparte && cpCompacto(persona) === cpCompacto(contraparte)) return { rubro: "Movimientos con el titular", segun: "Regla" };
+  return { rubro: "Otros / sin clasificar", segun: "" };
+}
+
+/** Todos los ingresos y egresos del período, una vez cada uno. */
+function rgMovimientos(desde, hasta) {
+  const out = [];
+  const en = iso => !!iso && iso >= desde && iso <= hasta;
+  transferenciasDatos.forEach(f => {
+    if (esPropia(f) || f["Origen"] === "Resumen") return;
+    const iso = fechaAOrden(fechaMov(f));
+    if (!en(iso)) return;
+    const ing = f["Condición"] === "Ingreso";
+    const contra = ing ? (f["Ordenante"] || f["Contraparte"] || "") : (f["Destinatario"] || f["Contraparte"] || "");
+    const r = rgRubro(f["Clase"], f["Concepto"], contra, f["Persona"]);
+    const cta = cuentaDeFila(f);
+    out.push({ iso: iso, sentido: ing ? "Ingreso" : "Egreso", importe: Math.abs(parseImporte(f["Monto"])), moneda: cpMoneda(f),
+      medio: f["Instrumento"] === "Efectivo" ? "Efectivo" : "Transferencia", contraparte: contra.trim(), concepto: f["Concepto"] || "",
+      rubro: r.rubro, segun: r.segun, cuenta: cta ? cta["Banco"] + " · " + etiquetaCuenta(cta) : (f["Instrumento"] === "Efectivo" ? "Caja (efectivo)" : (f["Banco"] || "")),
+      ref: f["ID Planilla"] || f["N° Interno"] || "", estado: f["Estado"] || "" });
+  });
+  chequesDatos.forEach(c => {
+    const est = normalizar(c["Estado"] || "").trim();
+    const imp = Math.abs(parseImporte(c["Importe"]));
+    const cta = cuentaDeFila(c);
+    const base = { importe: imp, moneda: cpMoneda(c), concepto: c["Concepto"] || "", ref: c["ID Planilla"] || ("N° " + c["N° de Cheque"]), estado: c["Estado"] || "" };
+    if (c["Tipo"] === "Emitido") {
+      if (["ANULADO", "CADUCADO", "RECHAZADO"].indexOf(est) >= 0) return;
+      const deb = debitoDeCheque(c);
+      const iso = deb ? deb.iso : fechaAOrden(c["Fecha de Pago"] || c["Fecha de Emisión"]);
+      if (!en(iso)) return;
+      const contra = (c["Destino"] || c["Titular"] || "").trim();
+      const r = rgRubro("", c["Concepto"], contra, c["Persona"]);
+      out.push(Object.assign({ iso: iso, sentido: "Egreso", medio: c["Canal"] === "Bolsa" ? "Cheque propio (bolsa)" : "Cheque propio", contraparte: contra,
+        rubro: r.rubro, segun: r.segun, cuenta: cta ? cta["Banco"] + " · " + etiquetaCuenta(cta) : (c["Banco"] || "") }, base));
+      return;
+    }
+    if (["ANULADO"].indexOf(est) >= 0) return;
+    // Recibido: ingreso de quien lo dio.
+    const isoRec = fechaAOrden(c["Fecha de Ingreso"] || c["Fecha de Emisión"]);
+    if (en(isoRec) && est !== "DEVOLUCION") {
+      const contra = (c["Titular"] || "").trim();
+      const r = rgRubro("", c["Concepto"], contra, c["Persona"]);
+      out.push(Object.assign({ iso: isoRec, sentido: "Ingreso", medio: "Cheque de terceros recibido", contraparte: contra, rubro: r.rubro, segun: r.segun, cuenta: "Cartera de cheques" }, base));
+    }
+    // Endosado: egreso a quien se lo dimos.
+    if (est === "ENDOSADO" && c["Destino"]) {
+      const iso = fechaAOrden(c["Fecha de Débito"] || c["Fecha de Pago"]);
+      if (en(iso)) {
+        const contra = c["Destino"].trim();
+        const r = rgRubro("", c["Concepto"], contra, c["Persona"]);
+        out.push(Object.assign({ iso: iso, sentido: "Egreso", medio: "Cheque de terceros endosado", contraparte: contra, rubro: r.rubro, segun: r.segun, cuenta: "Cartera de cheques" }, base));
+      }
+    }
+  });
+  return out.sort((a, b) => a.iso.localeCompare(b.iso));
+}
+
+/** Flujo de saldo de cada cuenta (mismo cálculo que el Libro banco). */
+function rgCuentas(desde, hasta, fuente) {
+  return catalogo.cuentas.map(cuenta => {
+    const todas = partidasLibroBanco(cuenta, fuente);
+    const base = ultimoSaldo(cuenta, sumarDiasIso(desde, -1));
+    let saldoIni = null;
+    if (base) {
+      const bIso = fechaAOrden(base["Fecha"]);
+      saldoIni = parseImporte(base["Saldo"]) + todas.filter(m => m.iso > bIso && m.iso < desde).reduce((a, m) => a + m.importe, 0);
+    }
+    const periodo = todas.filter(m => m.iso >= desde && m.iso <= hasta);
+    let saldo = saldoIni === null ? 0 : saldoIni;
+    periodo.forEach(m => { saldo += m.importe; m.saldo = saldo; m.rubro = rgRubro("", m.concepto, m.contraparte, "").rubro; });
+    return { cuenta: cuenta, moneda: cuenta["Moneda"] === "USD" ? "USD" : "Pesos", saldoIni: saldoIni, saldoFin: saldo, filas: periodo,
+      creditos: periodo.filter(m => m.importe > 0).reduce((a, m) => a + m.importe, 0), debitos: periodo.filter(m => m.importe < 0).reduce((a, m) => a - m.importe, 0) };
+  }).filter(c => c.filas.length || c.saldoIni !== null);
+}
+
+/** Agrupa por una clave: {clave, nombre, n, Pesos, USD, primero, ultimo, porMedio, porRubro}. */
+function rgAgrupar(lista, clave, nombreDe) {
+  const g = {};
+  lista.forEach(m => {
+    const k = clave(m) || "(sin dato)";
+    const x = g[k] = g[k] || { nombre: nombreDe ? nombreDe(m) : k, nombres: {}, n: 0, Pesos: 0, USD: 0, primero: m.iso, ultimo: m.iso, porMedio: {}, porRubro: {} };
+    x.n++; x[m.moneda] += m.importe;
+    if (m.iso < x.primero) x.primero = m.iso;
+    if (m.iso > x.ultimo) x.ultimo = m.iso;
+    x.porMedio[m.medio] = (x.porMedio[m.medio] || 0) + 1;
+    x.porRubro[m.rubro] = (x.porRubro[m.rubro] || 0) + m.importe;
+    if (nombreDe) { const nm = nombreDe(m); x.nombres[nm] = (x.nombres[nm] || 0) + 1; }
+  });
+  return Object.keys(g).map(k => {
+    const x = g[k];
+    if (nombreDe) x.nombre = Object.keys(x.nombres).sort((a, b) => x.nombres[b] - x.nombres[a])[0];
+    x.medios = Object.keys(x.porMedio).sort((a, b) => x.porMedio[b] - x.porMedio[a]).join(", ");
+    x.rubroPrincipal = Object.keys(x.porRubro).sort((a, b) => x.porRubro[b] - x.porRubro[a])[0] || "";
+    return x;
+  }).sort((a, b) => b.Pesos - a.Pesos || b.USD - a.USD);
+}
+
+/** Tabla con el estilo de los reportes: encabezado en la fila r; formatos por columna ("n" importe, "p" %, "f" fecha). */
+function rgTabla(ws, r, titulos, filas, formatos, total) {
+  cpxEncabezado(ws, r, titulos);
+  filas.forEach((f, i) => {
+    r++;
+    f.forEach((v, j) => {
+      const c = ws.getCell(r, j + 1);
+      c.value = v === "" || v === undefined ? null : v;
+      const fmt = formatos[j];
+      if (fmt === "n") c.numFmt = CPX_NUM;
+      if (fmt === "p") c.numFmt = "0.0%";
+      if (fmt === "f" && v instanceof Date) c.numFmt = "dd/mm/yyyy";
+      c.border = { bottom: { style: "thin", color: { argb: CPX.borde } } };
+      if (i % 2) c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: CPX.zebra } };
+    });
+  });
+  if (total) {
+    r++;
+    total.forEach((v, j) => {
+      const c = ws.getCell(r, j + 1);
+      c.value = v === "" ? null : v;
+      if (formatos[j] === "n") c.numFmt = CPX_NUM;
+      if (formatos[j] === "p") c.numFmt = "0.0%";
+      c.font = { bold: true };
+      c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: CPX.total } };
+    });
+  }
+  return r;
+}
+
+function rgSeccion(ws, r, texto) {
+  ws.getCell(r, 1).value = texto;
+  ws.getCell(r, 1).font = { bold: true, size: 12, color: { argb: CPX.azul } };
+}
+
+function rgNota(ws, r, texto, hasta) {
+  ws.getCell(r, 1).value = texto;
+  ws.getCell(r, 1).font = { italic: true, size: 9.5, color: { argb: CPX.gris } };
+  ws.getCell(r, 1).alignment = { wrapText: true, vertical: "top" };
+  ws.mergeCells(r, 1, r, hasta || 6);
+  ws.getRow(r).height = 32;
+}
+
+async function excelResumenGeneralFlujo(desde, hasta, fuente) {
+  if (!(await hayLibreria("exceljs"))) throw new Error("No se pudo cargar el generador de Excel. Revisá la conexión y probá de nuevo");
+  const movs = rgMovimientos(desde, hasta);
+  const ctas = rgCuentas(desde, hasta, fuente);
+  const per = isoADma(desde) + " al " + isoADma(hasta);
+  const r2 = n => Math.round(n * 100) / 100;
+  const fecha = iso => cpxFecha(iso);
+  const ing = movs.filter(m => m.sentido === "Ingreso"), egr = movs.filter(m => m.sentido === "Egreso");
+  const suma = (l, mon) => l.filter(m => m.moneda === mon).reduce((a, m) => a + m.importe, 0);
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "Tesorería";
+  const empresa = (typeof config !== "undefined" && config && config.empresa) || "";
+
+  // ----- Resumen -----
+  const ws = wb.addWorksheet("Resumen");
+  cpxTitulo(ws, "Resumen general" + (empresa ? " · " + empresa : "") + " · " + per,
+    "Armado el " + hoyTexto() + ". Saldos por cuenta " + (fuente === "banco" ? "según el extracto bancario" : "según los registros propios") + " (mismo cálculo que el Libro banco). " +
+    "Ingresos y egresos: transferencias, efectivo, cheques propios y cheques de terceros recibidos y endosados, sin los movimientos entre cuentas propias. Pesos y dólares van siempre por separado.", 7);
+  [44, 14, 18, 18, 18, 18, 12].forEach((w, j) => { ws.getColumn(j + 1).width = w; });
+  let r = 4;
+  rgSeccion(ws, r, "Saldos por cuenta"); r++;
+  const filasCta = ctas.map(c => [c.cuenta["Banco"] + " · " + etiquetaCuenta(c.cuenta), c.moneda, c.saldoIni === null ? "Sin saldo informado" : r2(c.saldoIni), r2(c.creditos), r2(c.debitos), r2(c.saldoFin), c.filas.length]);
+  r = rgTabla(ws, r, ["Cuenta", "Moneda", "Saldo inicial", "Créditos", "Débitos", "Saldo final", "Movimientos"], filasCta, ["", "", "n", "n", "n", "n", ""]);
+  ["Pesos", "USD"].forEach(mon => {
+    const l = ctas.filter(c => c.moneda === mon);
+    if (!l.length) return;
+    r++;
+    const vals = ["Total cuentas en " + (mon === "Pesos" ? "pesos" : "dólares"), mon, r2(l.reduce((a, c) => a + (c.saldoIni || 0), 0)), r2(l.reduce((a, c) => a + c.creditos, 0)),
+      r2(l.reduce((a, c) => a + c.debitos, 0)), r2(l.reduce((a, c) => a + c.saldoFin, 0)), l.reduce((a, c) => a + c.filas.length, 0)];
+    vals.forEach((v, j) => { const c = ws.getCell(r, j + 1); c.value = v; if (j >= 2 && j <= 5) c.numFmt = CPX_NUM; c.font = { bold: true }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: CPX.total } }; });
+  });
+  if (ctas.some(c => c.saldoIni === null)) { r++; rgNota(ws, r, "Las cuentas \"Sin saldo informado\" no tienen un saldo cargado antes del período: su saldo final parte de cero. Cargá un saldo en Saldos y flujo para que cierre.", 7); }
+
+  r += 2; rgSeccion(ws, r, "Ingresos y egresos del período"); r++;
+  const filasIE = ["Pesos", "USD"].filter(m => suma(movs, m)).map(m => [m === "Pesos" ? "Pesos" : "Dólares", r2(suma(ing, m)), r2(suma(egr, m)), r2(suma(ing, m) - suma(egr, m)), ing.filter(x => x.moneda === m).length + egr.filter(x => x.moneda === m).length]);
+  r = rgTabla(ws, r, ["Moneda", "Ingresos", "Egresos", "Neto", "Movimientos"], filasIE, ["", "n", "n", "n", ""]);
+
+  r += 2; rgSeccion(ws, r, "Por mes"); r++;
+  const meses = {};
+  movs.forEach(m => { const k = m.iso.substring(0, 7); const x = meses[k] = meses[k] || { iP: 0, eP: 0, iU: 0, eU: 0 }; x[(m.sentido === "Ingreso" ? "i" : "e") + (m.moneda === "Pesos" ? "P" : "U")] += m.importe; });
+  const NM = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+  r = rgTabla(ws, r, ["Mes", "Ingresos $", "Egresos $", "Neto $", "Ingresos US$", "Egresos US$", "Neto US$"],
+    Object.keys(meses).sort().map(k => { const x = meses[k]; return [NM[+k.substring(5, 7) - 1] + " " + k.substring(0, 4), r2(x.iP), r2(x.eP), r2(x.iP - x.eP), r2(x.iU), r2(x.eU), r2(x.iU - x.eU)]; }),
+    ["", "n", "n", "n", "n", "n", "n"]);
+
+  const rubrosE = rgAgrupar(egr, m => m.rubro), rubrosI = rgAgrupar(ing, m => m.rubro);
+  const totE = suma(egr, "Pesos"), totI = suma(ing, "Pesos");
+  r += 2; rgSeccion(ws, r, "Egresos por rubro (los 10 mayores, pesos)"); r++;
+  r = rgTabla(ws, r, ["Rubro", "Movimientos", "Pesos", "% del total", "US$"], rubrosE.slice(0, 10).map(x => [x.nombre, x.n, r2(x.Pesos), totE ? x.Pesos / totE : 0, r2(x.USD)]), ["", "", "n", "p", "n"]);
+  const provs = rgAgrupar(egr, m => cpCompacto(m.contraparte), m => m.contraparte || "(sin dato)");
+  const clis = rgAgrupar(ing, m => cpCompacto(m.contraparte), m => m.contraparte || "(sin dato)");
+  r += 2; rgSeccion(ws, r, "Proveedores: a quién más se le pagó (los 15 mayores)"); r++;
+  r = rgTabla(ws, r, ["Proveedor", "Pagos", "Pesos", "% del total", "US$", "Rubro principal"], provs.slice(0, 15).map(x => [x.nombre, x.n, r2(x.Pesos), totE ? x.Pesos / totE : 0, r2(x.USD), x.rubroPrincipal]), ["", "", "n", "p", "n", ""]);
+  r += 2; rgSeccion(ws, r, "Clientes: de quién más se cobró (los 15 mayores)"); r++;
+  r = rgTabla(ws, r, ["Cliente / origen", "Cobros", "Pesos", "% del total", "US$", "Rubro principal"], clis.slice(0, 15).map(x => [x.nombre, x.n, r2(x.Pesos), totI ? x.Pesos / totI : 0, r2(x.USD), x.rubroPrincipal]), ["", "", "n", "p", "n", ""]);
+  r += 2; rgNota(ws, r, "Los rubros salen de la columna Clase de la planilla cuando la tiene y, si no, de palabras del concepto y de la contraparte (por ejemplo \"trilla\" → Campo: labores; \"AFIP\" → Impuestos). Es una estimación: revisá \"Otros / sin clasificar\" en la hoja Por rubro.", 7);
+
+  // ----- Por rubro -----
+  const wr = wb.addWorksheet("Por rubro", { views: [{ state: "frozen", ySplit: 4 }] });
+  cpxTitulo(wr, "Distribución por rubro · " + per, "Egresos e ingresos de cada rubro. El % es sobre el total en pesos de cada lado. \"Según\" dice cuántos movimientos se clasificaron por la columna Clase y cuántos por reglas.", 8);
+  [40, 12, 18, 12, 18, 12, 16, 16].forEach((w, j) => { wr.getColumn(j + 1).width = w; });
+  const nombresR = {};
+  rubrosE.concat(rubrosI).forEach(x => { nombresR[x.nombre] = 1; });
+  const filasR = Object.keys(nombresR).map(n => {
+    const e = rubrosE.find(x => x.nombre === n) || { n: 0, Pesos: 0, USD: 0 }, i = rubrosI.find(x => x.nombre === n) || { n: 0, Pesos: 0, USD: 0 };
+    const deClase = movs.filter(m => m.rubro === n && m.segun === "Clase").length;
+    return [n, e.n + i.n, r2(e.Pesos), totE ? e.Pesos / totE : 0, r2(i.Pesos), totI ? i.Pesos / totI : 0, r2(e.USD + i.USD), deClase ? deClase + " por Clase" : "reglas"];
+  }).sort((a, b) => b[2] - a[2]);
+  rgTabla(wr, 4, ["Rubro", "Movimientos", "Egresos $", "% egresos", "Ingresos $", "% ingresos", "US$ (ambos)", "Según"], filasR, ["", "", "n", "p", "n", "p", "n", ""],
+    ["Total", movs.length, r2(totE), totE ? 1 : 0, r2(totI), totI ? 1 : 0, r2(suma(movs, "USD")), ""]);
+  wr.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4 + filasR.length, column: 8 } };
+
+  // ----- Proveedores y clientes -----
+  const hojaContra = (nombre, titulo, nota, lista, total, col) => {
+    const w = wb.addWorksheet(nombre, { views: [{ state: "frozen", xSplit: 1, ySplit: 4 }] });
+    cpxTitulo(w, titulo, nota, 9);
+    [40, 10, 18, 11, 16, 13, 13, 34, 32].forEach((x, j) => { w.getColumn(j + 1).width = x; });
+    const fin = rgTabla(w, 4, [col, "Cantidad", "Pesos", "% del total", "US$", "Primera", "Última", "Rubro principal", "Medios"],
+      lista.map(x => [x.nombre, x.n, r2(x.Pesos), total ? x.Pesos / total : 0, r2(x.USD), fecha(x.primero), fecha(x.ultimo), x.rubroPrincipal, x.medios]),
+      ["", "", "n", "p", "n", "f", "f", "", ""], ["Total (" + lista.length + ")", lista.reduce((a, x) => a + x.n, 0), r2(lista.reduce((a, x) => a + x.Pesos, 0)), total ? 1 : 0, r2(lista.reduce((a, x) => a + x.USD, 0)), "", "", "", ""]);
+    w.autoFilter = { from: { row: 4, column: 1 }, to: { row: fin - 1, column: 9 } };
+  };
+  hojaContra("Proveedores", "Proveedores · " + per, "A quién se le pagó en el período: transferencias, efectivo, cheques propios y cheques de terceros endosados. Los nombres escritos distinto (mayúsculas, espacios, tildes) se juntan.", provs, totE, "Proveedor");
+  hojaContra("Clientes", "Clientes y orígenes de fondos · " + per, "De quién se cobró en el período: transferencias, efectivo y cheques de terceros recibidos.", clis, totI, "Cliente / origen");
+
+  // ----- Por medio de pago -----
+  const wm = wb.addWorksheet("Por medio de pago");
+  cpxTitulo(wm, "Por medio de pago · " + per, "Cuánto entró y salió por cada medio.", 6);
+  [34, 12, 18, 18, 16, 16].forEach((x, j) => { wm.getColumn(j + 1).width = x; });
+  const medios = {};
+  movs.forEach(m => { const x = medios[m.medio] = medios[m.medio] || { n: 0, iP: 0, eP: 0, iU: 0, eU: 0 }; x.n++; x[(m.sentido === "Ingreso" ? "i" : "e") + (m.moneda === "Pesos" ? "P" : "U")] += m.importe; });
+  rgTabla(wm, 4, ["Medio", "Movimientos", "Ingresos $", "Egresos $", "Ingresos US$", "Egresos US$"],
+    Object.keys(medios).sort((a, b) => (medios[b].iP + medios[b].eP) - (medios[a].iP + medios[a].eP)).map(k => { const x = medios[k]; return [k, x.n, r2(x.iP), r2(x.eP), r2(x.iU), r2(x.eU)]; }),
+    ["", "", "n", "n", "n", "n"]);
+
+  // ----- Una hoja por cuenta -----
+  const usados = {};
+  ctas.forEach(c => {
+    // Nombre de la hoja: banco, CC o CA y los últimos dígitos de la cuenta (Excel admite 31 caracteres).
+    const tipoC = /corriente/i.test(c.cuenta["Tipo de Cuenta"] || "") ? "CC" : /ahorro/i.test(c.cuenta["Tipo de Cuenta"] || "") ? "CA" : "";
+    const numC = String(c.cuenta["N° de Cuenta"] || "").replace(/\D/g, "").slice(-6);
+    let nom = [c.cuenta["Banco"], tipoC, numC, c.moneda === "USD" ? "USD" : ""].filter(Boolean).join(" ").replace(/[\\/?*[\]:]/g, " ").replace(/\s+/g, " ").trim().substring(0, 28);
+    while (usados[nom]) nom = nom.substring(0, 26) + " " + (usados[nom]++ + 1);
+    usados[nom] = 1;
+    const w = wb.addWorksheet(nom, { views: [{ state: "frozen", xSplit: 1, ySplit: 4 }] });
+    cpxTitulo(w, "Flujo de saldo · " + c.cuenta["Banco"] + " · " + etiquetaCuenta(c.cuenta), "Del " + per + ", " + (fuente === "banco" ? "según el extracto bancario" : "según los registros propios (comprobantes, cargas manuales y cheques)") +
+      ". Parte del último saldo informado antes del período." + (c.saldoIni === null ? " ATENCIÓN: no hay saldo informado antes del período, los saldos parten de cero." : ""), 11);
+    [12, 10, 44, 30, 26, 18, 16, 16, 18, 14, 12].forEach((x, j) => { w.getColumn(j + 1).width = x; });
+    const filas = [[null, null, "Saldo inicial", null, null, null, null, null, c.saldoIni === null ? 0 : r2(c.saldoIni), null, null]];
+    c.filas.forEach(m => filas.push([fecha(m.iso), m.interno || null, m.concepto, m.contraparte, m.rubro, m.referencia || null, m.importe < 0 ? r2(-m.importe) : null, m.importe > 0 ? r2(m.importe) : null, r2(m.saldo), m.conciliado || null,
+      m.comprobante ? { text: "Ver", hyperlink: linkDrive(m.comprobante) } : null]));
+    const fin = rgTabla(w, 4, ["Fecha", "N° interno", "Concepto", "Contraparte", "Rubro", "Referencia", "Débito", "Crédito", "Saldo", "Conciliación", "Comprobante"], filas,
+      ["f", "", "", "", "", "", "n", "n", "n", "", ""], [null, null, "Totales del período · " + c.filas.length + " movimiento(s)", null, null, null, r2(c.debitos), r2(c.creditos), r2(c.saldoFin), null, null]);
+    w.getRow(5).font = { bold: true };
+    w.autoFilter = { from: { row: 4, column: 1 }, to: { row: fin - 1, column: 11 } };
+  });
+
+  // ----- Detalle -----
+  const wd = wb.addWorksheet("Detalle", { views: [{ state: "frozen", xSplit: 1, ySplit: 4 }] });
+  cpxTitulo(wd, "Detalle de ingresos y egresos · " + per, "Cada movimiento que entra en el resumen, con su rubro. Filtrá por rubro, medio o contraparte.", 11);
+  [12, 10, 28, 16, 12, 34, 44, 32, 10, 30, 16].forEach((x, j) => { wd.getColumn(j + 1).width = x; });
+  const finD = rgTabla(wd, 4, ["Fecha", "Sentido", "Medio", "Importe", "Moneda", "Contraparte", "Concepto", "Rubro", "Según", "Cuenta", "Referencia"],
+    movs.map(m => [fecha(m.iso), m.sentido, m.medio, r2(m.importe), m.moneda, m.contraparte || null, m.concepto || null, m.rubro, m.segun || null, m.cuenta || null, m.ref || null]),
+    ["f", "", "", "n", "", "", "", "", "", "", ""]);
+  if (movs.length) wd.autoFilter = { from: { row: 4, column: 1 }, to: { row: finD, column: 11 } };
+
+  const buf = await wb.xlsx.writeBuffer();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  a.download = nombreSeguroArchivo("Resumen general y flujo - " + isoADma(desde).split("/").join("-") + " al " + isoADma(hasta).split("/").join("-")) + ".xlsx";
+  document.body.append(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  return { movs: movs.length, cuentas: ctas.length, proveedores: provs.length, clientes: clis.length, archivo: a.download,
+    sinRubro: movs.filter(m => m.rubro === "Otros / sin clasificar").length };
+}
+
+async function exportarResumenFlujo() {
+  const btn = $("repRgExcel");
+  try {
+    const desde = $("repRgDesde").value, hasta = $("repRgHasta").value;
+    if (!desde || !hasta || desde > hasta) throw new Error("Revisá el período.");
+    btn.disabled = true;
+    btn.classList.add("is-loading");
+    await Promise.all([asegurarTransferencias(), asegurarCheques(), runJson("obtenerSaldos", {}).then(r => { saldosGuardados = r.saldos || []; })]);
+    const r = await excelResumenGeneralFlujo(desde, hasta, $("repRgFuente").value);
+    $("repRgInfo").textContent = r.movs + " movimiento(s), " + r.cuentas + " cuenta(s), " + r.proveedores + " proveedor(es) y " + r.clientes + " cliente(s)." +
+      (r.sinRubro ? " " + r.sinRubro + " movimiento(s) quedaron en \"Otros / sin clasificar\"." : "");
+    toast("Excel generado: " + r.archivo, "ok");
+  } catch (err) {
+    toast("No se pudo generar el resumen: " + msgErr(err), "error");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("is-loading");
+  }
+}
+
+$("repRgExcel").addEventListener("click", exportarResumenFlujo);
+document.querySelectorAll("[data-rg-meses]").forEach(b => b.addEventListener("click", () => {
+  const v = b.dataset.rgMeses, hoy = new Date();
+  let desde, hasta = hoy;
+  if (v === "mes") desde = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+  else if (v === "anterior") { desde = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1); hasta = new Date(hoy.getFullYear(), hoy.getMonth(), 0); }
+  else if (v === "anio") desde = new Date(hoy.getFullYear(), 0, 1);
+  else desde = new Date(hoy.getFullYear(), hoy.getMonth() - Number(v), hoy.getDate());
+  $("repRgDesde").value = cpIso(desde);
+  $("repRgHasta").value = cpIso(hasta);
+}));
+
+function prepararVistaReportes() {
+  cargarReporteConfig();
+  if (!$("repGenDesde").value) $("repGenDesde").value = isoHoyMas(0, 1);
+  if (!$("repGenHasta").value) $("repGenHasta").value = hoyIso();
+  // Resumen general y flujo: por defecto, desde el 1 del mes anterior hasta hoy.
+  if (!$("repRgDesde").value) $("repRgDesde").value = isoHoyMas(-1, 1);
+  if (!$("repRgHasta").value) $("repRgHasta").value = hoyIso();
+  // Reporte por contraparte: por defecto, los últimos 4 meses hasta hoy.
+  if (!$("repCpDesde").value) { const d = new Date(); const f = new Date(d.getFullYear(), d.getMonth() - 4, d.getDate()); $("repCpDesde").value = f.getFullYear() + "-" + dosDigitos(f.getMonth() + 1) + "-" + dosDigitos(f.getDate()); }
+  if (!$("repCpHasta").value) $("repCpHasta").value = hoyIso();
+  const banco = $("repBanco").value;
+  llenarSelect($("repBanco"), opcionesBancos(), "Elegí el banco");
+  if (banco) $("repBanco").value = banco;
+  const cuenta = $("repCuenta").value;
+  llenarSelect($("repCuenta"), opcionesCuentas($("repBanco").value), "Elegí la cuenta");
+  if (cuenta) $("repCuenta").value = cuenta;
+  if (!$("repDesde").value) $("repDesde").value = isoHoyMas(-1, 1);
+  if (!$("repHasta").value) $("repHasta").value = isoHoyMas(0, 0);
+  runJson("obtenerConciliaciones", {}).then(res => {
+    const lista = (res.conciliaciones || []).filter(c => c["Estado"] !== "Anulada");
+    llenarSelect($("repConc"), lista.map(c => ({ value: c["ID"], label: c["ID"] + " · " + c["Banco"] + " " + c["N° de Cuenta"] + " · " + c["Desde"] + " al " + c["Hasta"] })), lista.length ? "Elegí una conciliación" : "No hay conciliaciones guardadas");
+  }).catch(() => {});
+}
+
+</script>

@@ -1,0 +1,1177 @@
+<script>
+// ---------------- Inicio: accesos de "Más información" ----------------
+// Todas las tarjetas se ven siempre (antes iban plegadas detrás de su ícono). Cada ícono lleva a
+// su tarjeta; si el usuario la había ocultado en Personalizar, la vuelve a mostrar.
+function aplicarSeccionesInicio() {
+  document.querySelectorAll("#vista-inicio .ini-widget[data-seccion]").forEach(n => { n.hidden = false; });
+}
+
+document.querySelectorAll("#inicioAccesos .ini-acceso").forEach(b => {
+  b.removeAttribute("aria-expanded");
+  b.addEventListener("click", () => {
+    const k = b.dataset.seccion;
+    const q = prefInicio();
+    if (q.ocultos.indexOf(k) >= 0) {
+      q.ocultos = q.ocultos.filter(x => x !== k);
+      preferencias.inicio = q;
+      guardarPreferencias();
+      aplicarDisenoInicio();
+    }
+    const destino = widgetInicio(k);
+    if (destino) destino.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+  });
+});
+aplicarSeccionesInicio();
+
+/** Dato chico debajo del nombre de cada ícono (cantidad de cuentas, vencimientos, etc.). */
+function datoAcceso(k, texto, alerta) {
+  const n = document.querySelector('#inicioAccesos [data-dato="' + k + '"]');
+  if (!n) return;
+  n.textContent = texto || "";
+  n.classList.toggle("alerta-txt", !!alerta);
+}
+
+// Tarjetas de Inicio que son solo resumen y detalle (sin gráfico): se oculta el área del gráfico.
+function sinGraficoViz(t) {
+  t.plot.hidden = true;
+  t.leyenda.replaceChildren();
+}
+
+function tablaDetalle(encabezados, filas, numericas) {
+  const tabla = el("table");
+  const trh = el("tr");
+  encabezados.forEach((h, i) => trh.append(el("th", numericas.indexOf(i) >= 0 ? "num" : "", h)));
+  tabla.append(trh);
+  filas.forEach(f => {
+    const tr = el("tr");
+    f.forEach((v, i) => {
+      const td = el("td", numericas.indexOf(i) >= 0 ? "num" : "");
+      if (v instanceof Node) td.append(v); else td.textContent = v;
+      tr.append(td);
+    });
+    tabla.append(tr);
+  });
+  return envolverTabla(tabla);
+}
+
+function cuentaTexto(c) {
+  return c["Banco"] + " · " + siglaTipo(c["Tipo de Cuenta"]) + " " + c["N° de Cuenta"];
+}
+
+// ----- 5. Cuentas en negativo -----
+// Pagar descubierto teniendo plata en un fondo es la fuga más fácil de evitar: cada cuenta en
+// negativo y cuánto rescatar del FCI con más saldo para cubrirla. No cambia ningún dato.
+function cuentasEnNegativo(hoy) {
+  return catalogo.cuentas.map(c => ({ c: c, s: saldoEstimado(c, hoy) })).filter(x => x.s && x.s.estimado < -0.005)
+    .sort((a, b) => a.s.estimado - b.s.estimado);
+}
+
+function graficoNegativos(t) {
+  sinGraficoViz(t);
+  const hoy = hoyIso();
+  const filas = cuentasEnNegativo(hoy);
+  const pesos = filas.filter(x => x.c["Moneda"] !== "USD"), usd = filas.filter(x => x.c["Moneda"] === "USD");
+  const deuda = -pesos.reduce((a, x) => a + x.s.estimado, 0);
+  const fcis = fciQueSuma(fciVigentes(hoy)).filter(f => f.moneda !== "USD" && f.saldo > 0).sort((a, b) => b.saldo - a.saldo);
+  const enFci = fcis.reduce((a, f) => a + f.saldo, 0);
+  resumenViz(t, [
+    { label: "En negativo (pesos)", valor: montoCorto(-deuda), sub: pesos.length + " cuenta(s)", tono: "var(--vz-crit)", neg: deuda > 0 },
+    { label: "Disponible en fondos", valor: montoCorto(enFci), sub: fcis.length ? "El mayor: " + fcis[0].banco : "Sin FCI informado", tono: "var(--vz-3)" }
+  ]);
+  if (!filas.length) { datoViz(t, ["Ninguna cuenta está en negativo según el saldo estimado de hoy."]); vacioViz(t, "Sin cuentas en negativo."); return; }
+  if (deuda > 0 && fcis.length && fcis[0].saldo >= deuda) {
+    datoViz(t, ["Rescatá ", el("b", null, fmtImp(deuda)), " del FCI de " + fcis[0].banco + " y transferí a " + (pesos.length === 1 ? "la cuenta" : "cada cuenta") + " lo que le falta: así no se pagan intereses de descubierto."], true);
+  } else if (deuda > 0 && enFci > 0) {
+    datoViz(t, ["Hay ", el("b", null, fmtImp(deuda)), " en negativo y " + fmtImp(enFci) + " en fondos: rescatando todo se cubre el " + Math.round(Math.min(1, enFci / deuda) * 100) + "%."], true);
+  } else if (deuda > 0) {
+    datoViz(t, ["Hay ", el("b", null, fmtImp(deuda)), " en negativo y no hay fondos informados para cubrirlo."], true);
+  } else {
+    datoViz(t, [usd.length + " cuenta(s) en dólares en negativo."], true);
+  }
+  const det = filas.map(x => [cuentaTexto(x.c), x.c["Moneda"] === "USD" ? "USD" : "Pesos", "Banco al " + x.s.base["Fecha"] + (x.s.posteriores ? " + " + x.s.posteriores + " mov." : ""),
+    (x.c["Moneda"] === "USD" ? formatUsd : fmtImp)(x.s.estimado), (x.c["Moneda"] === "USD" ? formatUsd : fmtImp)(-x.s.estimado)]);
+  t.detalle.append(tablaDetalle(["Cuenta", "Moneda", "Base", "Saldo estimado", "Para cubrir"], det, [3, 4]));
+  if (fcis.length) t.detalle.append(el("p", "viz-mas", "Fondos disponibles: " + fcis.map(f => f.banco + " " + montoCorto(f.saldo) + " (al " + f.fecha + ")").join(" · ") + "."));
+  t.ayuda.textContent = "Saldo estimado: último saldo informado más los movimientos y cheques posteriores.";
+  t.btnTabla.hidden = true;
+}
+
+// ----- 6. Deuda contra inversión -----
+// Compara lo que cuesta la deuda (cheques negociados en bolsa y descubierto) con lo que rinde
+// la plata en fondos. La TNA del descubierto la escribe cada usuario (cada banco cobra distinto).
+function graficoTasas(t) {
+  sinGraficoViz(t);
+  const hoy = hoyIso();
+  const bolsa = costoBolsaResumen();
+  const fondos = calcularRendimientoFciSaldos().filter(f => f.moneda !== "USD");
+  const fci = tnaVentana([].concat.apply([], fondos.map(f => f.periodos)), sumarDiasIso(hoy, -90));
+  const fciTna = fci.tna;
+  const tnaDesc = preferencias.tnaDescubierto > 0 ? preferencias.tnaDescubierto / 100 : null;
+  const deudaBolsa = bolsaDatos.filter(b => bolsaAbierta(b) && parseImporte(b["Monto"]) < 0 && normalizar(b["Moneda"]).indexOf("US") !== 0)
+    .reduce((a, b) => a + Math.abs(parseImporte(b["Monto"])), 0);
+  const descubierto = -cuentasEnNegativo(hoy).filter(x => x.c["Moneda"] !== "USD").reduce((a, x) => a + x.s.estimado, 0);
+  const enFci = fciQueSuma(fciVigentes(hoy)).filter(f => f.moneda !== "USD" && f.saldo > 0).reduce((a, f) => a + f.saldo, 0);
+  const pct = x => x === null || x === undefined ? "—" : pctTexto(x);
+  resumenViz(t, [
+    { label: "Deuda en bolsa", valor: pct(bolsa.tna), sub: bolsa.n ? "TNA · " + bolsa.n + " cheque(s) con dato" : "Falta el importe recibido", tono: "var(--vz-1)" },
+    { label: "Descubierto", valor: pct(tnaDesc), sub: tnaDesc ? "TNA que escribiste" : "Escribí la TNA abajo", tono: "var(--vz-crit)" },
+    { label: "Rinden los fondos", valor: pct(fciTna), sub: "TNA real, últimos 90 días", tono: "var(--vz-3)" }
+  ]);
+  const partes = [];
+  let ahorro = 0, alerta = false;
+  if (fciTna !== null && descubierto > 0 && tnaDesc && tnaDesc > fciTna) {
+    const monto = Math.min(descubierto, enFci);
+    ahorro += monto * (tnaDesc - fciTna) / 12;
+    partes.push("Cubrir el descubierto (" + montoCorto(descubierto) + ") con el FCI ahorra unos ", el("b", null, fmtImp(monto * (tnaDesc - fciTna) / 12)), " por mes. ");
+    alerta = true;
+  }
+  if (fciTna !== null && bolsa.tna !== null && deudaBolsa > 0) {
+    const dif = bolsa.tna - fciTna;
+    if (dif > 0) {
+      const libre = Math.max(0, enFci - (descubierto > 0 ? descubierto : 0));
+      const monto = Math.min(deudaBolsa, libre);
+      partes.push("La bolsa cuesta " + pctTexto(dif) + " más de lo que rinden los fondos" + (monto > 0 ? ": no renovar " + montoCorto(monto) + " de deuda y usar el FCI ahorraría unos " : "."));
+      if (monto > 0) { partes.push(el("b", null, fmtImp(monto * dif / 12)), " por mes."); ahorro += monto * dif / 12; alerta = true; }
+    } else {
+      partes.push("Financiarse en bolsa cuesta menos de lo que rinden los fondos: conviene mantener la inversión.");
+    }
+  }
+  if (!partes.length) partes.push(bolsa.n ? "Falta la TNA del descubierto o el rendimiento de los fondos para comparar." : "Para comparar hace falta el importe recibido de los cheques de bolsa (en FCI y Bolsa) y la TNA del descubierto.");
+  datoViz(t, partes, alerta);
+  // TNA del descubierto: la escribe el usuario y queda en sus preferencias.
+  const fila = el("div", "viz-acciones");
+  const lab = el("label", null, "TNA del descubierto (%) ");
+  const inp = el("input");
+  inp.type = "text";
+  inp.inputMode = "decimal";
+  inp.style.width = "90px";
+  inp.placeholder = "Ej.: 75";
+  inp.value = preferencias.tnaDescubierto ? String(preferencias.tnaDescubierto).replace(".", ",") : "";
+  inp.addEventListener("change", () => {
+    const v = parseFloat(inp.value.replace(",", "."));
+    preferencias.tnaDescubierto = v > 0 && v < 1000 ? v : 0;
+    guardarPreferencias();
+    graficoTasas(t);
+  });
+  lab.append(inp);
+  fila.append(lab, el("span", "dt-sub", "La que cobra el banco por el saldo negativo (figura en el resumen)."));
+  t.extra.replaceChildren(fila);
+  t.detalle.replaceChildren();
+  if (bolsa.porAlyc.length) t.detalle.append(tablaDetalle(["ALYC", "Cheques", "Plazo promedio", "Costo", "TNA"],
+    bolsa.porAlyc.map(x => [x.alyc, String(x.n), Math.round(x.plazo) + " días", fmtImp(x.costo), pct(x.tna)]), [1, 2, 3, 4]));
+  t.detalle.append(el("p", "viz-mas", "Deuda en bolsa sin pagar: " + fmtImp(deudaBolsa) + " · en fondos: " + fmtImp(enFci) + (descubierto > 0 ? " · en descubierto: " + fmtImp(descubierto) : "") + "."));
+  t.ayuda.textContent = "TNA: tasa nominal anual. El ahorro es aproximado (no cuenta impuestos ni el plazo de rescate).";
+  t.btnTabla.hidden = true;
+}
+
+// ----- 7. Cartera de cheques de terceros -----
+const ESTADOS_RECHAZO = ["RECHAZADO", "DEVOLUCION"];
+
+function clienteDeCheque(c) {
+  return String(c["Titular"] || "").trim() || "Sin nombre";
+}
+
+/** Cheques cargados dos veces: mismo tipo, banco y número (los anulados también cuentan). */
+function chequesDuplicados() {
+  const grupos = {};
+  chequesDatos.forEach(c => {
+    const n = String(c["N° de Cheque"] || "").replace(/\.0+$/, "").trim();
+    if (!n || n === "0") return;
+    const banco = c["Tipo"] === "De terceros" ? (c["Banco Emisor"] || c["Banco"]) : c["Banco"];
+    const k = c["Tipo"] + "|" + normalizar(nombreBancoCanonico(banco) || banco || "") + "|" + n;
+    (grupos[k] = grupos[k] || []).push(c);
+  });
+  return Object.keys(grupos).map(k => grupos[k]).filter(g => g.length > 1);
+}
+
+function graficoCartera(t) {
+  sinGraficoViz(t);
+  const hoy = hoyIso();
+  const terceros = chequesDatos.filter(c => c["Tipo"] === "De terceros" && monedaCheque(c) === "Pesos");
+  const cartera = terceros.filter(chequeAbierto);
+  const total = cartera.reduce((a, c) => a + Math.abs(parseImporte(c["Importe"])), 0);
+  const por = {};
+  terceros.forEach(c => {
+    const k = normalizar(clienteDeCheque(c)).trim();
+    const x = por[k] || (por[k] = { nombre: clienteDeCheque(c), cartera: 0, n: 0, hist: 0, rech: 0 });
+    x.hist++;
+    if (ESTADOS_RECHAZO.indexOf(normalizar(c["Estado"] || "").trim()) >= 0) x.rech++;
+    if (chequeAbierto(c)) { x.cartera += Math.abs(parseImporte(c["Importe"])); x.n++; }
+  });
+  const lista = Object.keys(por).map(k => por[k]).filter(x => x.n).sort((a, b) => b.cartera - a.cartera);
+  const top = lista[0];
+  const top5 = lista.slice(0, 5).reduce((a, x) => a + x.cartera, 0);
+  const en30 = cartera.filter(c => { const iso = fechaAOrden(c["Fecha de Pago"]); return iso >= hoy && iso <= sumarDiasIso(hoy, 30); });
+  const vencidos = cartera.filter(c => { const iso = fechaAOrden(c["Fecha de Pago"]); return iso && iso < hoy; });
+  const conRiesgo = lista.filter(x => x.rech > 0);
+  const dup = chequesDuplicados();
+  const concentrado = top && total > 0 && top.cartera / total > 0.2;
+  resumenViz(t, [
+    { label: "En cartera", valor: montoCorto(total), sub: cartera.length + " cheque(s) · " + lista.length + " cliente(s)", tono: "var(--vz-saldo)" },
+    { label: "El cliente más grande", valor: top && total ? Math.round(top.cartera / total * 100) + "%" : "—", sub: top ? top.nombre : "", tono: concentrado ? "var(--vz-crit)" : "var(--vz-2)" },
+    { label: "Cobra en 30 días", valor: montoCorto(en30.reduce((a, c) => a + Math.abs(parseImporte(c["Importe"])), 0)), sub: en30.length + " cheque(s)", tono: "var(--vz-3)" },
+    { label: "Vencidos sin depositar", valor: String(vencidos.length), sub: vencidos.length ? "Depositar antes de que caduquen" : "Ninguno", tono: vencidos.length ? "var(--vz-crit)" : "var(--vz-3)" }
+  ]);
+  const partes = [];
+  if (!cartera.length) partes.push("No hay cheques de terceros en cartera.");
+  else {
+    if (lista.length > 5) partes.push("Los 5 clientes más grandes son el " + Math.round(top5 / total * 100) + "% de la cartera.");
+    if (concentrado) partes.push(" " + top.nombre + " por sí solo es el " + Math.round(top.cartera / total * 100) + "% de la cartera: si sus cheques se rechazan, el impacto es grande.");
+    if (conRiesgo.length) partes.push(" " + conRiesgo.length + " cliente(s) con cheques en cartera tuvieron rechazos o devoluciones antes.");
+  }
+  if (dup.length) partes.push(" Hay " + dup.length + " cheque(s) cargado(s) dos veces: revisalos en la planilla.");
+  datoViz(t, partes, concentrado || dup.length > 0);
+  if (lista.length) t.detalle.append(tablaDetalle(["Cliente", "Cheques", "En cartera", "% del total", "Rechazos antes"],
+    lista.slice(0, 25).map(x => [x.nombre, String(x.n), fmtImp(x.cartera), pctTexto(x.cartera / total), x.rech ? x.rech + " de " + x.hist : "—"]), [1, 2, 3, 4]));
+  if (lista.length > 25) t.detalle.append(el("p", "viz-mas", "… y " + (lista.length - 25) + " cliente(s) más."));
+  if (dup.length) {
+    t.detalle.append(el("h4", null, "Posibles duplicados"));
+    t.detalle.append(tablaDetalle(["Cheque", "Cargado", "Importes", "Estados"], dup.map(g => [
+      g[0]["Tipo"] + " N° " + g[0]["N° de Cheque"] + " · " + (g[0]["Tipo"] === "De terceros" ? (g[0]["Banco Emisor"] || g[0]["Banco"]) : g[0]["Banco"]),
+      g.length + " veces" + (g.some(c => c["ID Planilla"]) ? " (" + g.map(c => c["ID Planilla"] || "app").join(", ") + ")" : ""),
+      g.map(c => fmtImp(Math.abs(parseImporte(c["Importe"])))).join(" / "), g.map(c => c["Estado"] || "—").join(" / ")]), []));
+  }
+  t.ayuda.textContent = "Cliente: quien entregó el cheque. Rechazos antes: cheques suyos rechazados o devueltos sobre el total que entregó.";
+  t.btnTabla.hidden = true;
+}
+
+// ----- 8. Gastos bancarios e impuesto al cheque -----
+// Se leen de los movimientos de los resúmenes de cuenta cargados (Origen "Resumen").
+const RUBROS_BANCO = [
+  { k: "impuesto", label: "Impuesto a los débitos y créditos", claves: ["25413", "25.413", "IMP. DEB", "IMP DEB", "IMP. CRED", "IMP CRED", "IMPUESTO DEB", "IMPUESTO CRED", "IMPUESTO A LOS DEB", "IMPUESTO A LOS CRED", "IMP.S/DEB", "IMP.S/CRED", "IMP S/DEB", "IMP S/CRED", "LEY 25"] },
+  { k: "intereses", label: "Intereses (descubierto y adelantos)", claves: ["INTERES", "INT. DESC", "INT DESC", "ADELANTO EN CTA"] },
+  { k: "comisiones", label: "Comisiones y mantenimiento", claves: ["COMISION", "COM.", "MANTENIMIENTO", "MANT.", "CARGO", "PAQUETE", "SERVICIO DE CUENTA", "CHEQUERA", "SEGURO"] },
+  { k: "fiscal", label: "IVA, percepciones y sellos", claves: ["IVA", "PERCEP", "PERC.", "INGRESOS BRUTOS", "IIBB", "SIRCREB", "RETENCION", "SELLOS"] }
+];
+
+function rubroBancario(f) {
+  const t = normalizar((f["Concepto"] || "") + " " + (f["Destinatario"] || ""));
+  const r = RUBROS_BANCO.find(x => x.claves.some(k => t.indexOf(k) >= 0));
+  return r ? r.k : "";
+}
+
+function graficoGastosBancarios(t) {
+  sinGraficoViz(t);
+  const hoy = hoyIso();
+  const desde = sumarMesesIso(hoy.substring(0, 7) + "-01", -5);
+  const gastos = transferenciasDatos.filter(f => f["Origen"] === "Resumen" && f["Moneda"] !== "USD" && parseImporte(f["Monto"]) < 0 && fechaAOrden(fechaMov(f)) >= desde)
+    .map(f => ({ f: f, r: rubroBancario(f), m: -parseImporte(f["Monto"]), mes: fechaAOrden(fechaMov(f)).substring(0, 7), banco: f["Banco"] || "Sin banco" }))
+    .filter(x => x.r);
+  const meses = [];
+  for (let i = 5; i >= 0; i--) meses.push(sumarMesesIso(hoy.substring(0, 7) + "-01", -i).substring(0, 7));
+  const totalDe = (filtro) => gastos.filter(filtro).reduce((a, x) => a + x.m, 0);
+  const mesAct = hoy.substring(0, 7), mesAnt = meses[meses.length - 2];
+  const imp6 = totalDe(x => x.r === "impuesto");
+  const total6 = totalDe(() => true);
+  resumenViz(t, [
+    { label: "Gastos del mes pasado", valor: montoCorto(totalDe(x => x.mes === mesAnt)), sub: "Este mes: " + montoCorto(totalDe(x => x.mes === mesAct)), tono: "var(--vz-crit)" },
+    { label: "Impuesto al cheque (6 meses)", valor: montoCorto(imp6), sub: "≈ " + montoCorto(imp6 * 0.33) + " a cuenta de Ganancias", tono: "var(--vz-2)" },
+    { label: "Intereses (6 meses)", valor: montoCorto(totalDe(x => x.r === "intereses")), sub: "Costo del descubierto y adelantos", tono: "var(--vz-1)" }
+  ]);
+  if (!gastos.length) {
+    datoViz(t, ["Todavía no hay gastos bancarios: se leen de los resúmenes de cuenta cargados en Carga (impuestos, comisiones, intereses)."]);
+    vacioViz(t, "Sin resúmenes de los últimos 6 meses.");
+    return;
+  }
+  const porBanco = {};
+  gastos.forEach(x => { porBanco[x.banco] = (porBanco[x.banco] || 0) + x.m; });
+  const bancos = Object.keys(porBanco).sort((a, b) => porBanco[b] - porBanco[a]);
+  datoViz(t, ["En los últimos 6 meses los bancos cobraron ", el("b", null, fmtImp(total6)), " según los resúmenes cargados. El que más: " + bancos[0] + " (" + montoCorto(porBanco[bancos[0]]) + ")."]);
+  t.detalle.append(tablaDetalle(["Concepto"].concat(meses.map(m => mesCorto(m + "-01", true))), RUBROS_BANCO.map(r => [r.label].concat(meses.map(m => {
+    const v = totalDe(x => x.r === r.k && x.mes === m);
+    return v ? montoCorto(v) : "—";
+  }))), meses.map((m, i) => i + 1)));
+  t.detalle.append(tablaDetalle(["Banco", "6 meses", "Por mes"], bancos.map(b => [b, fmtImp(porBanco[b]), fmtImp(porBanco[b] / 6)]), [1, 2]));
+  // Cuentas sin movimientos en 90 días: candidatas a cerrar (mantenerlas cuesta).
+  const hace90 = sumarDiasIso(hoy, -90);
+  const quietas = catalogo.cuentas.filter(c => !transferenciasDatos.some(f => fechaAOrden(fechaMov(f)) >= hace90 && mismaCuenta(f, c)) &&
+    !chequesDatos.some(ch => mismaCuenta(ch, c) && fechaAOrden(ch["Fecha de Pago"]) >= hace90));
+  if (quietas.length) t.detalle.append(el("p", "viz-mas", "Sin movimientos en 90 días (¿vale la pena mantenerlas?): " + quietas.map(cuentaTexto).join(" · ") + "."));
+  t.ayuda.textContent = "El 33% del impuesto al cheque se puede computar a cuenta de Ganancias en la alícuota general: confirmalo con el contador.";
+  t.btnTabla.hidden = true;
+}
+
+// ----- 9. Gastos por rubro -----
+// Rubro de cada egreso, sin cambiar ningún dato: la clase de la planilla; si no tiene, la que más
+// usó esa contraparte; si no, por palabras del concepto o la contraparte.
+const REGLAS_RUBRO = [
+  { rubro: "Impuestos", claves: ["AFIP", "ARCA", "ARBA", "RENTAS", "MUNICIPALIDAD", "MONOTRIBUTO", "AUTONOMO", "IMPUESTO", "SICOSS", "F.931", "F931", "TASA "] },
+  { rubro: "Honorarios", claves: ["HONORARIO"] },
+  { rubro: "Personal", claves: ["SUELDO", "JORNAL", "AGUINALDO", "ANTICIPO", "VACACIONES"] },
+  { rubro: "Oficina y alquileres", claves: ["ALQUILER", "EXPENSA", "OFICINA"] },
+  { rubro: "Tarjetas", claves: ["TARJETA", "VISA", "MASTERCARD", "AMEX"] },
+  { rubro: "Seguros", claves: ["SEGURO"] },
+  { rubro: "Combustible", claves: ["COMBUSTIBLE", "YPF", "SHELL", "AXION", "GASOIL"] },
+  { rubro: "Campo", claves: ["SEMILLA", "FERTILIZ", "AGROQUIM", "CEREAL", "SIEMBRA", "COSECHA", "FLETE", "ACOPIO"] }
+];
+
+let memoRubros = { datos: null, mapa: null };
+
+function mapaClasesPorContraparte() {
+  if (memoRubros.datos === transferenciasDatos) return memoRubros.mapa;
+  const cuenta = {};
+  transferenciasDatos.forEach(f => {
+    const clase = String(f["Clase"] || "").trim();
+    const k = normalizar(f["Destinatario"] || f["Contraparte"] || "").trim();
+    if (!clase || !k) return;
+    const x = cuenta[k] || (cuenta[k] = {});
+    x[clase] = (x[clase] || 0) + 1;
+  });
+  const mapa = {};
+  Object.keys(cuenta).forEach(k => { mapa[k] = Object.keys(cuenta[k]).sort((a, b) => cuenta[k][b] - cuenta[k][a])[0]; });
+  memoRubros = { datos: transferenciasDatos, mapa: mapa };
+  return mapa;
+}
+
+function rubroDe(f) {
+  if (esMovimientoFinanciero(f)) return "Inversiones y financiamiento";
+  const clase = String(f["Clase"] || "").trim();
+  if (clase) return clase;
+  const aprendida = mapaClasesPorContraparte()[normalizar(f["Destinatario"] || f["Contraparte"] || "").trim()];
+  if (aprendida) return aprendida;
+  if (f["Origen"] === "Resumen" && rubroBancario(f)) return "Gastos bancarios";
+  const t = normalizar([f["Concepto"], f["Destinatario"], f["Contraparte"]].join(" "));
+  const r = REGLAS_RUBRO.find(x => x.claves.some(k => t.indexOf(k) >= 0));
+  return r ? r.rubro : "Sin clasificar";
+}
+
+function graficoRubros(t) {
+  sinGraficoViz(t);
+  const hoy = hoyIso();
+  const meses = [];
+  for (let i = 5; i >= 0; i--) meses.push(sumarMesesIso(hoy.substring(0, 7) + "-01", -i).substring(0, 7));
+  const egresos = transferenciasDatos.filter(f => !esPropia(f) && f["Moneda"] !== "USD" && !(f["Origen"] === "Resumen" && f["Conciliación"]) &&
+    parseImporte(f["Monto"]) < 0 && meses.indexOf(fechaAOrden(fechaMov(f)).substring(0, 7)) >= 0)
+    .map(f => ({ r: rubroDe(f), m: -parseImporte(f["Monto"]), mes: fechaAOrden(fechaMov(f)).substring(0, 7) }));
+  const por = {};
+  egresos.forEach(x => {
+    const y = por[x.r] || (por[x.r] = { total: 0, meses: {} });
+    y.total += x.m;
+    y.meses[x.mes] = (y.meses[x.mes] || 0) + x.m;
+  });
+  // De mayor a menor; inversiones y financiamiento al final (no es un gasto).
+  const finan = r => r === "Inversiones y financiamiento" ? 1 : 0;
+  const rubros = Object.keys(por).sort((a, b) => finan(a) - finan(b) || por[b].total - por[a].total);
+  const total = egresos.reduce((a, x) => a + x.m, 0);
+  const sinClasif = por["Sin clasificar"] ? por["Sin clasificar"].total : 0;
+  const operativos = rubros.filter(r => r !== "Inversiones y financiamiento");
+  resumenViz(t, [
+    { label: "Egresos (6 meses)", valor: montoCorto(total - (por["Inversiones y financiamiento"] ? por["Inversiones y financiamiento"].total : 0)), sub: "Sin brokers ni cuentas propias", tono: "var(--vz-crit)" },
+    { label: "Rubro principal", valor: operativos.length ? operativos[0] : "—", sub: operativos.length ? montoCorto(por[operativos[0]].total) : "", tono: "var(--vz-2)" },
+    { label: "Sin clasificar", valor: total ? Math.round(sinClasif / total * 100) + "%" : "—", sub: montoCorto(sinClasif), tono: "var(--vz-otros)" }
+  ]);
+  if (!egresos.length) { datoViz(t, ["No hay egresos en los últimos 6 meses."]); vacioViz(t, "Sin egresos."); return; }
+  datoViz(t, ["Los egresos se reparten en " + operativos.length + " rubros. " + (sinClasif / total > 0.3 ? "Más del 30% no tiene rubro: completar la columna Clase en la planilla mejora el análisis." : "")]);
+  t.detalle.append(tablaDetalle(["Rubro"].concat(meses.map(m => mesCorto(m + "-01", true)), ["6 meses"]), rubros.map(r => [r].concat(meses.map(m => por[r].meses[m] ? montoCorto(por[r].meses[m]) : "—"), [fmtImp(por[r].total)])),
+    meses.map((m, i) => i + 1).concat([meses.length + 1])));
+  t.ayuda.textContent = "El rubro sale de la columna Clase; si falta, de la clase que más usó esa contraparte o de palabras del concepto. No cambia ningún dato.";
+  t.btnTabla.hidden = true;
+}
+
+// ----- 10. Posición en dólares -----
+// Todo lo que hay en dólares y su valor en pesos al dólar MEP y al oficial (cotización de compra).
+let cotizacionesUsd = null;
+
+function graficoDolares(t) {
+  sinGraficoViz(t);
+  const hoy = hoyIso();
+  const cuentas = catalogo.cuentas.filter(c => c["Moneda"] === "USD").map(c => ({ c: c, s: saldoEstimado(c, hoy) })).filter(x => x.s);
+  const enCuentas = cuentas.reduce((a, x) => a + x.s.estimado, 0);
+  const enFci = fciQueSuma(fciVigentes(hoy)).filter(f => f.moneda === "USD").reduce((a, f) => a + f.saldo, 0);
+  const efectivo = efectivoEnCaja().filter(x => x.moneda === "USD").reduce((a, x) => a + x.saldo, 0);
+  const aCobrar = chequesDatos.filter(c => c["Tipo"] === "De terceros" && chequeAbierto(c) && monedaCheque(c) === "USD").reduce((a, c) => a + Math.abs(parseImporte(c["Importe"])), 0);
+  const aPagar = chequesDatos.filter(c => c["Tipo"] === "Emitido" && chequeAbierto(c) && monedaCheque(c) === "USD").reduce((a, c) => a + Math.abs(parseImporte(c["Importe"])), 0) +
+    compromisosDatos.filter(c => c["Estado"] !== "Pagado" && c["Moneda"] === "USD").reduce((a, c) => a + montoCompromiso(c), 0);
+  const neto = enCuentas + enFci + efectivo + aCobrar - aPagar;
+  const cot = cotizacionesUsd;
+  resumenViz(t, [
+    { label: "Posición neta", valor: formatUsd(neto), sub: "Lo que hay menos lo que hay que pagar", tono: "var(--vz-saldo)", neg: neto < 0 },
+    { label: "Al dólar MEP", valor: cot && cot.mep ? montoCorto(neto * cot.mep.compra) : "—", sub: cot && cot.mep ? "Compra " + fmtImp(cot.mep.compra) : "Sin cotización", tono: "var(--vz-3)" },
+    { label: "Al dólar oficial", valor: cot && cot.oficial ? montoCorto(neto * cot.oficial.compra) : "—", sub: cot && cot.oficial ? "Compra " + fmtImp(cot.oficial.compra) : "Sin cotización", tono: "var(--vz-2)" }
+  ]);
+  datoViz(t, ["Cuentas " + formatUsd(enCuentas) + " · fondos " + formatUsd(enFci) + " · efectivo " + formatUsd(efectivo) + (aCobrar ? " · cheques a cobrar " + formatUsd(aCobrar) : "") + (aPagar ? " · a pagar " + formatUsd(-aPagar) : "") + "."]);
+  const filas = cuentas.map(x => [cuentaTexto(x.c), formatUsd(x.s.estimado), "Banco al " + x.s.base["Fecha"]]);
+  fciQueSuma(fciVigentes(hoy)).filter(f => f.moneda === "USD").forEach(f => filas.push(["FCI · " + f.banco, formatUsd(f.saldo), "Informado al " + f.fecha]));
+  efectivoEnCaja().filter(x => x.moneda === "USD").forEach(x => filas.push(["Efectivo · " + x.persona, formatUsd(x.saldo), "Caja"]));
+  t.detalle.replaceChildren(tablaDetalle(["Dónde", "Dólares", "Dato"], filas, [1]));
+  if (cot && cot.fecha) t.detalle.append(el("p", "viz-mas", "Cotización de " + (cot.fuente || "dolarapi.com") + " actualizada el " + cot.fecha + "."));
+  t.ayuda.textContent = "Se valúa al precio de compra (lo que pagan por cada dólar si se vende).";
+  t.btnTabla.hidden = true;
+  if (!cotizacionesUsd) {
+    runJson("cotizacionesDolar", {}).then(r => { cotizacionesUsd = r; if (t.card.isConnected) graficoDolares(t); }).catch(() => {});
+  }
+}
+
+function renderGraficosInicio(saldoHoy) {
+  if (!$("iniG-semana")) return;
+  const t1 = tarjetaViz("Semana corta: ¿me alcanza la caja?", "Disponible de hoy contra los cheques pendientes hasta el viernes y los depositados por acreditar.", "semana");
+  const t2 = tarjetaViz("¿Cuándo vence la deuda en bolsa?", "Cheques emitidos negociados en bolsa todavía sin pagar, por mes de pago y ALYC.", "bolsa");
+  const t3 = tarjetaViz("¿Cuánto hay en fondos y cómo se mueve?", "Saldo de FCI por banco en los últimos 12 meses y lo que entró y salió cada mes.", "fci");
+  const t4 = tarjetaViz("¿Cómo vengo mes a mes?", "Ingresos y egresos de los últimos 12 meses.", "ingresos");
+  // Cada gráfico va en su propia tarjeta del tablero (se abre con su ícono y se ordena desde Personalizar).
+  $("iniG-semana").replaceChildren(t1.card);
+  $("iniG-bolsa").replaceChildren(t2.card);
+  $("iniG-fci").replaceChildren(t3.card);
+  $("iniG-mes").replaceChildren(t4.card);
+  const t5 = tarjetaViz("Cuentas en negativo", "Cuentas con saldo estimado negativo hoy y cómo cubrirlas con lo que hay en fondos (FCI).", "negativos");
+  const t6 = tarjetaViz("¿Conviene endeudarse o rescatar?", "Lo que cuesta la deuda (bolsa y descubierto) contra lo que rinde la plata en fondos.", "tasas");
+  const t7 = tarjetaViz("Cartera de cheques de terceros", "Cuánto hay por cliente, qué parte del total es cada uno y su historial de rechazos.", "cartera");
+  const t8 = tarjetaViz("Gastos bancarios e impuesto al cheque", "Lo que cobran los bancos según los resúmenes cargados, por mes y por banco.", "bancos");
+  const t9 = tarjetaViz("Gastos por rubro", "Egresos de los últimos meses agrupados por rubro (con la clase de la planilla o deducido por la contraparte).", "rubros");
+  const t10 = tarjetaViz("Posición en dólares", "Todo lo que hay en dólares (cuentas, fondos, efectivo y cheques) y cuánto vale en pesos.", "dolares");
+  $("iniG-negativos").replaceChildren(t5.card);
+  $("iniG-tasas").replaceChildren(t6.card);
+  $("iniG-cartera").replaceChildren(t7.card);
+  $("iniG-bancos").replaceChildren(t8.card);
+  $("iniG-rubros").replaceChildren(t9.card);
+  $("iniG-dolares").replaceChildren(t10.card);
+  const t11 = tarjetaViz("Flujo de cheques", "A favor (de terceros por cobrar) y en contra (emitidos por debitar), este mes y los próximos 6.", "flujoch");
+  $("iniG-flujoch").replaceChildren(t11.card);
+  aplicarSeccionesInicio();
+  const seguro = (t, fn) => { try { fn(); } catch (err) { datoViz(t, ["No se pudo armar el gráfico: " + msgErr(err)], true); vacioViz(t, "No se pudo armar el gráfico."); } };
+  seguro(t1, () => graficoSemanaCorta(t1, saldoHoy));
+  seguro(t2, () => graficoBolsa(t2));
+  seguro(t3, () => graficoFci(t3));
+  seguro(t4, () => graficoIngresosEgresos(t4));
+  seguro(t5, () => graficoNegativos(t5));
+  seguro(t6, () => graficoTasas(t6));
+  seguro(t7, () => graficoCartera(t7));
+  seguro(t8, () => graficoGastosBancarios(t8));
+  seguro(t9, () => graficoRubros(t9));
+  seguro(t10, () => graficoDolares(t10));
+  seguro(t11, () => graficoFlujoCheques(t11));
+}
+
+// ----- Flujo de cheques (Inicio) -----
+// Cheques abiertos en pesos por mes de pago: a favor (de terceros en cartera o en custodia, por
+// cobrar) y en contra (emitidos pendientes de débito). Los vencidos que siguen abiertos van en una
+// fila aparte. Resumen siempre a la vista; "Ver detalle" abre el gráfico y cada cheque, mes por mes.
+const MESES_FLUJO_CHEQUES = 6;
+
+function graficoFlujoCheques(t) {
+  const hoy = hoyIso();
+  const mes0 = hoy.substring(0, 7) + "-01";
+  const meses = [];
+  for (let i = 0; i <= MESES_FLUJO_CHEQUES; i++) meses.push(sumarMesesIso(mes0, i));
+  const hasta = sumarMesesIso(mes0, MESES_FLUJO_CHEQUES + 1);
+  const abiertos = chequesDatos.filter(c => chequeAbierto(c));
+  const usd = abiertos.filter(c => monedaCheque(c) === "USD").length;
+  const enPesos = abiertos.filter(c => monedaCheque(c) !== "USD").map(c => ({ c: c, iso: fechaAOrden(c["Fecha de Pago"] || c["Fecha de Emisión"]), imp: importeCheque(c) }))
+    .filter(x => x.iso && x.imp);
+  const fuera = enPesos.filter(x => x.iso >= hasta).length;
+  const grupo = (titulo, corto, lista, mes) => {
+    const fav = lista.filter(x => x.imp > 0).reduce((a, x) => a + x.imp, 0);
+    const con = lista.filter(x => x.imp < 0).reduce((a, x) => a + x.imp, 0);
+    return { titulo: titulo, corto: corto, mes: mes, lista: lista.sort((a, b) => a.iso.localeCompare(b.iso)), fav: fav, con: con, neto: fav + con,
+      nFav: lista.filter(x => x.imp > 0).length, nCon: lista.filter(x => x.imp < 0).length, datos: { fav: [fav, 0], con: [0, con] } };
+  };
+  // Vencidos: fecha de pago anterior a hoy y todavía abiertos (sin cobrar o sin debitar).
+  const vencidos = grupo("Vencidos sin cobrar ni debitar", "Venc.", enPesos.filter(x => x.iso < hoy), null);
+  const cats = meses.map((m, i) => grupo(mesLargo(m), mesCorto(m, i === 0 || m.substring(5, 7) === "01"),
+    enPesos.filter(x => x.iso >= hoy && x.iso.substring(0, 7) === m.substring(0, 7)), m));
+  const filas = (vencidos.lista.length ? [vencidos] : []).concat(cats);
+  let acum = 0;
+  filas.forEach(f => { acum += f.neto; f.acum = acum; });
+  const tFav = filas.reduce((a, f) => a + f.fav, 0), tCon = filas.reduce((a, f) => a + f.con, 0);
+  datoAcceso("flujoch", filas.some(f => f.lista.length) ? "Neto " + montoCorto(tFav + tCon) : "", tFav + tCon < 0);
+  if (!filas.some(f => f.lista.length)) {
+    datoViz(t, ["No hay cheques abiertos en pesos con pago hasta " + mesLargo(meses[meses.length - 1]).toLowerCase() + "."]);
+    vacioViz(t, "Sin cheques para mostrar.");
+    return;
+  }
+  const peor = cats.filter(c => c.lista.length).sort((a, b) => a.neto - b.neto)[0];
+  datoViz(t, ["Hasta " + mesLargo(meses[meses.length - 1]).toLowerCase() + ": a favor ", el("b", null, fmtImp(tFav)), ", en contra ", el("b", null, fmtImp(tCon)),
+    ". Neto ", el("b", null, fmtImp(tFav + tCon)), "." + (vencidos.lista.length ? " Hay " + vencidos.lista.length + " cheque(s) vencido(s) todavía abiertos." : "")], tFav + tCon < 0);
+  resumenViz(t, [
+    { label: "A favor", valor: montoCorto(tFav), sub: filas.reduce((a, f) => a + f.nFav, 0) + " cheque(s) de terceros", tono: "var(--vz-pos)" },
+    { label: "En contra", valor: montoCorto(tCon), sub: filas.reduce((a, f) => a + f.nCon, 0) + " cheque(s) emitidos", tono: "var(--vz-neg)", neg: true },
+    { label: "Neto", valor: montoCorto(tFav + tCon), sub: "Vencidos + " + (MESES_FLUJO_CHEQUES + 1) + " meses", neg: tFav + tCon < 0 },
+    { label: "Mes más ajustado", valor: peor ? montoCorto(peor.neto) : "—", sub: peor ? peor.titulo : "", neg: !!peor && peor.neto < 0 }
+  ]);
+
+  // Resumen mes a mes, siempre a la vista.
+  const tabla = el("table", "flch-tabla");
+  const th = el("tr");
+  ["Mes", "A favor", "En contra", "Neto", "Acumulado"].forEach((h, i) => th.append(el("th", i ? "num" : "", h)));
+  tabla.append(th);
+  filas.forEach(f => {
+    const tr = el("tr", f.mes ? "" : "flch-venc");
+    tr.append(el("td", null, f.titulo), el("td", "num pos", f.fav ? fmtImp(f.fav) : "—"), el("td", "num neg", f.con ? fmtImp(f.con) : "—"),
+      el("td", "num " + (f.neto < 0 ? "neg" : f.neto > 0 ? "pos" : ""), f.lista.length ? fmtImp(f.neto) : "—"), el("td", "num" + (f.acum < 0 ? " neg" : ""), fmtImp(f.acum)));
+    tabla.append(tr);
+  });
+  const tf = el("tr", "flch-total");
+  tf.append(el("td", null, "Total"), el("td", "num pos", fmtImp(tFav)), el("td", "num neg", fmtImp(tCon)), el("td", "num " + (tFav + tCon < 0 ? "neg" : "pos"), fmtImp(tFav + tCon)), el("td"));
+  tabla.append(tf);
+  const resumenMeses = envolverTabla(tabla);
+  resumenMeses.classList.add("flch-resumen");
+  t.card.insertBefore(resumenMeses, t.btnDetalle);
+  const notas = [];
+  if (fuera) notas.push(fuera + " cheque(s) con pago después de " + mesLargo(meses[meses.length - 1]).toLowerCase() + " no entran en el cuadro.");
+  if (usd) notas.push(usd + " cheque(s) en dólares no se suman (el cuadro es en pesos).");
+  if (notas.length) t.card.insertBefore(el("p", "dt-sub flch-nota", notas.join(" ")), t.btnDetalle);
+
+  // Detalle: gráfico y cada cheque, mes por mes.
+  const SERIES = [{ k: "fav", label: "A favor", color: "var(--vz-pos)" }, { k: "con", label: "En contra", color: "var(--vz-neg)" }];
+  leyendaViz(t.leyenda, SERIES.concat([{ label: "Neto del mes", color: "var(--text)", punto: true }]));
+  dibujarCombo(t, {
+    aria: "Cheques a favor y en contra por mes",
+    cats: filas,
+    barras: SERIES,
+    neto: true,
+    tooltip: i => {
+      const f = filas[i];
+      return { titulo: f.titulo, filas: [
+        { color: "var(--vz-pos)", valor: fmtImp(f.fav), label: "A favor (" + f.nFav + ")" },
+        { color: "var(--vz-neg)", valor: fmtImp(f.con), label: "En contra (" + f.nCon + ")" },
+        { total: true, valor: fmtImp(f.neto), label: "Neto" }
+      ], nota: "Acumulado: " + fmtImp(f.acum) };
+    }
+  });
+  t.ayuda.textContent = "Solo cheques abiertos en pesos: de terceros en cartera o en custodia (a favor) y emitidos pendientes (en contra), por fecha de pago.";
+  t.detalle.replaceChildren();
+  filas.filter(f => f.lista.length).forEach(f => {
+    const cab = el("div", "flch-mes");
+    cab.append(el("b", null, f.titulo), el("span", "dt-sub", f.lista.length + " cheque(s) · a favor " + fmtImp(f.fav) + " · en contra " + fmtImp(f.con) + " · neto " + fmtImp(f.neto)));
+    t.detalle.append(cab);
+    t.detalle.append(tablaDetalle(["Fecha de pago", "", "N°", "Titular", "Banco", "Estado", "Importe"], f.lista.map(x => {
+      const pill = el("span", "pill " + (x.imp > 0 ? "pill-ing" : "pill-egr"), x.imp > 0 ? "A favor" : "En contra");
+      const est = estadoCheque(x.c);
+      const imp = el("span", x.imp < 0 ? "neg" : "pos", fmtImp(x.imp));
+      return [isoADma(x.iso), pill, x.c["N° de Cheque"] || "—", x.c["Titular"] || "—", x.c["Banco"] || (x.imp > 0 ? "De terceros" : "—"), est.texto, imp];
+    }), [6]));
+  });
+  t.btnTabla.hidden = false;
+  tablaViz(t.tabla, ["Mes", "A favor", "En contra", "Neto", "Acumulado"], filas.map(f => [f.titulo, fmtImp(f.fav), fmtImp(f.con), fmtImp(f.neto), fmtImp(f.acum)]));
+}
+
+// ---------------- Panel lateral ----------------
+// Como en Propiedades: queda una columna de íconos (el contenido usa todo el ancho) y al pasar
+// el mouse se despliega por encima. Con el botón de arriba a la izquierda o Ctrl+B se fija
+// abierto; se recuerda en este navegador.
+function aplicarPanel(oculto) {
+  document.body.classList.toggle("panel-oculto", oculto);
+  const b = $("btnPanel");
+  const txt = oculto ? "Fijar el menú abierto" : "Plegar el menú (se abre al pasar el mouse)";
+  b.setAttribute("aria-label", txt);
+  b.title = txt + " (Ctrl+B)";
+  b.setAttribute("aria-expanded", oculto ? "false" : "true");
+  try { localStorage.setItem("lc-panel-fijo", oculto ? "0" : "1"); } catch (e) {}
+}
+document.querySelectorAll(".nav-item").forEach(n => { if (!n.title) n.title = n.textContent.trim(); });
+$("btnPanel").addEventListener("click", () => aplicarPanel(!document.body.classList.contains("panel-oculto")));
+document.addEventListener("keydown", e => {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === "b" || e.key === "B")) {
+    const t = e.target;
+    if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+    e.preventDefault();
+    aplicarPanel(!document.body.classList.contains("panel-oculto"));
+  }
+});
+(() => { let fijo = false; try { fijo = localStorage.getItem("lc-panel-fijo") === "1"; } catch (e) {} aplicarPanel(!fijo); })();
+
+// ---------------- Mercados (MERCADOS) ----------------
+// Pronóstico de una acción contra su índice, con los motivos de cada lado (Mercados.gs).
+// Solo lo ve el dueño: el servidor lo controla en cada pedido.
+let mercCargado = false;
+let mercItems = [];
+const MERC_DESC = { si: "Ya descontado", parcial: "Descontado en parte", no: "Todavía no descontado" };
+const MERC_ESC = { favorable: "Favorable", base: "Base", desfavorable: "Desfavorable" };
+const MERC_LECTURA = { "a favor": "ok", "en contra": "mal", neutral: "neutro" };
+const fmtMercPrecio = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const mercGraficos = {};
+
+function mercPct(v) {
+  if (v === null || v === undefined || isNaN(v)) return "—";
+  return (v >= 0 ? "+" : "") + (v * 100).toFixed(1).split(".").join(",") + " %";
+}
+
+function mercRefNombre(a) {
+  return (a.referencia && a.referencia.nombre) || (/\.BA$/i.test(a.simbolo || "") ? "el Merval" : "el S&P 500");
+}
+
+/** "Mejor que el S&P 500", "Peor que el Merval"… (los pronósticos viejos eran de suba o baja). */
+function mercInclTexto(a, corto) {
+  const ref = mercRefNombre(a);
+  if (mercViejo(a)) return { alcista: "Alcista", bajista: "Bajista", neutral: "Neutral" }[a.inclinacion] || a.inclinacion;
+  const t = { alcista: "Mejor que ", bajista: "Peor que ", neutral: "Parecido a " }[a.inclinacion] || "";
+  return corto ? ({ alcista: "Mejor", bajista: "Peor", neutral: "Parecido" }[a.inclinacion] || a.inclinacion) : t + ref;
+}
+
+/** Pronóstico hecho antes de medir contra el índice (decía si subía o bajaba). */
+function mercViejo(a) {
+  return !a.cuant && (a.probabilidad === null || a.probabilidad === undefined);
+}
+
+function mercPctEntero(v) {
+  return v === null || v === undefined || isNaN(v) ? "—" : Math.round(v * 100) + " %";
+}
+
+async function cargarMercados(forzar) {
+  if (mercCargado && !forzar) return;
+  $("mercHistorial").replaceChildren(nodoCargando());
+  try {
+    const res = await runJson("mercados", { op: "historial" });
+    mercCargado = true;
+    mercItems = res.items || [];
+    renderMercHistorial(res.resumen || {});
+    renderMercPanorama();
+    // Si quedan análisis cargados a mano por sumar (MercadosCarga.gs), se pide otra tanda.
+    if (res.resumen && res.resumen.manualesFaltan > 0) {
+      $("mercHistorial").prepend(el("p", "hint", "Cargando los análisis preparados: faltan " + res.resumen.manualesFaltan + "…"));
+      setTimeout(() => cargarMercados(true), 500);
+    }
+  } catch (err) {
+    $("mercHistorial").replaceChildren(nodoError("No se pudo traer el historial: " + msgErr(err)));
+  }
+}
+
+function nodoMercClave(titulo, valor, sub, tono) {
+  const d = el("div", "merc-clave" + (tono ? " " + tono : ""));
+  d.append(el("div", "merc-clave-tit", titulo), el("div", "merc-clave-val", valor), el("div", "merc-clave-sub", sub || ""));
+  return d;
+}
+
+function nodoMercAnalisis(a) {
+  const card = el("div", "card merc-card");
+  const cab = el("div", "merc-cab");
+  cab.append(el("h2", null, a.nombre || a.simbolo), el("span", "merc-sim", a.simbolo), el("span", "merc-incl " + a.inclinacion, mercInclTexto(a)),
+    el("span", "pill", "Confianza " + a.confianza), el("span", "pill", a.horizonteNombre));
+  if (a.resultado === "Acertó" || a.resultado === "Falló") cab.append(el("span", "badge " + (a.resultado === "Acertó" ? "badge-guardado" : "badge-error"),
+    a.resultado + " · " + (!mercViejo(a) && a.exceso !== null && a.exceso !== undefined ? mercPct(a.exceso) + " contra el índice" : mercPct(a.variacion))));
+  if (mercViejo(a)) card.append(el("p", "hint", "Pronóstico hecho con el método anterior: decía si la acción subía o bajaba, no si le ganaba al índice. Se muestra igual cómo le fue contra el índice, pero no entra en la estadística nueva."));
+  card.append(cab, el("p", "merc-resumen", a.resumen || ""));
+
+  // Cómo terminó (o cómo viene).
+  if (a.exceso !== null && a.exceso !== undefined) {
+    card.append(el("p", "merc-final", "Resultado: la acción " + mercPct(a.variacion) + ", " + mercRefNombre(a) + " " + mercPct(a.variacionReferencia) +
+      ": diferencia " + mercPct(a.exceso) + (a.variacionUsd !== null && a.variacionUsd !== undefined ? " · en dólares (CCL) la acción " + mercPct(a.variacionUsd) : "") +
+      (a.inclinacion === "neutral" && a.banda ? " · \"parecido\" era hasta ±" + mercPct(a.banda).substring(1) : "") + "."));
+  } else if (a.seguimiento) {
+    const s = a.seguimiento;
+    card.append(el("p", "merc-final " + (s.va === "bien" ? "bien" : "mal"), "Hasta ahora " + (s.va === "bien" ? "va bien" : "va mal") + ": la acción " + mercPct(s.variacion) +
+      ", " + mercRefNombre(a) + " " + mercPct(s.variacionReferencia) + " (diferencia " + mercPct(s.exceso) + "). Faltan " + s.faltan + " día(s)."));
+  }
+
+  // Proyección: probabilidad de subir y rango probable.
+  if (a.proyeccion) {
+    const p = a.proyeccion, mon = /\.BA$/i.test(a.simbolo || "") ? "en pesos" : "en dólares";
+    const proy = el("div", "merc-proy");
+    proy.append("En " + a.horizonteNombre.toLowerCase() + " tiene ", el("b", p.probSube >= 50 ? "pos" : "neg", p.probSube + " % de probabilidad de subir"),
+      " (" + (100 - p.probSube) + " % de bajar), " + mon + ". 2 de cada 3 veces quedaría entre ", el("b", p.desde >= 0 ? "pos" : "neg", mercPct(p.desde)), " y ",
+      el("b", p.hasta >= 0 ? "pos" : "neg", mercPct(p.hasta)), "; lo más esperable, alrededor de ", el("b", p.centro >= 0 ? "pos" : "neg", mercPct(p.centro)), ".");
+    const ley = el("div", "merc-expl", "Sale del movimiento de esta acción en ventanas del mismo plazo (3 años) y de la probabilidad de ganarle al índice (" + p.probIndice + " %). No es un precio objetivo.");
+    proy.append(ley);
+    card.append(proy);
+  }
+
+  // Números clave: probabilidad, indicadores propios, coincidencia y tasa base.
+  const claves = el("div", "merc-claves");
+  if (a.probabilidad !== null && a.probabilidad !== undefined) {
+    const c = a.coincidencia;
+    claves.append(nodoMercClave("Probabilidad de ganarle a " + mercRefNombre(a), a.probabilidad + " %",
+      c && c.total > 1 ? "Promedio de " + c.total + " respuestas de Gemini" : "Según Gemini", a.probabilidad >= 55 ? "ok" : a.probabilidad <= 45 ? "mal" : ""));
+  }
+  if (a.cuant) {
+    const d = a.cuant.direccion;
+    claves.append(nodoMercClave("Indicadores propios", { alcista: "Mejor", bajista: "Peor", neutral: "Parecido" }[d] || d,
+      "Puntaje " + (a.cuant.puntaje >= 0 ? "+" : "") + String(a.cuant.puntaje.toFixed(2)).replace(".", ",") + " (de −1 a +1) · " + a.cuant.probabilidad + " %",
+      d === "alcista" ? "ok" : d === "bajista" ? "mal" : ""));
+  }
+  if (a.coincidencia && a.coincidencia.total > 1) {
+    const c = a.coincidencia;
+    claves.append(nodoMercClave("Coincidencia", c.votos + " de " + c.total, "Respuestas: " + c.respuestas.map(x => ({ alcista: "mejor", bajista: "peor", neutral: "parecido" }[x] || x)).join(", "),
+      c.votos === c.total ? "ok" : "aviso"));
+  }
+  if (a.tasaBase) {
+    claves.append(nodoMercClave("Tasa base", mercPctEntero(a.tasaBase.tasa),
+      "Veces que le ganó al índice en " + a.horizonteNombre.toLowerCase() + " (últimos " + a.tasaBase.anios + " años)"));
+  }
+  if (claves.childNodes.length) card.append(claves);
+
+  if (a.tasaBase && a.tasaBase.rango) {
+    const t = a.tasaBase;
+    card.append(el("p", "merc-rango", "Rango normal en " + a.horizonteNombre.toLowerCase() + ": 2 de cada 3 veces la acción se movió entre " + mercPct(t.rango.p16) + " y " + mercPct(t.rango.p84) +
+      " (la mitad de las veces, más de " + mercPct(t.rango.p50) + "). Contra " + mercRefNombre(a) + ", entre " + mercPct(t.rangoExceso.p16) + " y " + mercPct(t.rangoExceso.p84) +
+      (t.banda ? "; una diferencia de hasta ±" + mercPct(t.banda).substring(1) + " cuenta como \"parecido\"" : "") + ". No es un pronóstico de precio: es lo que hizo esta acción en los últimos años."));
+  }
+  if (a.sobreIndicadores) card.append(el("p", "merc-sobre", "Sobre los indicadores: " + a.sobreIndicadores));
+
+  // Gráfico del precio (si no vino con el análisis, se pide aparte).
+  const caja = el("div", "merc-graf viz");
+  card.append(caja);
+  if (a.grafico) dibujarMercGrafico(caja, a.grafico, a);
+  else if (a.simbolo) {
+    if (mercGraficos[a.simbolo]) dibujarMercGrafico(caja, mercGraficos[a.simbolo], a);
+    else {
+      caja.append(el("p", "hint", "Cargando el gráfico…"));
+      runJson("mercados", { op: "grafico", simbolo: a.simbolo })
+        .then(r => { mercGraficos[a.simbolo] = r.grafico; dibujarMercGrafico(caja, r.grafico, a); })
+        .catch(() => caja.replaceChildren(el("p", "hint", "No se pudo traer el gráfico de " + a.simbolo + ".")));
+    }
+  }
+
+  const cols = el("div", "grid-2 merc-cols");
+  const col = (cls, titulo, lista) => {
+    const c = el("div", "merc-col " + cls);
+    c.append(el("h3", null, titulo));
+    if (!lista || !lista.length) c.append(el("p", "hint", "No encontró motivos de peso de este lado."));
+    (lista || []).forEach(m => {
+      const d = el("div", "merc-motivo" + (m.descontado === "si" ? " descontado" : ""));
+      d.append(el("b", null, m.titulo));
+      const chips = el("div", "merc-chips");
+      if (m.peso) chips.append(el("span", "pill merc-peso " + m.peso, "Peso " + m.peso));
+      if (m.descontado) chips.append(el("span", "pill merc-desc " + m.descontado, MERC_DESC[m.descontado] || m.descontado));
+      if (chips.childNodes.length) d.append(chips);
+      d.append(el("span", null, m.detalle || ""));
+      if (m.descontadoPorque) d.append(el("span", "merc-porque", m.descontadoPorque));
+      c.append(d);
+    });
+    return c;
+  };
+  const nuevo = !mercViejo(a);
+  cols.append(col("suba", nuevo ? "Motivos para que le gane al índice" : "Motivos para que suba", a.motivosSuba),
+    col("baja", nuevo ? "Motivos para que pierda contra el índice" : "Motivos para que baje", a.motivosBaja));
+  card.append(cols);
+
+  // Semáforo de indicadores.
+  if (a.cuant && a.cuant.senales && a.cuant.senales.length) {
+    card.append(el("div", "merc-sec", "Indicadores calculados con datos"));
+    const table = el("table", "merc-senales");
+    const trh = el("tr");
+    ["Indicador", "Valor", "Lectura", "Peso en este plazo"].forEach(h => trh.append(el("th", null, h)));
+    table.append(trh);
+    a.cuant.senales.forEach(s => {
+      const tr = el("tr");
+      const nom = el("td");
+      nom.append(el("b", null, s.nombre), el("span", "merc-expl", s.explicacion));
+      const lect = el("td");
+      lect.append(el("span", "merc-semaforo " + (MERC_LECTURA[s.lectura] || "neutro"), s.lectura === "a favor" ? "▲ A favor" : s.lectura === "en contra" ? "▼ En contra" : "● Neutral"));
+      tr.append(nom, celda(s.valor), lect, celda(s.peso >= 1.2 ? "Alto" : s.peso >= 0.7 ? "Medio" : s.peso > 0 ? "Bajo" : "Solo informativo"));
+      table.append(tr);
+    });
+    card.append(envolverTabla(table));
+    card.append(el("p", "hint", "Cada indicador se lee a favor o en contra de que la acción le gane al índice. Tienen respaldo en estudios de mercado pero su poder es modesto: por eso la probabilidad de los indicadores nunca pasa de 62 % ni baja de 38 %."));
+  }
+
+  const lista = (titulo, items) => {
+    if (!items || !items.length) return;
+    card.append(el("div", "merc-sec", titulo));
+    const ul = el("ul", "merc-lista");
+    items.forEach(t => ul.append(el("li", null, t)));
+    card.append(ul);
+  };
+  if (a.escenarios && a.escenarios.length) {
+    card.append(el("div", "merc-sec", "Escenarios"));
+    const g = el("div", "merc-esc");
+    a.escenarios.forEach(e => {
+      const x = el("div", "merc-esc-item " + e.tipo + (a.masProbable === e.tipo ? " probable" : ""));
+      const c2 = el("div", "merc-esc-cab");
+      c2.append(el("b", null, MERC_ESC[e.tipo] || e.tipo), el("span", "pill", "Probabilidad " + e.probabilidad));
+      if (a.masProbable === e.tipo) c2.append(el("span", "pill merc-probable", "El más probable"));
+      x.append(c2, el("p", null, e.que));
+      if (e.efecto) x.append(el("p", "merc-efecto", e.efecto));
+      g.append(x);
+    });
+    card.append(g);
+  }
+
+  if (a.eventos && a.eventos.length) {
+    card.append(el("div", "merc-sec", "Próximos eventos"));
+    const ul = el("ul", "merc-lista merc-eventos");
+    a.eventos.forEach(e => {
+      const li = el("li");
+      li.append(el("b", null, (e.fecha ? e.fecha + " · " : "") + e.evento));
+      if (e.porQueImporta) li.append(el("span", null, " — " + e.porQueImporta));
+      ul.append(li);
+    });
+    card.append(ul);
+  } else lista("Para seguir de cerca", a.aMirar);
+  lista("Qué cambiaría el pronóstico", a.queCambiaria);
+
+  const det = el("details", "merc-det");
+  det.append(el("summary", null, "Datos del precio, contexto y fuentes"));
+  if (a.contexto && a.contexto.length) {
+    const ul = el("ul", "merc-lista");
+    a.contexto.forEach(t => ul.append(el("li", null, t)));
+    det.append(ul);
+  }
+  if (a.tecnico && a.tecnico.length) {
+    const ul = el("ul", "merc-lista");
+    a.tecnico.forEach(t => ul.append(el("li", null, t)));
+    det.append(ul);
+  } else det.append(el("p", "hint", "No se pudieron traer los precios de esta acción."));
+  if (a.fuentes && a.fuentes.length) {
+    const ul = el("ul", "merc-lista merc-fuentes");
+    a.fuentes.forEach(f => {
+      const li = el("li");
+      const link = el("a", null, f.titulo || f.url);
+      if (/^https?:\/\//i.test(f.url || "")) { link.href = f.url; link.target = "_blank"; link.rel = "noopener noreferrer"; }
+      li.append(link);
+      ul.append(li);
+    });
+    det.append(ul);
+  }
+  det.append(el("p", "hint", (a.conNoticiasEnVivo ? "Con búsqueda de noticias en Google" : "Sin búsqueda en Google (cuota o modelo): usó los titulares de Yahoo") +
+    " · " + (a.modelo || "") + " · " + a.fecha + (a.verificarEl ? " · se verifica el " + isoADma(a.verificarEl) : "")));
+  card.append(det);
+  return card;
+}
+
+/** Precio del último año con las medias de 50 y 200 ruedas, el día del pronóstico, el de verificación y el próximo balance. */
+function dibujarMercGrafico(caja, g, a) {
+  // Se dibuja al ancho real (así el texto queda legible en el celular) y se redibuja si cambia.
+  if (!caja.isConnected || !caja.clientWidth) { requestAnimationFrame(() => { if (caja.isConnected) dibujarMercGrafico(caja, g, a); }); return; }
+  caja._dibujar = () => dibujarMercGrafico(caja, g, a);
+  caja._ancho = caja.clientWidth;
+  if (vizObservador && !caja._observado) { vizObservador.observe(caja); caja._observado = true; }
+  caja.replaceChildren();
+  if (!g || !g.cierres || g.cierres.length < 5) { caja.append(el("p", "hint", "Sin datos de precio para el gráfico.")); return; }
+  const W = Math.max(280, caja.clientWidth), H = W < 520 ? 200 : 240, M = { l: 54, r: 10, t: 14, b: 24 };
+  const n = g.cierres.length;
+  const todos = g.cierres.concat(g.mm50.filter(x => x !== null), g.mm200.filter(x => x !== null));
+  let min = Math.min.apply(null, todos), max = Math.max.apply(null, todos);
+  const pad = (max - min) * 0.06 || 1;
+  min -= pad; max += pad;
+  const x = i => M.l + i * (W - M.l - M.r) / (n - 1);
+  const y = v => M.t + (max - v) * (H - M.t - M.b) / (max - min);
+  const svg = svgEl("svg", { viewBox: "0 0 " + W + " " + H, width: W, height: H, class: "merc-svg", role: "img", "aria-label": "Precio de " + (a.simbolo || "") + " en el último año, con sus medias de 50 y 200 ruedas" });
+  for (let k = 0; k <= 4; k++) {
+    const v = min + (max - min) * k / 4;
+    svgEl("line", { x1: M.l, x2: W - M.r, y1: y(v), y2: y(v), class: "merc-svg-grilla" }, svg);
+    const t = svgEl("text", { x: M.l - 6, y: y(v) + 4, class: "merc-svg-eje", "text-anchor": "end" }, svg);
+    t.textContent = fmtMercPrecio.format(v);
+  }
+  const meses = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+  let mesAnterior = "";
+  g.fechas.forEach((f, i) => {
+    const m = f.substring(0, 7);
+    if (m !== mesAnterior && i > 0 && Number(f.substring(5, 7)) % 2 === 1) {
+      const t = svgEl("text", { x: x(i), y: H - 6, class: "merc-svg-eje", "text-anchor": "middle" }, svg);
+      t.textContent = meses[Number(f.substring(5, 7)) - 1] + (f.substring(5, 7) === "01" ? " " + f.substring(2, 4) : "");
+    }
+    mesAnterior = m;
+  });
+  const linea = (serie, cls) => {
+    let d = "";
+    serie.forEach((v, i) => { if (v === null) return; d += (d ? "L" : "M") + x(i).toFixed(1) + "," + y(v).toFixed(1); });
+    if (d) svgEl("path", { d: d, class: cls }, svg);
+  };
+  linea(g.mm200, "merc-svg-mm200");
+  linea(g.mm50, "merc-svg-mm50");
+  linea(g.cierres, "merc-svg-precio");
+  let marcas = 0;
+  const marca = (iso, texto, cls) => {
+    if (!iso || iso < g.fechas[0] || iso > g.fechas[n - 1]) return false;
+    let i = g.fechas.findIndex(f => f >= iso);
+    if (i < 0) i = n - 1;
+    svgEl("line", { x1: x(i), x2: x(i), y1: M.t, y2: H - M.b, class: "merc-svg-marca " + (cls || "") }, svg);
+    // Cada etiqueta en su renglón, para que no se pisen si las fechas están cerca.
+    const t = svgEl("text", { x: x(i) + (i > n * 0.8 ? -4 : 4), y: M.t + 10 + 13 * (marcas++), class: "merc-svg-eje", "text-anchor": i > n * 0.8 ? "end" : "start" }, svg);
+    t.textContent = texto;
+    return true;
+  };
+  if (a.fechaIso) marca(a.fechaIso, "Pronóstico", "pron");
+  if (a.verificarEl) marca(a.verificarEl, "Vence", "vence");
+  // Lectura al pasar el mouse.
+  const guia = svgEl("line", { x1: 0, x2: 0, y1: M.t, y2: H - M.b, class: "merc-svg-guia", visibility: "hidden" }, svg);
+  const punto = svgEl("circle", { r: 3.5, class: "merc-svg-punto", visibility: "hidden" }, svg);
+  const info = el("div", "merc-graf-info", "");
+  svg.addEventListener("pointermove", e => {
+    const r = svg.getBoundingClientRect();
+    const px = (e.clientX - r.left) * W / r.width;
+    const i = Math.max(0, Math.min(n - 1, Math.round((px - M.l) * (n - 1) / (W - M.l - M.r))));
+    guia.setAttribute("x1", x(i)); guia.setAttribute("x2", x(i)); guia.setAttribute("visibility", "visible");
+    punto.setAttribute("cx", x(i)); punto.setAttribute("cy", y(g.cierres[i])); punto.setAttribute("visibility", "visible");
+    info.textContent = isoADma(g.fechas[i]) + " · " + (g.moneda ? g.moneda + " " : "") + fmtMercPrecio.format(g.cierres[i]) +
+      (g.mm50[i] !== null ? " · media 50: " + fmtMercPrecio.format(g.mm50[i]) : "") + (g.mm200[i] !== null ? " · media 200: " + fmtMercPrecio.format(g.mm200[i]) : "");
+  });
+  svg.addEventListener("pointerleave", () => { guia.setAttribute("visibility", "hidden"); punto.setAttribute("visibility", "hidden"); info.textContent = ""; });
+  const ley = el("div", "merc-graf-ley");
+  [["precio", "Precio"], ["mm50", "Media 50 ruedas"], ["mm200", "Media 200 ruedas"]].forEach(p => {
+    const s = el("span");
+    s.append(el("i", "merc-ley-" + p[0]), p[1]);
+    ley.append(s);
+  });
+  caja.append(el("div", "merc-sec", "Precio en el último año"), ley, svg, info);
+  const ult = g.fechas[n - 1];
+  if (g.proximoBalance && g.proximoBalance > ult) caja.append(el("p", "hint", "Próximo balance: " + isoADma(g.proximoBalance) + (a.verificarEl && g.proximoBalance <= a.verificarEl ? " (antes de que venza el pronóstico: puede mover fuerte el precio)." : ".")));
+  else if (g.proximoBalance) marca(g.proximoBalance, "Balance", "bal");
+}
+
+function renderMercHistorial(r) {
+  const tasa = t => t && t.n ? t.tasa * 100 : 0;
+  const subTasa = (t, texto) => t && t.n ? t.aciertos + " de " + t.n + (t.intervalo ? " · margen " + Math.round(t.intervalo.desde * 100) + " a " + Math.round(t.intervalo.hasta * 100) + " %" : "") : texto;
+  const pct = n => Math.round(n) + " %";
+  const kpis = [];
+  if (r.total) {
+    kpis.push({ label: "Aciertos de Gemini", valor: tasa(r.gemini), formato: pct, sub: subTasa(r.gemini, r.verificados ? "Sin verificados con el método nuevo" : "Todavía no venció ninguno"), tono: "var(--ok)" });
+    kpis.push({ label: "Si dijera siempre \"mejor\"", valor: tasa(r.siempreAlcista), formato: pct, sub: subTasa(r.siempreAlcista, "Para comparar"), tono: "var(--muted)" });
+    kpis.push({ label: "Regla de tendencia", valor: tasa(r.reglaTendencia), formato: pct, sub: subTasa(r.reglaTendencia, "Sigue lo que pasó en 6 meses"), tono: "var(--warn)" });
+    kpis.push({ label: "Indicadores propios", valor: tasa(r.indicadores), formato: pct, sub: subTasa(r.indicadores, "Desde los análisis nuevos"), tono: "var(--accent)" });
+    kpis.push({ label: "Esperando el plazo", valor: r.pendientes || 0, formato: formatEntero, sub: "Se verifican solos al vencer" });
+  }
+  renderKpis($("mercAciertos"), kpis);
+
+  const box = $("mercHistorial");
+  if (!mercItems.length) { box.replaceChildren(el("p", "hint", "Todavía no hiciste ningún análisis.")); return; }
+  box.replaceChildren();
+  if (r.unicos !== undefined && r.total) {
+    const g = r.gemini || {};
+    const lider = [["Gemini", r.gemini], ["Combinado (Gemini + indicadores)", r.combinado], ["Indicadores propios", r.indicadores], ["Regla de tendencia", r.reglaTendencia], ["Siempre \"mejor\"", r.siempreAlcista]]
+      .filter(x => x[1] && x[1].n).sort((a, b) => b[1].tasa - a[1].tasa);
+    let texto = "Se cuenta si a la acción le fue mejor o peor que a su índice (el Merval para las .BA, el S&P 500 para el resto). " +
+      "Una misma acción analizada otra vez antes de que venza el pronóstico anterior cuenta una sola vez (" + r.unicos + " de " + r.verificados + " verificados).";
+    if (g.n && g.n < 30) texto += " Con menos de 30 casos el porcentaje todavía puede ser suerte: mirá el margen.";
+    if (lider.length > 1) texto += " Hoy acierta más: " + lider[0][0] + " (" + Math.round(lider[0][1].tasa * 100) + " %).";
+    if (r.viejos) texto += " Los " + r.viejos + " pronóstico(s) del método anterior (decían si subía o bajaba) no entran en estos números.";
+    box.append(el("p", "hint merc-explica", texto));
+    box.append(nodoMercEstadistica(r));
+  }
+  const table = el("table");
+  const thead = el("thead");
+  const trh = el("tr");
+  ["Fecha", "Acción", "Horizonte", "Pronóstico", "Prob.", "Confianza", "Precio", "Resultado"].forEach(h => trh.append(el("th", null, h)));
+  thead.append(trh);
+  const tbody = el("tbody");
+  mercItems.forEach(a => {
+    const tr = el("tr", "merc-fila");
+    tr.title = "Tocá para ver el análisis completo";
+    const precio = el("td", "num", a.precio === null ? "—" : (a.moneda ? a.moneda + " " : "") + fmtMercPrecio.format(a.precio));
+    const res = el("td");
+    const dif = !mercViejo(a) && a.exceso !== null && a.exceso !== undefined ? mercPct(a.exceso) + " vs índice" : mercPct(a.variacion);
+    if (a.resultado === "Acertó") res.append(el("span", "badge badge-guardado", "Acertó " + dif));
+    else if (a.resultado === "Falló") res.append(el("span", "badge badge-error", "Falló " + dif));
+    else if (a.resultado) res.append(el("span", "badge badge-texto", a.resultado));
+    else if (a.seguimiento) res.append(el("span", "badge " + (a.seguimiento.va === "bien" ? "badge-guardado" : "badge-pendiente"),
+      (a.seguimiento.va === "bien" ? "Va bien " : "Va mal ") + mercPct(a.seguimiento.exceso) + " · faltan " + a.seguimiento.faltan + " d"));
+    else res.append(el("span", "badge badge-pendiente", "Al " + isoADma(a.verificarEl)));
+    const inc = el("td");
+    inc.append(el("span", "merc-incl " + a.inclinacion, mercInclTexto(a, true)));
+    tr.append(celda(a.fecha), celda(a.simbolo + (a.nombre && a.nombre !== a.simbolo ? " · " + a.nombre : "")), celda(a.horizonteNombre), inc,
+      celda(a.probabilidad !== null && a.probabilidad !== undefined ? a.probabilidad + " %" : "—"), celda(a.confianza), precio, res);
+    tr.addEventListener("click", () => {
+      $("mercResultado").replaceChildren(nodoMercAnalisis(a));
+      $("mercResultado").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    });
+    tbody.append(tr);
+  });
+  table.append(thead, tbody);
+  box.append(envolverTabla(table));
+}
+
+/** Calibración, puntaje de Brier y aciertos por plazo, confianza, mercado, sector y modelo. */
+function nodoMercEstadistica(r) {
+  const det = el("details", "merc-det merc-estad");
+  det.append(el("summary", null, "Ver el detalle de los aciertos"));
+  const tabla = (titulos, filas) => {
+    const t = el("table");
+    const trh = el("tr");
+    titulos.forEach(h => trh.append(el("th", null, h)));
+    t.append(trh);
+    filas.forEach(f => { const tr = el("tr"); f.forEach(c => tr.append(celda(c))); t.append(tr); });
+    return envolverTabla(t);
+  };
+  const margen = t => t.intervalo ? Math.round(t.intervalo.desde * 100) + " a " + Math.round(t.intervalo.hasta * 100) + " %" : "—";
+  det.append(el("div", "merc-sec", "Comparación"));
+  det.append(tabla(["Quién", "Casos", "Aciertos", "Margen (95 %)"],
+    [["Gemini", r.gemini], ["Combinado (Gemini + indicadores)", r.combinado], ["Indicadores propios", r.indicadores], ["Regla de tendencia (6 meses)", r.reglaTendencia], ["Siempre \"mejor\"", r.siempreAlcista]]
+      .filter(x => x[1]).map(x => [x[0], String(x[1].n), x[1].n ? mercPctEntero(x[1].tasa) : "—", margen(x[1])])));
+  if (r.excesoPromedio !== null && r.excesoPromedio !== undefined) det.append(el("p", "hint", "Siguiendo los pronósticos de Gemini (comprar lo \"mejor\", vender lo \"peor\"), la diferencia promedio contra el índice fue " + mercPct(r.excesoPromedio) + " por pronóstico."));
+
+  det.append(el("div", "merc-sec", "¿Está bien calibrado?"));
+  if (r.calibracion && r.calibracion.length) {
+    det.append(tabla(["Probabilidad que dio", "Casos", "Dijo en promedio", "Le ganó al índice de verdad"],
+      r.calibracion.map(c => [c.tramo, String(c.n), mercPctEntero(c.dijo), mercPctEntero(c.paso)])));
+    det.append(el("p", "hint", "Bien calibrado es cuando las dos últimas columnas se parecen: si dice 70 %, que pase 7 de cada 10 veces. " +
+      (r.brier !== null ? "Puntaje de Brier: " + String(r.brier.toFixed(3)).replace(".", ",") + " (" + r.brierN + " casos; 0 es perfecto y 0,250 es lo que da decir siempre 50 %: " + (r.brier < 0.25 ? "mejor que eso" : "todavía no mejora eso") + ")." : "")));
+  } else det.append(el("p", "hint", "Todavía no hay pronósticos verificados con probabilidad (empiezan a contar con los análisis nuevos)."));
+
+  Object.keys(r.grupos || {}).forEach(k => {
+    const filas = r.grupos[k];
+    if (!filas.length) return;
+    det.append(el("div", "merc-sec", "Por " + k.toLowerCase()));
+    det.append(tabla([k, "Casos", "Aciertos de Gemini", "Margen (95 %)"], filas.map(f => [f.grupo, String(f.n), mercPctEntero(f.tasa), margen(f)])));
+  });
+  return det;
+}
+
+// ---------------- Panorama de acciones (MERCADOS) ----------------
+// Una fila por acción y plazo con la probabilidad de subir y el rango probable (2 de cada 3 veces), filtros, y
+// un resumen "a nivel sistema": cuánto podría subir o bajar en promedio el conjunto filtrado. Pesos y dólares
+// se resumen por separado (no se mezclan monedas).
+const MERC_CORRELACION = 0.5;   // supuesto: correlación promedio entre las acciones del grupo
+const mercFiltro = { plazo: "semana", mercado: "", tendencia: "", confianza: "", modelo: "", estado: "vigentes", texto: "", orden: "prob" };
+
+function mercMonedaGrupo(a) {
+  return /\.BA$/i.test(a.simbolo || "") ? "Pesos" : "Dólares";
+}
+
+function mercTendencia(p) {
+  return !p ? "" : p.probSube >= 55 ? "sube" : p.probSube <= 45 ? "baja" : "neutra";
+}
+
+/** Último pronóstico de cada acción, plazo y modelo que cumple los filtros. */
+function mercPanoramaFilas() {
+  const f = mercFiltro, txt = normalizar(f.texto || "");
+  const vistos = {};
+  return mercItems.filter(a => {
+    if (!a.proyeccion) return false;
+    if (f.plazo && a.horizonte !== f.plazo) return false;
+    if (f.mercado && mercMonedaGrupo(a) !== f.mercado) return false;
+    if (f.tendencia && mercTendencia(a.proyeccion) !== f.tendencia) return false;
+    if (f.confianza && a.confianza !== f.confianza) return false;
+    if (f.modelo && (f.modelo === "claude" ? !/^Claude/.test(a.modelo) : /^Claude/.test(a.modelo))) return false;
+    if (f.estado === "vigentes" && a.resultado) return false;
+    if (f.estado === "verificados" && !(a.resultado === "Acertó" || a.resultado === "Falló")) return false;
+    if (txt && normalizar(a.simbolo + " " + a.nombre).indexOf(txt) < 0) return false;
+    const k = a.simbolo + "|" + a.horizonte + "|" + (/^Claude/.test(a.modelo) ? "c" : "g");
+    if (vistos[k]) return false;   // mercItems viene del más nuevo al más viejo
+    vistos[k] = true;
+    return true;
+  }).sort((a, b) => {
+    if (mercFiltro.orden === "centro") return b.proyeccion.centro - a.proyeccion.centro;
+    if (mercFiltro.orden === "nombre") return a.simbolo.localeCompare(b.simbolo);
+    if (mercFiltro.orden === "rango") return (b.proyeccion.hasta - b.proyeccion.desde) - (a.proyeccion.hasta - a.proyeccion.desde);
+    return b.proyeccion.probSube - a.proyeccion.probSube;
+  });
+}
+
+/** Resumen de un grupo (misma moneda): promedio esperado, rango del promedio y cuántas suben o bajan. */
+function mercResumenGrupo(lista) {
+  const n = lista.length;
+  if (!n) return null;
+  const prom = lista.reduce((s, a) => s + a.proyeccion.centro, 0) / n;
+  const desv = Math.sqrt(lista.reduce((s, a) => s + a.proyeccion.desvio * a.proyeccion.desvio, 0) / n);
+  // Desvío del promedio de n acciones con correlación ρ: σ·√(ρ + (1−ρ)/n).
+  const desvProm = desv * Math.sqrt(MERC_CORRELACION + (1 - MERC_CORRELACION) / n);
+  const probSube = 0.5 * (1 + mercErf(prom / desvProm / Math.SQRT2));
+  return { n: n, prom: prom, desde: prom - desvProm, hasta: prom + desvProm, probSube: probSube,
+    suben: lista.filter(a => mercTendencia(a.proyeccion) === "sube").length, bajan: lista.filter(a => mercTendencia(a.proyeccion) === "baja").length,
+    mejores: lista.slice().sort((a, b) => b.proyeccion.probSube - a.proyeccion.probSube).slice(0, 3),
+    peores: lista.slice().sort((a, b) => a.proyeccion.probSube - b.proyeccion.probSube).slice(0, 3) };
+}
+
+function mercErf(x) {
+  const t = 1 / (1 + 0.3275911 * Math.abs(x));
+  const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return x >= 0 ? y : -y;
+}
+
+/** Barra del rango: de dónde a dónde puede ir (2 de cada 3 veces), con el centro marcado y el cero de referencia. */
+function nodoMercRango(p, escala) {
+  const caja = el("div", "merc-rango-barra");
+  const pos = v => Math.max(0, Math.min(100, 50 + v / escala * 50));
+  const tramo = el("span", "merc-rango-tramo " + (p.centro >= 0 ? "pos" : "neg"));
+  tramo.style.left = pos(p.desde) + "%";
+  tramo.style.width = Math.max(1, pos(p.hasta) - pos(p.desde)) + "%";
+  const centro = el("span", "merc-rango-centro");
+  centro.style.left = pos(p.centro) + "%";
+  caja.append(el("span", "merc-rango-cero"), tramo, centro);
+  caja.title = "Entre " + mercPct(p.desde) + " y " + mercPct(p.hasta) + " (2 de cada 3 veces); centro " + mercPct(p.centro);
+  return caja;
+}
+
+function renderMercPanorama() {
+  const box = $("mercPanorama");
+  if (!box) return;
+  const filas = mercPanoramaFilas();
+  const resumenes = el("div", "merc-pano-grupos");
+  ["Pesos", "Dólares"].forEach(m => {
+    const g = mercResumenGrupo(filas.filter(a => mercMonedaGrupo(a) === m));
+    if (!g) return;
+    const c = el("div", "merc-pano-grupo");
+    c.append(el("div", "merc-clave-tit", (m === "Pesos" ? "Acciones argentinas en pesos (.BA)" : "Acciones y ETF en dólares") + " · " + g.n));
+    const val = el("div", "merc-pano-prom " + (g.prom >= 0 ? "pos" : "neg"), mercPct(g.prom));
+    c.append(val, el("div", "merc-clave-sub", "Movimiento esperado del promedio (todas con el mismo peso). 2 de cada 3 veces, entre " + mercPct(g.desde) + " y " + mercPct(g.hasta) +
+      ". Probabilidad de que el promedio suba: " + Math.round(g.probSube * 100) + " %."));
+    c.append(el("div", "merc-clave-sub", g.suben + " con más chances de subir · " + g.bajan + " de bajar · " + (g.n - g.suben - g.bajan) + " parejas"));
+    const lis = (titulo, l) => { if (l.length) c.append(el("div", "merc-clave-sub", titulo + ": " + l.map(a => a.simbolo.replace(/\.BA$/i, "") + " " + a.proyeccion.probSube + " %").join(", "))); };
+    lis("Más probable que suban", g.mejores);
+    lis("Más probable que bajen", g.peores);
+    resumenes.append(c);
+  });
+  box.replaceChildren();
+  if (!filas.length) { box.append(el("p", "hint", "No hay pronósticos con esos filtros. Los análisis nuevos (y los preparados) traen la proyección; los muy viejos no.")); return; }
+  box.append(resumenes);
+  // Escala común de las barras: el rango más grande del listado.
+  const escala = Math.max(0.02, ...filas.map(a => Math.max(Math.abs(a.proyeccion.desde), Math.abs(a.proyeccion.hasta))));
+  const table = el("table", "merc-pano-tabla");
+  const thead = el("thead"), trh = el("tr");
+  ["Acción", "Plazo", "Prob. de subir", "Rango probable (2 de 3 veces)", "", "Esperado", "Le gana al índice", "Confianza", "Modelo", "Vence / resultado"].forEach(h => trh.append(el("th", null, h)));
+  thead.append(trh);
+  const tbody = el("tbody");
+  filas.forEach(a => {
+    const p = a.proyeccion;
+    const tr = el("tr", "merc-fila");
+    tr.title = "Tocá para ver el análisis completo";
+    const acc = el("td");
+    acc.append(el("b", null, a.simbolo), el("span", "merc-expl", a.nombre && a.nombre !== a.simbolo ? a.nombre : ""));
+    const prob = el("td");
+    prob.append(el("span", "merc-semaforo " + (p.probSube >= 55 ? "ok" : p.probSube <= 45 ? "mal" : "neutro"), (p.probSube >= 50 ? "▲ " : "▼ ") + p.probSube + " %"));
+    const rango = el("td", "num", mercPct(p.desde) + " a " + mercPct(p.hasta));
+    const barra = el("td");
+    barra.append(nodoMercRango(p, escala));
+    const res = el("td");
+    if (a.resultado === "Acertó" || a.resultado === "Falló") res.append(el("span", "badge " + (a.resultado === "Acertó" ? "badge-guardado" : "badge-error"), a.resultado + " " + mercPct(a.variacion)));
+    else if (a.seguimiento) res.append(el("span", "badge " + (a.seguimiento.va === "bien" ? "badge-guardado" : "badge-pendiente"), "Hoy " + mercPct(a.seguimiento.variacion) + " · " + a.seguimiento.faltan + " d"));
+    else res.append(el("span", "badge badge-pendiente", "Al " + isoADma(a.verificarEl)));
+    if (res.firstChild) res.firstChild.style.whiteSpace = "nowrap";
+    tr.append(acc, celda(a.horizonteNombre), prob, rango, barra, el("td", "num " + (p.centro >= 0 ? "merc-pos" : "merc-neg"), mercPct(p.centro)),
+      celda(p.probIndice + " %"), celda(a.confianza), celda(/^Claude/.test(a.modelo) ? "Claude" : "Gemini"), res);
+    tr.addEventListener("click", () => {
+      $("mercResultado").replaceChildren(nodoMercAnalisis(a));
+      $("mercResultado").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+    });
+    tbody.append(tr);
+  });
+  table.append(thead, tbody);
+  box.append(envolverTabla(table));
+  box.append(el("p", "hint", "Cómo se calcula: el rango sale de cómo se movió cada acción en ventanas del mismo plazo en los últimos 3 años (2 de cada 3 veces quedó dentro). " +
+    "El centro parte de la mitad de su tendencia histórica y se corre según la probabilidad de ganarle al índice del pronóstico. Las .BA están en pesos (incluyen la inflación); el resto en dólares. " +
+    "El promedio del grupo supone una correlación de " + MERC_CORRELACION.toString().replace(".", ",") + " entre las acciones. No es un precio objetivo ni una recomendación: es un rango probable."));
+}
+
+function mercLeerFiltros() {
+  mercFiltro.plazo = $("mpPlazo").value; mercFiltro.mercado = $("mpMercado").value; mercFiltro.tendencia = $("mpTendencia").value;
+  mercFiltro.confianza = $("mpConfianza").value; mercFiltro.modelo = $("mpModelo").value; mercFiltro.estado = $("mpEstado").value;
+  mercFiltro.texto = $("mpTexto").value; mercFiltro.orden = $("mpOrden").value;
+  renderMercPanorama();
+}
+["mpPlazo", "mpMercado", "mpTendencia", "mpConfianza", "mpModelo", "mpEstado", "mpOrden"].forEach(id => $(id).addEventListener("change", mercLeerFiltros));
+$("mpTexto").addEventListener("input", mercLeerFiltros);
+
+async function analizarMercado() {
+  const simbolo = $("mercSimbolo").value.trim();
+  if (!simbolo) { toast("Escribí el símbolo o el nombre de la acción.", "error"); $("mercSimbolo").focus(); return; }
+  const btn = $("mercAnalizar");
+  btn.classList.add("is-loading");
+  btn.disabled = true;
+  const box = $("mercResultado");
+  const espera = el("div", "card");
+  espera.append(el("div", "card-title", "Analizando " + simbolo.toUpperCase() + "…"), el("p", "hint", "Buscando precios, calculando indicadores y pidiéndole a Gemini tres respuestas. Puede tardar hasta un minuto y medio."), nodoCargando());
+  box.replaceChildren(espera);
+  // Si tarda, se avisa que sigue (está probando otro modelo de Gemini).
+  const aviso = setTimeout(() => { const h = espera.querySelector(".hint"); if (h) h.textContent = "Sigue buscando: Gemini está lento o saturado y está probando con otro modelo. Puede tardar hasta tres minutos."; }, 60000);
+  try {
+    const res = await runJson("mercados", { op: "analizar", simbolo: simbolo, horizonte: $("mercHorizonte").value });
+    const a = res.analisis;
+    a.metodo = "v2";
+    a.fechaIso = hoyIso();
+    box.replaceChildren(nodoMercAnalisis(a));
+    mercCargado = false;
+    cargarMercados(true);
+  } catch (err) {
+    box.replaceChildren(nodoError("No se pudo analizar: " + msgErr(err)));
+  } finally {
+    clearTimeout(aviso);
+    btn.classList.remove("is-loading");
+    btn.disabled = false;
+  }
+}
+
+$("mercAnalizar").addEventListener("click", analizarMercado);
+$("mercSimbolo").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); analizarMercado(); } });
+$("mercActualizar").addEventListener("click", () => cargarMercados(true));
+
+</script>

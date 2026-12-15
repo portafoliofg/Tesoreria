@@ -1,0 +1,1539 @@
+<!-- ===================== MODAL: AVISO DEL ADMINISTRADOR (al ingresar) ===================== -->
+<div class="modal-overlay" id="modalNotaAdmin">
+  <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="notaAdminTitulo">
+    <div class="modal__head">
+      <h3 id="notaAdminTitulo">Aviso del administrador</h3>
+      <button class="modal__close" data-cerrar="modalNotaAdmin" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="nota-admin-texto" id="notaAdminModalTexto"></div>
+      <p class="hint" id="notaAdminModalPie"></p>
+    </div>
+    <div class="modal__foot">
+      <button data-cerrar="modalNotaAdmin" type="button">Entendido</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: ENTRADA MANUAL ===================== -->
+<div class="modal-overlay" id="modalManual">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalManualTitulo">
+    <div class="modal__head">
+      <h3 id="modalManualTitulo">Entrada manual</h3>
+      <button class="modal__close" data-cerrar="modalManual" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="row">
+        <label>Tipo de comprobante
+          <select id="manualTipo">
+            <option>Transferencia</option>
+            <option>Cheque emitido</option>
+            <option>Cheque de terceros</option>
+            <option value="Efectivo">Efectivo (movimiento de caja)</option>
+            <option value="FCI">FCI (rescate o suscripción)</option>
+          </select>
+        </label>
+        <label id="labManualBanco">Banco<select id="manualBanco"></select></label>
+        <label id="labManualCuenta">Cuenta propia<select id="manualCuenta"></select></label>
+      </div>
+
+      <div id="manualCamposTransferencia" class="manual-campos">
+        <div class="row">
+          <label>Fecha<input data-campo="Fecha del Movimiento" type="text" placeholder="dd/mm/aaaa"></label>
+          <label>Moneda
+            <select data-campo="Moneda">
+              <option>Pesos</option>
+              <option>USD</option>
+            </select>
+          </label>
+          <label>Condición
+            <select data-campo="Condición" id="manualCondicion">
+              <option>Egreso</option>
+              <option>Ingreso</option>
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <label>Monto<input data-campo="Monto" id="manualMonto" class="monto monto-grande neg" type="text" placeholder="-1.000.000,00"></label>
+        </div>
+        <!-- Egreso: a quién se pagó (destino). Ingreso: quién mandó la plata (emisor, en Ordenante;
+             su CUIT va en la misma columna de CUIT de la contraparte). -->
+        <div class="mov-seccion" id="manualSeccionContraparte">Destino</div>
+        <div class="row" style="margin-top:10px">
+          <label id="labManualDestinatario">Destinatario<input data-campo="Destinatario" type="text" list="listaDestinatarios" autocomplete="off" placeholder="Escribí o elegí un destinatario usado antes"></label>
+          <label id="labManualEmisor" hidden>Emisor<input data-campo="Ordenante" type="text" autocomplete="off" placeholder="Quién hizo la transferencia"></label>
+          <label>CUIT<input data-campo="CUIT Destino" type="text" placeholder="30-12345678-9"></label>
+        </div>
+        <div class="row" id="manualFilaCuentaDestino">
+          <label>CBU / CVU / cuenta<input data-campo="Cuenta Destino" type="text"></label>
+          <label>Banco<input data-campo="Banco Destino" type="text"></label>
+        </div>
+        <div class="mov-seccion">Referencia</div>
+        <div class="row" style="margin-top:10px">
+          <label>N° de referencia<input data-campo="N° de Referencia" type="text"></label>
+          <label>Entre cuentas propias
+            <select data-campo="Entre Cuentas Propias" id="manualPropia">
+              <option>No</option>
+              <option>Sí</option>
+            </select>
+          </label>
+        </div>
+        <div class="row" id="manualOtraCuentaFila" hidden>
+          <label><span id="manualOtraCuentaTitulo">Cuenta destino</span>
+            <select data-campo="Otra Cuenta Propia" id="manualOtraCuenta"></select>
+          </label>
+        </div>
+        <div class="row">
+          <label>Concepto<input data-campo="Concepto" type="text" list="listaConceptos" autocomplete="off" placeholder="Escribí o elegí un concepto usado antes"></label>
+        </div>
+        <p class="hint">El N° interno se asigna automáticamente al guardar.</p>
+      </div>
+
+      <datalist id="listaBancosCheque"></datalist>
+      <datalist id="listaConceptos"></datalist>
+      <datalist id="listaDestinatarios"></datalist>
+      <div id="manualCamposCheque" class="manual-campos" hidden>
+        <div class="row">
+          <label>N° de cheque<input data-campo="N° de Cheque" type="text"></label>
+          <label>Titular<input data-campo="Titular" id="manualTitularCheque" type="text" autocomplete="off"></label>
+        </div>
+        <div class="row">
+          <label>Importe<input data-campo="Importe" type="text" placeholder="0,00"></label>
+          <label id="labManualAceptante">Banco aceptante<input data-campo="Banco Aceptante" type="text" list="listaBancosCheque" placeholder="Ej.: BBVA"></label>
+        </div>
+        <div class="row">
+          <label>Concepto<input data-campo="Concepto" type="text" list="listaConceptos" autocomplete="off" placeholder="Ej.: pago soja, anticipo, alquiler"></label>
+        </div>
+        <div class="row">
+          <label>Fecha de emisión<input data-campo="Fecha de Emisión" type="text" placeholder="dd/mm/aaaa"></label>
+          <label>Fecha de pago<input data-campo="Fecha de Pago" type="text" placeholder="dd/mm/aaaa"></label>
+        </div>
+        <div class="row">
+          <label>Estado<span id="manualEstadoCheque" class="manual-estado"></span></label>
+        </div>
+        <!-- Solo con un estado cerrado (pagado, depositado, endosado…): cuándo pasó. -->
+        <div class="row" id="manualCuandoCheque" hidden>
+          <label><span id="manualFechaDebitoEt">Fecha</span><input id="manualFechaDebito" type="date"></label>
+          <label>Hora<input id="manualHoraDebito" type="time" step="60"></label>
+        </div>
+        <!-- Solo con Endosado: a quién se endosó (columna Destino). -->
+        <div class="row" id="manualEndosoCheque" hidden>
+          <label>Endosado a (destinatario)<input data-campo="Destino" id="manualDestinoEndoso" type="text" list="listaDestinatarios" autocomplete="off" placeholder="Escribí o elegí un destinatario usado antes"></label>
+        </div>
+      </div>
+
+      <!-- Efectivo: movimiento de caja cargado a mano (va a la pestaña Efectivo y a Movimientos). -->
+      <div id="manualCamposEfectivo" class="manual-campos" hidden>
+        <div class="row">
+          <label>Fecha<input id="manualEftFecha" type="date"></label>
+          <label>Persona (de quién es la caja)<input id="manualEftPersona" type="text" list="manualEftPersonas" autocomplete="off" placeholder="Vacío: Caja"></label>
+          <datalist id="manualEftPersonas"></datalist>
+        </div>
+        <div class="row">
+          <label>Moneda
+            <select id="manualEftMoneda">
+              <option value="Pesos">Pesos</option>
+              <option value="USD">Dólares</option>
+            </select>
+          </label>
+          <label>Condición
+            <select id="manualEftCondicion">
+              <option>Egreso</option>
+              <option>Ingreso</option>
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <label>Monto<input id="manualEftMonto" class="monto monto-grande neg" type="text" inputmode="decimal" placeholder="-100.000,00"></label>
+        </div>
+        <div class="row">
+          <label>Origen (de dónde sale)<input id="manualEftOrigen" type="text" list="manualEftLugares" autocomplete="off" placeholder="Ej.: Caja"></label>
+          <label>Destino (a quién va)<input id="manualEftDestino" type="text" list="manualEftLugares" autocomplete="off" placeholder="Ej.: proveedor, persona"></label>
+          <datalist id="manualEftLugares"></datalist>
+        </div>
+        <div class="row">
+          <label>Concepto<input id="manualEftConcepto" type="text" list="listaConceptos" autocomplete="off" placeholder="Escribí o elegí un concepto usado antes"></label>
+        </div>
+        <p class="hint">Suma o resta en la caja de la persona elegida. El N° interno se asigna automáticamente al guardar.</p>
+      </div>
+
+      <!-- FCI: rescate o suscripción, cargado a mano (va a la pestaña FCI y Bolsa). -->
+      <div id="manualCamposFci" class="manual-campos" hidden>
+        <div class="row">
+          <label>Fecha (la del comprobante)<input id="manualFciFecha" type="date" title="El día en que se hizo el rescate o la suscripción: cuenta entre el saldo de inicio de ese día y su cierre"></label>
+          <label>Banco<select id="manualFciBanco"></select></label>
+        </div>
+        <div class="row">
+          <label>Fondo<input id="manualFciFondo" type="text" list="manualFciFondos" placeholder="Ej.: FBA Money Market Pesos"></label>
+          <datalist id="manualFciFondos"></datalist>
+          <label>Movimiento
+            <select id="manualFciMov">
+              <option value="Suscripción">Suscripción (entra al fondo)</option>
+              <option value="Rescate">Rescate (sale del fondo)</option>
+              <option value="Saldo">Saldo del FCI (para el rendimiento)</option>
+            </select>
+          </label>
+        </div>
+        <p class="hint" id="manualFciNotaSaldo" hidden>El saldo es el del FCI del banco (todos sus fondos juntos), igual que la columna FCI de la planilla de Inicio. Si ya había uno ese día, se reemplaza, y se recalculan el cierre y el rendimiento.</p>
+        <div class="row">
+          <label>Monto<input id="manualFciMonto" class="monto monto-grande" type="text" inputmode="decimal" placeholder="1.000.000,00"></label>
+          <label>Moneda
+            <select id="manualFciMoneda">
+              <option value="Pesos">Pesos</option>
+              <option value="USD">Dólares</option>
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <label>N° de comprobante<input id="manualFciComprobante" type="text" placeholder="Número de referencia del banco (opcional)"></label>
+        </div>
+      </div>
+      <p id="manualStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalManual" type="button">Cancelar</button>
+      <button id="modalManualGuardar" type="button">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: BANCO ===================== -->
+<div class="modal-overlay" id="modalBanco">
+  <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="modalBancoTitulo">
+    <div class="modal__head">
+      <h3 id="modalBancoTitulo">Nuevo banco</h3>
+      <button class="modal__close" data-cerrar="modalBanco" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="row">
+        <label>Nombre del banco<input type="text" id="bancoNombre" placeholder="Ej.: Galicia, Macro, Santander"></label>
+      </div>
+      <label>Color identificatorio</label>
+      <div class="swatches" id="bancoColores"></div>
+      <p id="bancoStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalBanco" type="button">Cancelar</button>
+      <button id="bancoGuardar" type="button">Guardar banco</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: ESTADO DE UN CHEQUE ===================== -->
+<!-- Al pasar un cheque a pagado, depositado, endosado, etc.: el estado, la fecha (cualquiera) y la hora. -->
+<div class="modal-overlay" id="modalEstadoCheque">
+  <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="estChTitulo">
+    <div class="modal__head">
+      <div><h3 id="estChTitulo">Estado del cheque</h3><div class="sub-dato" id="estChSub"></div></div>
+      <button class="modal__close" data-cerrar="modalEstadoCheque" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="row">
+        <label>Estado<span id="estChEstado" class="manual-estado"></span></label>
+      </div>
+      <div class="row" id="estChCuando">
+        <label><span id="estChFechaEt">Fecha</span><input type="date" id="estChFecha"></label>
+        <label>Hora<input type="time" id="estChHora" step="60"></label>
+      </div>
+      <!-- Solo para Endosado: a quién se endosó (columna Destino). -->
+      <div class="row" id="estChEndoso" hidden>
+        <label>Endosado a (destinatario)<input type="text" id="estChDestino" list="listaDestinatarios" autocomplete="off" placeholder="Escribí o elegí un destinatario usado antes"></label>
+      </div>
+      <!-- Solo para Descontado: la tasa, su tipo y lo que se recibe. -->
+      <div id="estChDescuento" hidden>
+        <div class="row">
+          <label>Tasa de descuento (%)<input type="text" id="estChTasa" inputmode="decimal" placeholder="Ej.: 45,5"></label>
+          <label>Tipo de tasa
+            <select id="estChTipoTasa">
+              <option value="TNA" title="Tasa nominal anual">TNA</option>
+              <option value="TNAV" title="Tasa nominal anual vencida (igual que TNA)">TNAV (vencida)</option>
+              <option value="TNAD" title="Tasa nominal anual adelantada o de descuento">TNAD (adelantada)</option>
+              <option value="TEA" title="Tasa efectiva anual">TEA (efectiva anual)</option>
+              <option value="TEM" title="Tasa efectiva mensual">TEM (efectiva mensual)</option>
+            </select>
+          </label>
+        </div>
+        <div class="row">
+          <label>Neto recibido<input type="text" id="estChNeto" inputmode="decimal" placeholder="Se calcula con la tasa"></label>
+        </div>
+        <p id="estChCalculo" class="hint"></p>
+      </div>
+      <p id="estChStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalEstadoCheque" type="button">Cancelar</button>
+      <button id="estChGuardar" type="button">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Estilos del BCRA, los rechazados y los anticipos (Riesgo.gs y Anticipos.gs). -->
+<style>
+  .bcra-res { display: flex; flex-direction: column; gap: 6px; }
+  .bcra-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .bcra-nombre { font-weight: 600; color: var(--text); font-size: 13px; }
+  .bcra-motivos { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; }
+  .bcra-detalle summary { cursor: pointer; font-size: 12.5px; color: var(--primary); margin: 4px 0; }
+  .bcra-mal { color: var(--bad); font-weight: 600; }
+  .bcra-propio td { background: rgba(var(--bad-rgb), .06); }
+  .bcra-propio td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+  .bcra-form { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .bcra-form input { max-width: 190px; height: 32px; margin: 0; }
+  .bcra-tabla td { vertical-align: top; }
+  .bcra-tabla .bcra-res { gap: 2px; }
+  .bcra-tabla .bcra-motivos { font-size: 12px; }
+  .bcra-abrible { cursor: pointer; }
+  .bcra-riesgo td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+  .bcra-atencion td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
+  .bcra-sub td { background: var(--surface-2); }
+  .rch-fila, .ant-fila { cursor: pointer; }
+  .rch-alerta td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
+  .rch-cerrado td { color: var(--muted); }
+  .rch-hist-tit { font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); margin: 14px 0 8px; }
+  #btnRechazados .nav-cuenta { margin-left: 6px; }
+  .ant-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+  .ant-titulo { font-size: 20px; margin: 6px 0 4px; }
+  .ant-acciones { margin-top: 0; flex-wrap: wrap; }
+  .ant-aviso { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-color: rgba(var(--warn-rgb), .5); background: rgba(var(--warn-rgb), .08); }
+  .ant-saldo { color: var(--warn); font-weight: 600; }
+  .ant-difiere { text-decoration: underline dotted; }
+  .ant-notas { color: var(--muted); font-size: 12.5px; }
+  .ant-total td { font-weight: 600; background: var(--surface-2); border-top: 1.5px solid var(--border-strong); }
+  .ant-vacio { padding: 18px 22px; }
+  .ant-usado td { color: var(--faint); }
+  .ant-check { display: flex; align-items: center; gap: 6px; margin: 4px 0 10px; color: var(--text); }
+  .ant-check input { width: auto; height: auto; margin: 0; }
+  .ant-pag-tabla td input[type=checkbox], .ant-pag-tabla th input[type=checkbox] { width: auto; height: auto; margin: 0; }
+  .ant-pag-tabla .ant-rec { width: 130px; height: 30px; margin: 0; text-align: right; }
+  .ant-pag-tabla td { vertical-align: middle; }
+</style>
+
+<!-- ===================== MODAL: LIBRADORES EN EL BCRA (Riesgo.gs) ===================== -->
+<div class="modal-overlay" id="modalBcra">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="bcraTitulo">
+    <div class="modal__head">
+      <div><h3 id="bcraTitulo">Libradores en el BCRA</h3><div class="sub-dato" id="bcraSub">Cheques de terceros en cartera, según la Central de Deudores del BCRA</div></div>
+      <button class="modal__close" data-cerrar="modalBcra" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body"><div id="bcraBox"></div></div>
+    <div class="modal__foot">
+      <button class="secondary" id="bcraReconsultar" type="button" title="Volver a preguntarle al BCRA sin usar lo consultado en las últimas 6 horas">Volver a consultar</button>
+      <button class="secondary" data-cerrar="modalBcra" type="button">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: SEGUIMIENTO DE UN CHEQUE RECHAZADO (Riesgo.gs) ===================== -->
+<div class="modal-overlay" id="modalRechazo">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rchTitulo">
+    <div class="modal__head">
+      <div><h3 id="rchTitulo">Seguimiento del rechazo</h3><div class="sub-dato" id="rchSub"></div></div>
+      <button class="modal__close" data-cerrar="modalRechazo" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="row">
+        <label>Gestión<select id="rchGestion"></select></label>
+        <label>Responsable<input type="text" id="rchResponsable" autocomplete="off" placeholder="Quién lo sigue"></label>
+        <label>Fecha del rechazo<input type="date" id="rchFechaRechazo"></label>
+      </div>
+      <div class="row">
+        <label>Próximo paso<input type="text" id="rchProximo" autocomplete="off" placeholder="Ej.: llamar al librador, pedir reemplazo, enviar carta documento"></label>
+        <label>Para el día<input type="date" id="rchFechaProximo"></label>
+      </div>
+      <div class="row">
+        <label>Multa / gastos del rechazo<input type="text" id="rchMulta" inputmode="decimal" placeholder="0,00"></label>
+        <label>Recuperado hasta ahora<input type="text" id="rchRecuperado" inputmode="decimal" placeholder="0,00"></label>
+      </div>
+      <div class="row">
+        <label style="flex:1">Novedad (queda en el historial)<textarea id="rchNota" placeholder="Qué pasó hoy: lo que dijo el librador, lo que se acordó…"></textarea></label>
+      </div>
+      <div id="rchHistorial"></div>
+      <p id="rchStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalRechazo" type="button">Cancelar</button>
+      <button id="rchGuardar" type="button">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: CHEQUES RECHAZADOS EN GESTIÓN (Riesgo.gs) ===================== -->
+<div class="modal-overlay" id="modalRechazados">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="rchsTitulo">
+    <div class="modal__head">
+      <div><h3 id="rchsTitulo">Cheques rechazados</h3><div class="sub-dato">Qué se hizo con cada rechazo, quién lo sigue y cuál es el próximo paso</div></div>
+      <button class="modal__close" data-cerrar="modalRechazados" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body"><div id="rchsBox"></div></div>
+    <div class="modal__foot">
+      <button class="secondary" id="rchsExcel" type="button">Excel</button>
+      <button class="secondary" data-cerrar="modalRechazados" type="button">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODALES DE ANTICIPOS (Anticipos.gs) ===================== -->
+<div class="modal-overlay" id="modalAntCuenta">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="antCtaTitulo">
+    <div class="modal__head">
+      <div><h3 id="antCtaTitulo">Cuenta de anticipos</h3><div class="sub-dato">Un proveedor o contratista al que se le adelanta plata</div></div>
+      <button class="modal__close" data-cerrar="modalAntCuenta" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="row">
+        <label>Proveedor o contratista<input type="text" id="antCtaNombre" autocomplete="off" list="listaDestinatarios" placeholder="Ej.: Musso Javier A."></label>
+        <label>CUIT<input type="text" id="antCtaCuit" inputmode="numeric" autocomplete="off" placeholder="11 números"></label>
+        <label>Moneda<select id="antCtaMoneda"><option value="Pesos">Pesos</option><option value="USD">Dólares</option></select></label>
+      </div>
+      <div class="row">
+        <label style="flex:1">Palabras para encontrar sus pagos<input type="text" id="antCtaPalabras" autocomplete="off" placeholder="Ej.: musso, bvr & jam, rodriguez brisa (separadas por coma)"></label>
+      </div>
+      <p class="hint">La app sugiere los pagos cuyo destinatario, titular, concepto o CUIT coincide con alguna de estas palabras, aunque se hayan hecho a terceros por cuenta suya.</p>
+      <div class="row">
+        <label style="flex:1">Notas<textarea id="antCtaNotas" placeholder="Ej.: cuenta “Deuda al 4-8-26”, adelantos de dinero"></textarea></label>
+      </div>
+      <p id="antCtaStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" id="antCtaBorrar" type="button" hidden>Borrar cuenta</button>
+      <button class="secondary" data-cerrar="modalAntCuenta" type="button">Cancelar</button>
+      <button id="antCtaGuardar" type="button">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalAntPagos">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="antPagTitulo">
+    <div class="modal__head">
+      <div><h3 id="antPagTitulo">Agregar pagos a la cuenta</h3><div class="sub-dato" id="antPagSub"></div></div>
+      <button class="modal__close" data-cerrar="modalAntPagos" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="row">
+        <label style="flex:2">Buscar<input type="text" id="antPagBuscar" autocomplete="off" placeholder="Destinatario, titular, concepto, N° de cheque o importe"></label>
+        <label>Desde<input type="date" id="antPagDesde"></label>
+        <label>Hasta<input type="date" id="antPagHasta"></label>
+      </div>
+      <label class="ant-check"><input type="checkbox" id="antPagSoloSug" checked> Solo los sugeridos (coinciden con las palabras o el CUIT de la cuenta)</label>
+      <div id="antPagLista"></div>
+      <p id="antPagStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" id="antPagManual" type="button" title="Un anticipo que no está en los movimientos ni en los cheques (por ejemplo, gasoil cargado en nuestra cuenta)">Cargar uno a mano</button>
+      <button class="secondary" data-cerrar="modalAntPagos" type="button">Cancelar</button>
+      <button id="antPagAgregar" type="button" disabled>Agregar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalAntItem">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="antItTitulo">
+    <div class="modal__head">
+      <div><h3 id="antItTitulo">Anticipo</h3><div class="sub-dato" id="antItSub"></div></div>
+      <button class="modal__close" data-cerrar="modalAntItem" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="row" id="antItFacturaFila" hidden>
+        <label style="flex:1">Factura de la sección Facturas (opcional)<select id="antItFactura"></select></label>
+      </div>
+      <div class="row">
+        <label>Fecha<input type="date" id="antItFecha"></label>
+        <label>Comprobante<input type="text" id="antItComprobante" autocomplete="off" placeholder="Ej.: FC A 0279-25302"></label>
+        <label><span id="antItImporteEt">Importe reconocido</span><input type="text" id="antItImporte" inputmode="decimal" placeholder="0,00"></label>
+      </div>
+      <div class="row">
+        <label style="flex:1">Detalle<input type="text" id="antItDetalle" autocomplete="off"></label>
+      </div>
+      <div class="row">
+        <label style="flex:1">Notas<input type="text" id="antItNotas" autocomplete="off" placeholder="Ej.: se reconoce el valor del cheque; retención de ganancias"></label>
+      </div>
+      <p id="antItPagado" class="hint"></p>
+      <p id="antItStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" id="antItQuitar" type="button" hidden>Quitar de la cuenta</button>
+      <button class="secondary" data-cerrar="modalAntItem" type="button">Cancelar</button>
+      <button id="antItGuardar" type="button">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: EDITAR DATOS DE UN MOVIMIENTO O CHEQUE ===================== -->
+<div class="modal-overlay" id="modalEditarRegistro">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="edRegTitulo">
+    <div class="modal__head">
+      <div><h3 id="edRegTitulo">Editar datos</h3><div class="sub-dato" id="edRegSub"></div></div>
+      <button class="modal__close" data-cerrar="modalEditarRegistro" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="manual-campos" id="edRegCampos"></div>
+      <p id="edRegAviso" class="hint"></p>
+      <p id="edRegStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalEditarRegistro" type="button">Cancelar</button>
+      <button id="edRegGuardar" type="button">Guardar cambios</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: CUENTAS DUPLICADAS ===================== -->
+<div class="modal-overlay" id="modalDuplicadas">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="dupTitulo">
+    <div class="modal__head">
+      <div><h3 id="dupTitulo">Cuentas duplicadas</h3><div class="sub-dato">Revisá lo que se va a unificar. No se cambia nada hasta que toques “Unificar todo”.</div></div>
+      <button class="modal__close" data-cerrar="modalDuplicadas" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div id="dupLista"></div>
+      <p id="dupStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalDuplicadas" type="button">Cancelar</button>
+      <button id="dupUnificar" type="button" hidden>Unificar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: CHEQUES YA CARGADOS ===================== -->
+<div class="modal-overlay" id="modalChequesCargados">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="chcTitulo">
+    <div class="modal__head">
+      <div><h3 id="chcTitulo">Cheques ya cargados</h3><div class="sub-dato">Lo leído ahora al lado de lo que ya está en la planilla. En rojo, lo que no coincide.</div></div>
+      <button class="modal__close" data-cerrar="modalChequesCargados" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body"><div id="chcLista"></div></div>
+    <div class="modal__foot">
+      <button data-cerrar="modalChequesCargados" type="button">Listo</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: CUENTA ===================== -->
+<div class="modal-overlay" id="modalCuenta">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalCuentaTitulo">
+    <div class="modal__head">
+      <h3 id="modalCuentaTitulo">Nueva cuenta</h3>
+      <button class="modal__close" data-cerrar="modalCuenta" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="row">
+        <label>Banco<select id="cuentaBanco"></select></label>
+        <label>Moneda
+          <select id="cuentaMoneda">
+            <option>ARS</option>
+            <option>USD</option>
+          </select>
+        </label>
+      </div>
+      <label>Tipo de cuenta</label>
+      <div class="segmented" style="margin-bottom:14px">
+        <label><input type="radio" name="cuentaTipo" value="Cuenta corriente" checked><span>Cuenta corriente</span></label>
+        <label><input type="radio" name="cuentaTipo" value="Caja de ahorros"><span>Caja de ahorros</span></label>
+      </div>
+      <div class="row">
+        <label>N° de cuenta (como figura en el comprobante)<input type="text" id="cuentaNumero" placeholder="Ej.: 123-456789/0"></label>
+      </div>
+      <div class="row">
+        <label>CBU<input type="text" id="cuentaCbu" placeholder="22 dígitos"></label>
+        <label>Alias<input type="text" id="cuentaAlias" placeholder="Ej.: EMPRESA.PAGOS.BBVA"></label>
+      </div>
+      <div class="row">
+        <label>Titular<input type="text" id="cuentaTitular" placeholder="Razón social"></label>
+      </div>
+      <p id="cuentaStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalCuenta" type="button">Cancelar</button>
+      <button id="cuentaGuardar" type="button">Guardar cuenta</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: ALERTA ===================== -->
+<div class="modal-overlay" id="modalAlerta">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalAlertaTitulo">
+    <div class="modal__head">
+      <h3 id="modalAlertaTitulo">Nueva alerta</h3>
+      <button class="modal__close" data-cerrar="modalAlerta" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="row">
+        <label>Título<input type="text" id="alertaTituloIn" placeholder="Ej.: Vencimiento IVA, Pago de sueldos"></label>
+      </div>
+      <div class="row">
+        <label>Mensaje (opcional)<textarea id="alertaMensaje" placeholder="Detalle que querés recibir en el WhatsApp"></textarea></label>
+      </div>
+      <div class="row">
+        <label>Frecuencia
+          <select id="alertaFrecuencia">
+            <option>Una vez</option>
+            <option>Diaria</option>
+            <option>Días hábiles</option>
+            <option>Semanal</option>
+            <option selected>Mensual</option>
+            <option>Anual</option>
+          </select>
+        </label>
+        <label id="campoAlertaFecha">Fecha<input type="date" id="alertaFecha"></label>
+        <label id="campoAlertaDiaMes">Día del mes<select id="alertaDiaMes"></select></label>
+      </div>
+      <div class="row" id="campoAlertaDias">
+        <div><span class="campo-titulo">Días de la semana</span><div class="dias-semana" id="alertaDias"></div></div>
+      </div>
+      <div class="row">
+        <label>Hora del aviso<select id="alertaHora"></select></label>
+        <label>Avisar con anticipación (días)<input type="number" id="alertaAntes" min="0" max="60" value="0"></label>
+      </div>
+      <div class="row">
+        <label>Importe (opcional)<input type="text" id="alertaImporte" class="monto" placeholder="Ej.: 1.250.000,00"></label>
+        <label>Es un
+          <select id="alertaTipoImporte">
+            <option value="Egreso">Pago (egreso)</option>
+            <option value="Ingreso">Cobro (ingreso)</option>
+          </select>
+        </label>
+      </div>
+      <p class="hint" style="margin:-4px 0 12px">Con importe, la alerta también suma en la proyección de <strong>Saldos y flujo</strong>.</p>
+      <label class="check"><input type="checkbox" id="alertaActiva" checked> Alerta activa</label>
+      <p id="alertaStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalAlerta" type="button">Cancelar</button>
+      <button id="alertaGuardar" type="button">Guardar alerta</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: NUEVO USUARIO ===================== -->
+<div class="modal-overlay" id="modalUsuario">
+  <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="modalUsuarioTitulo">
+    <div class="modal__head">
+      <h3 id="modalUsuarioTitulo">Nuevo usuario</h3>
+      <button class="modal__close" data-cerrar="modalUsuario" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="row"><label>Nombre y apellido<input type="text" id="nuevoNombre"></label></div>
+      <div class="row"><label>Usuario (para ingresar)<input type="text" id="nuevoUsuario" autocapitalize="none" spellcheck="false" placeholder="ej.: aperez"></label></div>
+      <div class="row">
+        <label>Contraseña inicial<input type="password" id="nuevaClave" autocomplete="new-password"></label>
+        <label>Repetila<input type="password" id="nuevaClave2" autocomplete="new-password"></label>
+      </div>
+      <p class="hint">Mínimo 10 caracteres. La persona la puede cambiar después desde Usuarios → Mi cuenta.</p>
+      <p id="usuarioStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalUsuario" type="button">Cancelar</button>
+      <button id="usuarioGuardar" type="button">Crear usuario</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: RESTABLECER CONTRASEÑA ===================== -->
+<div class="modal-overlay" id="modalClave">
+  <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="modalClaveTitulo">
+    <div class="modal__head">
+      <h3 id="modalClaveTitulo">Restablecer contraseña</h3>
+      <button class="modal__close" data-cerrar="modalClave" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <p class="confirm-text" id="claveUsuarioTexto"></p>
+      <div class="row" style="margin-top:12px">
+        <label>Contraseña nueva<input type="password" id="claveNueva" autocomplete="new-password"></label>
+        <label>Repetila<input type="password" id="claveNueva2" autocomplete="new-password"></label>
+      </div>
+      <p id="claveStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalClave" type="button">Cancelar</button>
+      <button id="claveGuardar" type="button">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: IMPORTE RECIBIDO (BOLSA) ===================== -->
+<!-- ===================== MODAL: CHEQUES PARA EXCEL ===================== -->
+<div class="modal-overlay" id="modalXlsCheques">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="xlsChequesTitulo">
+    <div class="modal__head">
+      <div><h3 id="xlsChequesTitulo">Cheques en un Excel</h3><div class="sub-dato">Dos enlaces que Excel lee con Power Query: los cheques de terceros en cartera y los emitidos sin debitar, con la columna Mes de la fecha de pago. Se actualizan al tocar <b>Datos → Actualizar todo</b> o al abrir el archivo.</div></div>
+      <button class="modal__close" data-cerrar="modalXlsCheques" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <ol class="cal-pasos">
+        <li>En Excel de escritorio: <b>Datos → Obtener datos → De otras fuentes → Desde la web</b> y pegá un enlace.</li>
+        <li>Tocá <b>Transformar datos</b>, revisá los tipos y después <b>Cerrar y cargar</b>: queda en una pestaña nueva. Repetí con el otro enlace.</li>
+        <li>En <b>Consultas y conexiones → Propiedades</b> marcá <b>Actualizar datos al abrir el archivo</b>.</li>
+      </ol>
+      <label>Cheques en cartera<input type="text" id="xlsChequesCartera" readonly></label>
+      <div class="cal-google-acc"><button class="secondary" type="button" data-xls-copiar="xlsChequesCartera">Copiar enlace</button></div>
+      <label style="margin-top:10px">Cheques emitidos<input type="text" id="xlsChequesEmitidos" readonly></label>
+      <div class="cal-google-acc"><button class="secondary" type="button" data-xls-copiar="xlsChequesEmitidos">Copiar enlace</button></div>
+      <p class="hint">Los enlaces son secretos: quien los tenga ve los cheques (no puede cambiar nada). Si se compartieron de más, generá uno nuevo: los anteriores dejan de funcionar y hay que cambiarlos en el Excel.</p>
+      <p id="xlsChequesStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button id="xlsChequesNuevo" class="secondary" type="button">Generar enlace nuevo</button>
+      <button data-cerrar="modalXlsCheques" type="button">Listo</button>
+    </div>
+  </div>
+</div>
+<!-- ===================== MODAL: GOOGLE CALENDAR ===================== -->
+<div class="modal-overlay" id="modalCalGoogle">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="calGoogleTitulo">
+    <div class="modal__head">
+      <div><h3 id="calGoogleTitulo">Ver los vencimientos en Google Calendar</h3><div class="sub-dato">Se agrega como un calendario aparte ("Tesorería · vencimientos"), con un evento por día que dice cuánto hay que pagar y cobrar. Se actualiza solo cada algunas horas.</div></div>
+      <button class="modal__close" data-cerrar="modalCalGoogle" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <ol class="cal-pasos">
+        <li>Tocá <b>Agregar a Google Calendar</b> (con la cuenta de Google donde lo querés ver) y confirmá.</li>
+        <li>Si no se abre, en Google Calendar andá a <b>Otros calendarios → + → Desde URL</b> y pegá el enlace de abajo.</li>
+      </ol>
+      <label>Enlace de suscripción<input type="text" id="calGoogleUrl" readonly></label>
+      <div class="cal-google-acc">
+        <a id="calGoogleAbrir" class="btn-link-primario" href="#" target="_blank" rel="noopener">Agregar a Google Calendar</a>
+        <button id="calGoogleCopiar" class="secondary" type="button">Copiar enlace</button>
+      </div>
+      <p class="hint">El enlace es secreto: quien lo tenga ve los vencimientos (no puede cambiar nada). Si se compartió de más, generá uno nuevo: el anterior deja de funcionar y hay que volver a agregarlo.</p>
+      <p id="calGoogleStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button id="calGoogleNuevo" class="secondary" type="button">Generar enlace nuevo</button>
+      <button data-cerrar="modalCalGoogle" type="button">Listo</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: SIMULADOR DE NEGOCIACIÓN EN BOLSA ===================== -->
+<div class="modal-overlay" id="modalSimBolsa">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="simTitulo">
+    <div class="modal__head">
+      <div><h3 id="simTitulo">Simular la negociación de un cheque</h3><div class="sub-dato">Cuánto recibís y cuánto cuesta, comparado con tus tasas de bolsa y con lo que rinde el FCI. Es solo una cuenta: no guarda nada.</div></div>
+      <button class="modal__close" data-cerrar="modalSimBolsa" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="sim-grid">
+        <label>Qué sabés<select id="simModo"><option value="nominal">El valor del cheque (nominal)</option><option value="recibir">Lo que necesito recibir</option></select></label>
+        <label><span id="simImporteEt">Valor nominal del cheque</span><input type="text" id="simImporte" inputmode="decimal" placeholder="0,00"></label>
+        <label>Se negocia el<input type="date" id="simDesde"></label>
+        <label>Fecha de pago<input type="date" id="simFecha"></label>
+        <label>TNA que ofrece la ALYC (%)<input type="text" id="simTna" inputmode="decimal" placeholder="Ej.: 35"></label>
+        <label>ALYC<select id="simAlyc"></select></label>
+      </div>
+      <div id="simResultado" class="sim-res viz"></div>
+    </div>
+    <div class="modal__foot">
+      <button data-cerrar="modalSimBolsa" type="button">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalRecibido">
+  <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="recTitulo">
+    <div class="modal__head">
+      <div><h3 id="recTitulo">Importe recibido</h3><div class="sub-dato" id="recInfo"></div></div>
+      <button class="modal__close" data-cerrar="modalRecibido" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <label>Importe que entró a la cuenta<input type="text" id="recImporte" inputmode="decimal" placeholder="0,00"></label>
+      <p class="hint" id="recTna"></p>
+      <p class="hint">Dejalo vacío para borrar el dato. No cambia el cheque ni el flujo: solo se usa para calcular el costo.</p>
+      <p id="recStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalRecibido" type="button">Cancelar</button>
+      <button id="recGuardar" type="button">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: SUGERENCIAS DE IMPORTE RECIBIDO ===================== -->
+<div class="modal-overlay" id="modalSugBolsa">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="sugBolsaTitulo">
+    <div class="modal__head">
+      <div><h3 id="sugBolsaTitulo">Sugerencias de importe recibido</h3><div class="sub-dato">Ingresos de la ALYC en los 4 días siguientes a la carga del cheque. Revisalas: solo se guardan las que dejes marcadas.</div></div>
+      <button class="modal__close" data-cerrar="modalSugBolsa" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div id="sugBolsaLista" class="sug-lista"></div>
+      <p id="sugBolsaStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalSugBolsa" type="button">Cancelar</button>
+      <button id="sugBolsaGuardar" type="button">Guardar las marcadas</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: PARTE DEL DÍA PARA WHATSAPP ===================== -->
+<div class="modal-overlay" id="modalParteWsp">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="parteWspTitulo">
+    <div class="modal__head">
+      <div><h3 id="parteWspTitulo">Parte del día para WhatsApp</h3><div class="sub-dato">Las cuatro imágenes de la mañana, armadas con la planilla de saldos (aunque no esté guardada) y los cheques emitidos debitados ese día. Copiá una, pegala en WhatsApp con Ctrl+V y seguí con la siguiente.</div></div>
+      <button class="modal__close" data-cerrar="modalParteWsp" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body"><div class="parte-wsp" id="parteWspBox"></div></div>
+    <div class="modal__foot"><button class="secondary" id="parteWspTodo" type="button" title="Descarga las cuatro imágenes juntas (en el celular, las comparte)">Descargar o compartir las 4</button></div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: POSICIÓN A UNA FECHA ===================== -->
+<div class="modal-overlay" id="modalPosicion">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="posicionTitulo">
+    <div class="modal__head">
+      <div><h3 id="posicionTitulo">Posición al…</h3><div class="sub-dato">Cómo estaba todo a una fecha, como el corte de un sistema contable: saldos de las cuentas, FCI, cheques de terceros en cartera, cheques emitidos sin debitar y deuda en bolsa. Útil para presentar impuestos (por ejemplo al 31/12).</div></div>
+      <button class="modal__close" data-cerrar="modalPosicion" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="posicion-barra">
+        <label>Posición al<input type="date" id="posicionFecha"></label>
+        <div class="posicion-atajos" id="posicionAtajos"></div>
+      </div>
+      <div id="posicionBox"></div>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" id="posicionExcel" type="button">Excel</button>
+      <button class="secondary" id="posicionImagen" type="button">Copiar imagen</button>
+      <button id="posicionPdf" type="button">PDF</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: SALIDA DE CHEQUES ===================== -->
+<div class="modal-overlay" id="modalSalidaCheques">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="salidaTitulo">
+    <div class="modal__head">
+      <div><h3 id="salidaTitulo">Salida de cheques</h3><div class="sub-dato">Pegá o cargá las fotos con la numeración de los cheques que salieron y elegí la fecha del pago. Los cheques que coinciden pasan a Pagado.</div></div>
+      <button class="modal__close" data-cerrar="modalSalidaCheques" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <label style="max-width:220px">Fecha del pago<input type="date" id="salidaFecha"></label>
+      <div class="dropzone salida-dz" id="salidaDz">
+        <input type="file" id="salidaArchivo" accept="image/*,.pdf" multiple aria-label="Elegir fotos con los números de cheque">
+        <strong>Pegá las imágenes con Ctrl+V</strong>
+        <span class="dz-sub">Podés pegar varias, una tras otra, desde el historial del portapapeles (Win+V). También podés arrastrarlas o tocar para elegirlas.</span>
+      </div>
+      <div id="salidaImagenes" class="salida-imgs"></div>
+      <label style="margin-top:14px">Números escritos a mano (opcional, separados por espacio, coma o renglón)<textarea id="salidaNumeros" rows="2" placeholder="00012345, 00012346"></textarea></label>
+      <label class="check" style="margin-top:10px"><input type="checkbox" id="salidaGuardarFoto" checked> Guardar las imágenes en Drive como comprobante de cada cheque</label>
+      <p id="salidaStatus" class="hint"></p>
+      <div id="salidaLista" class="sug-lista"></div>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalSalidaCheques" type="button">Cancelar</button>
+      <button id="salidaGuardar" type="button" disabled>Marcar como pagados</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: RESCATES Y SUSCRIPCIONES DE FCI ===================== -->
+<div class="modal-overlay" id="modalEditMovFci">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="editMovFciTitulo">
+    <div class="modal__head">
+      <div><h3 id="editMovFciTitulo">Movimiento de FCI</h3><div class="sub-dato" id="editMovFciDato"></div></div>
+      <button class="modal__close" data-cerrar="modalEditMovFci" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <label>Fecha en que se hizo<input id="editMovFciFecha" type="date"></label>
+      <p class="hint">Cuenta entre el saldo de inicio de ese día y su cierre. Si se hizo ayer y quedó con la fecha de hoy, poné la de ayer: el cierre y el rendimiento se recalculan solos.</p>
+      <p id="editMovFciStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="danger danger-txt" id="editMovFciBorrar" type="button">Borrar</button>
+      <button class="secondary" data-cerrar="modalEditMovFci" type="button">Cancelar</button>
+      <button id="editMovFciGuardar" type="button">Guardar fecha</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalMovFci">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="movFciTitulo">
+    <div class="modal__head">
+      <div><h3 id="movFciTitulo">Rescates y suscripciones de FCI</h3><div class="sub-dato">Elegí si es suscripción (entra al fondo) o rescate (sale del fondo) y escribí el monto. También podés leer los comprobantes del banco (PDF o foto) o una planilla CSV. Con estos movimientos y los saldos de FCI de Inicio se calcula el rendimiento. <b>Fecha: la del comprobante</b> (el día en que se hizo), no la de hoy: el movimiento cuenta entre el saldo de inicio de ese día y su cierre.</div></div>
+      <button class="modal__close" data-cerrar="modalMovFci" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="tabla-scroll"><table class="fci-mov-tabla">
+        <thead><tr><th>Fecha</th><th>Banco</th><th>Fondo</th><th>Moneda</th><th>Movimiento</th><th class="num">Monto</th><th>N° de comprobante</th><th></th></tr></thead>
+        <tbody id="movFciFilas"></tbody>
+      </table></div>
+      <div class="actions">
+        <button class="secondary small" id="movFciAgregar" type="button">Agregar fila</button>
+        <button class="secondary small" id="movFciLeer" type="button" title="Comprobantes de suscripción o rescate del home banking (PDF o foto) o una planilla CSV/Excel con Fecha, Banco, Fondo, Movimiento, Monto y Comprobante">Leer comprobantes</button>
+        <input type="file" id="movFciArchivos" accept=".pdf,.csv,.xlsx,.xls,image/*" multiple hidden>
+        <button class="secondary small" id="movFciTraer" type="button" title="Débitos y créditos de FCI de los últimos 90 días en Movimientos que todavía no están cargados">Traer de Movimientos</button>
+      </div>
+      <p id="movFciStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalMovFci" type="button">Cancelar</button>
+      <button id="movFciGuardar" type="button">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: VISTA PREVIA DEL REPORTE MENSUAL ===================== -->
+<div class="modal-overlay" id="modalRepPrevia">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="repPreviaTitulo">
+    <div class="modal__head">
+      <div><h3 id="repPreviaTitulo">Reporte mensual</h3><div class="sub-dato">Así llega el mail. El PDF adjunto tiene el mismo contenido.</div></div>
+      <button class="modal__close" data-cerrar="modalRepPrevia" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body"><iframe id="repPreviaMarco" class="rep-previa" title="Vista previa del reporte" sandbox=""></iframe></div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: PARTE DIARIO ===================== -->
+<div class="modal-overlay" id="modalParte">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="parteTitulo">
+    <div class="modal__head">
+      <div><h3 id="parteTitulo">Cierre del día</h3><div class="sub-dato">1. Arqueo de caja · 2. Envío por WhatsApp · 3. Carga de lo pendiente. Se arma con los datos cargados: no cambia nada.</div></div>
+      <button class="modal__close" data-cerrar="modalParte" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="row parte-barra">
+        <div class="seg" id="partePasos" role="tablist" aria-label="Pasos del cierre">
+          <label class="seg-op"><input type="radio" name="partePaso" value="arqueo" checked>1 · Arqueo</label>
+          <label class="seg-op"><input type="radio" name="partePaso" value="enviar">2 · Enviar</label>
+          <label class="seg-op"><input type="radio" name="partePaso" value="pendientes">3 · Pendientes</label>
+        </div>
+        <label>Día<input type="date" id="parteFecha"></label>
+      </div>
+      <div id="parteHoja" class="parte-hoja" data-paso="arqueo"></div>
+      <div id="parteEnviar" data-paso="enviar" hidden>
+        <p class="hint">Así llega por WhatsApp. Tocá <b>Enviar por WhatsApp</b> para elegir el contacto o el grupo, o <b>Copiar texto</b> para pegarlo donde quieras.</p>
+        <pre id="parteTexto" class="parte-texto"></pre>
+      </div>
+      <div id="partePendientes" data-paso="pendientes" hidden></div>
+      <p id="parteStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" id="parteCopiar" type="button">Copiar texto</button>
+      <button class="secondary" id="parteImprimir" type="button">Imprimir</button>
+      <button class="secondary" id="parteDescargar" type="button">Descargar PDF</button>
+      <button id="parteWhatsapp" type="button">Enviar por WhatsApp</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: PERSONALIZAR INICIO ===================== -->
+<div class="modal-overlay" id="modalPersonalizar">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="persTitulo">
+    <div class="modal__head">
+      <div><h3 id="persTitulo">Personalizar Inicio</h3><div class="sub-dato">Arrastrá desde ⠿ o usá las flechas para ordenar. Los cambios se ven al instante y se guardan para vos en cualquier compu o celular.</div></div>
+      <button class="modal__close" data-cerrar="modalPersonalizar" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="pers-cab"><span>Tarjeta</span><span>Ver</span><span>Tamaño</span></div>
+      <ul class="pers-lista" id="persLista"></ul>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" id="persRestablecer" type="button">Restablecer</button>
+      <button id="persListo" data-cerrar="modalPersonalizar" type="button">Listo</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: CÓMO LEER UN GRÁFICO ===================== -->
+<div class="modal-overlay" id="modalGuia">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="guiaTitulo">
+    <div class="modal__head">
+      <h3 id="guiaTitulo">Cómo leer el gráfico</h3>
+      <button class="modal__close" data-cerrar="modalGuia" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body"><div id="guiaCuerpo" class="guia"></div></div>
+    <div class="modal__foot"><button data-cerrar="modalGuia" type="button">Entendido</button></div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: CONFIRMACIÓN ===================== -->
+<div class="modal-overlay" id="modalConfirm">
+  <div class="modal small" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitulo">
+    <div class="modal__head"><h3 id="confirmTitulo">¿Confirmás?</h3></div>
+    <div class="modal__body"><p class="confirm-text" id="confirmTexto"></p></div>
+    <div class="modal__foot">
+      <button class="secondary" id="confirmNo" type="button">Cancelar</button>
+      <button class="danger" id="confirmSi" type="button">Eliminar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: ¿ESTE MOVIMIENTO CORRESPONDE A…? (Estructura) ===================== -->
+<div class="modal-overlay" id="modalParecido">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="parTitulo">
+    <div class="modal__head"><h3 id="parTitulo">¿Este movimiento corresponde a…?</h3></div>
+    <div class="modal__body" id="parCuerpo"></div>
+    <div class="modal__foot par-pie" id="parPie"></div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: GASTO MANUAL (Estructura) ===================== -->
+<div class="modal-overlay" id="modalGastoManual">
+  <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="gmTitulo">
+    <div class="modal__head"><h3 id="gmTitulo">Gasto manual</h3></div>
+    <div class="modal__body">
+      <p class="hint">Un gasto que no está en Movimientos ni en Cheques (por ejemplo, pagado en efectivo por otra persona). Suma en el concepto y el mes que elijas.</p>
+      <div class="gm-grid">
+        <label class="gm-ancho">Concepto<select id="gmConcepto"></select></label>
+        <label>Fecha<input id="gmFecha" type="date"></label>
+        <label>Moneda<select id="gmMoneda"><option value="ARS">Pesos</option><option value="USD">Dólares</option></select></label>
+        <label class="gm-ancho">Importe<input id="gmMonto" type="text" inputmode="decimal" placeholder="0,00"></label>
+        <label class="gm-ancho">Detalle<input id="gmDetalle" type="text" maxlength="120" placeholder="Ej.: Patente pagada en efectivo"></label>
+      </div>
+      <p class="hint" id="gmStatus"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="danger" id="gmBorrar" type="button" hidden>Borrar</button>
+      <button class="secondary" id="gmCancelar" type="button">Cancelar</button>
+      <button id="gmGuardar" type="button">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: COMPROBANTE ===================== -->
+<div class="modal-overlay" id="modalArchivo">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="visorTitulo">
+    <div class="modal__head">
+      <div><h3 id="visorTitulo">Comprobante</h3><div class="sub-dato" id="visorCarpeta"></div></div>
+      <button class="modal__close" data-cerrar="modalArchivo" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body"><div class="visor-cuerpo" id="visorCuerpo"></div></div>
+    <div class="modal__foot">
+      <a class="boton secondary" id="visorDrive" target="_blank" rel="noopener" hidden>Abrir en Drive</a>
+      <a class="boton" id="visorDescargar" hidden>Descargar</a>
+    </div>
+  </div>
+</div>
+
+<!-- Atajo del iPhone para mandar PDF a Pedidos desde "Compartir" (Pedidos.gs, pedidoDesdeAtajo_). -->
+<div class="modal-overlay" id="modalAtajo">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="atajoTitulo">
+    <div class="modal__head">
+      <div><h3 id="atajoTitulo">Atajo del iPhone</h3><div class="sub-dato">En iPhone, Tesorería aparece en “Compartir” a través de un Atajo de Apple. Se arma una sola vez.</div></div>
+      <button class="modal__close" data-cerrar="modalAtajo" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div id="atajoClaveBox" class="atajo-clave"></div>
+      <ol class="atajo-pasos">
+        <li>Abrí la app <b>Atajos</b> en el iPhone y tocá <b>+</b> para crear uno nuevo. Ponele de nombre <b>Tesorería</b>.</li>
+        <li>Tocá <b>ⓘ</b> (abajo) y activá <b>Mostrar en hoja de compartir</b>. En los tipos que recibe, dejá <b>Archivos</b>, <b>PDF</b> e <b>Imágenes</b>.</li>
+        <li>Agregá la acción <b>Solicitar entrada</b>: tipo <b>Texto</b>, pregunta “¿Qué hay que pagar?”.</li>
+        <li>Agregá <b>Codificar en Base64</b>: que codifique la <b>Entrada del atajo</b>; en “Saltos de línea” elegí <b>Ninguno</b>.</li>
+        <li>Agregá <b>Obtener contenido de URL</b>. URL: la dirección de arriba. Tocá la flecha: <b>Método POST</b>, <b>Cuerpo de solicitud: JSON</b>, y agregá 5 campos de tipo <b>Texto</b>:
+          <ul>
+            <li><code>accion</code> → <code>pedidoAtajo</code></li>
+            <li><code>clave</code> → tu clave (la de arriba)</li>
+            <li><code>texto</code> → la variable <b>Entrada proporcionada</b></li>
+            <li><code>nombre</code> → la variable <b>Entrada del atajo</b>, tocándola y eligiendo <b>Nombre</b></li>
+            <li><code>base64</code> → la variable <b>Texto codificado en Base64</b></li>
+          </ul>
+        </li>
+        <li>Agregá <b>Obtener valor de diccionario</b>: clave <code>mensaje</code>. Y después <b>Mostrar notificación</b> con ese <b>Valor de diccionario</b>.</li>
+      </ol>
+      <p class="hint">Para usarlo: en WhatsApp mantené apretado el PDF → <b>Compartir</b> → <b>Tesorería</b> (si no está, deslizá hasta el final de la lista de acciones). Escribí el pedido y listo: aparece en Pedidos con el PDF, a tu nombre.</p>
+      <h4 class="atajo-sub">Segundo atajo: ver los pedidos pendientes</h4>
+      <p class="hint" style="margin-top:0">Muestra la lista en el iPhone sin abrir la app: los pendientes (los más viejos arriba) y los últimos 5 pagados. Usa la misma dirección y la misma clave.</p>
+      <ol class="atajo-pasos">
+        <li>En <b>Atajos</b> tocá <b>+</b> y ponele de nombre <b>Pedidos pendientes</b>. Este <b>no</b> va en la hoja de compartir.</li>
+        <li>Agregá <b>Obtener contenido de URL</b>. URL: la misma dirección de arriba. Tocá la flecha: <b>Método POST</b>, <b>Cuerpo de solicitud: JSON</b>, y 2 campos de tipo <b>Texto</b>:
+          <ul>
+            <li><code>accion</code> → <code>pedidosAtajo</code> (con <b>s</b>)</li>
+            <li><code>clave</code> → tu clave: la misma del primer atajo (copiala de su campo <code>clave</code>; si generás una nueva, cambiala en los dos)</li>
+          </ul>
+        </li>
+        <li>Agregá <b>Obtener valor de diccionario</b>: clave <code>texto</code>.</li>
+        <li>Agregá <b>Mostrar resultado</b> con ese <b>Valor de diccionario</b>.</li>
+      </ol>
+      <p class="hint">Para usarlo: tocalo en la app Atajos, decí <b>“Oye Siri, pedidos pendientes”</b>, o ponelo en la pantalla de inicio: mantené apretado un lugar vacío → <b>+</b> (arriba) → <b>Atajos</b> → elegí <b>Pedidos pendientes</b>.</p>
+      <h4 class="atajo-sub">Widget que dice “Sin pedidos” o “Tenés N pedidos”</h4>
+      <p class="hint" style="margin-top:0">El widget de Atajos solo muestra un botón. Para ver el texto en la pantalla de inicio se usa la app gratuita <b>Scriptable</b>; se actualiza sola cada 5 a 15 minutos (lo decide el iPhone) y al tocarlo muestra la lista completa al momento.</p>
+      <ol class="atajo-pasos">
+        <li>Instalá <b>Scriptable</b> desde la App Store.</li>
+        <li>Tocá <b>Copiar script del widget</b> (abajo) y mandatelo al iPhone (por ejemplo por WhatsApp a vos mismo). Si la clave no aparece arriba, el script dice <code>PEGÁ ACÁ TU CLAVE</code>: reemplazalo por tu clave, entre las comillas.</li>
+        <li>En Scriptable tocá <b>+</b>, pegá el script y ponele de nombre <b>Pedidos</b> (arriba). Tocá ▶ para probarlo.</li>
+        <li>En la pantalla de inicio: mantené apretado un lugar vacío → <b>+</b> → <b>Scriptable</b> → elegí el tamaño → <b>Agregar</b>. Después mantené apretado el widget → <b>Editar widget</b> → <b>Script: Pedidos</b>.</li>
+      </ol>
+      <div class="pd-acciones"><button type="button" class="small" id="atajoWidgetCopiar">Copiar script del widget</button></div>
+      <textarea id="atajoWidgetTexto" rows="8" hidden readonly style="width:100%;margin-top:8px;font-family:monospace;font-size:11.5px"></textarea>
+    </div>
+  </div>
+</div>
+
+<!-- Pedidos: varios comprobantes de pago de una vez, cada uno a su pedido (pdLote*). -->
+<div class="modal-overlay" id="modalPdLote">
+  <div class="modal ancho pd-lote-modal" role="dialog" aria-modal="true" aria-labelledby="pdLoteTitulo">
+    <div class="modal__head">
+      <div><h3 id="pdLoteTitulo">Comprobantes de pago</h3><div class="sub-dato">Elegí los comprobantes que bajaste del banco: se leen solos y cada uno se asigna al pedido con el mismo importe. Revisá y guardá todos juntos.</div></div>
+      <button class="modal__close" data-cerrar="modalPdLote" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="pd-lote-soltar" id="pdLoteSoltar">
+        <div><b>Arrastrá acá los comprobantes</b> (PDF o fotos) o</div>
+        <button type="button" class="secondary small" id="pdLoteElegir">Elegir archivos</button>
+        <input type="file" id="pdLoteArchivos" accept="application/pdf,.pdf,image/*" multiple hidden>
+      </div>
+      <div id="pdLoteLista"></div>
+    </div>
+    <div class="modal__foot">
+      <span class="pd-lote-estado" id="pdLoteEstado"></span>
+      <button type="button" class="secondary" data-cerrar="modalPdLote">Cancelar</button>
+      <button type="button" id="pdLoteGuardar" disabled>Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- Pedidos: enviar comprobantes de pago con sus conceptos (pdEnv*). -->
+<div class="modal-overlay" id="modalPdEnviar">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="pdEnvTitulo">
+    <div class="modal__head">
+      <div><h3 id="pdEnvTitulo">Enviar comprobantes</h3><div class="sub-dato">Marcá los pedidos pagados: se mandan sus comprobantes juntos, con el concepto de cada uno en el mensaje (por WhatsApp, mail o lo que elijas).</div></div>
+      <button class="modal__close" data-cerrar="modalPdEnviar" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="pd-env-filtro">
+        <label>Mostrar
+          <select id="pdEnvRango">
+            <option value="hoy">Pagados hoy</option>
+            <option value="7">Últimos 7 días</option>
+            <option value="30">Últimos 30 días</option>
+            <option value="todos">Todos los pagados</option>
+          </select>
+        </label>
+        <button type="button" class="link-btn" id="pdEnvTodos">Marcar todos</button>
+        <button type="button" class="link-btn" id="pdEnvNinguno">Ninguno</button>
+      </div>
+      <div class="pd-env-lista" id="pdEnvLista"></div>
+      <label class="pd-env-msj">Mensaje
+        <textarea id="pdEnvTexto" rows="7"></textarea>
+      </label>
+    </div>
+    <div class="modal__foot">
+      <span class="pd-lote-estado" id="pdEnvEstado"></span>
+      <button type="button" class="secondary" id="pdEnvCopiar">Copiar mensaje</button>
+      <button type="button" class="secondary" id="pdEnvBajar">Descargar archivos</button>
+      <button type="button" id="pdEnvCompartir" disabled title="Abre la ventana Compartir del sistema (en Windows aparece WhatsApp solo si tenés la app instalada)">Compartir…</button>
+      <button type="button" class="secondary" id="pdEnvWsp" disabled title="Abre WhatsApp con el mensaje y descarga los comprobantes para arrastrarlos al chat">WhatsApp</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== BARRA DE SELECCIÓN ===================== -->
+<div class="barra-sel" id="barraSeleccion" hidden>
+  <span id="selTexto"></span>
+  <button id="selExcel" class="secondary" type="button" title="Reporte en Excel con lo seleccionado">Excel</button>
+  <button id="selPdf" class="secondary" type="button" title="Reporte en PDF con lo seleccionado">PDF</button>
+  <button id="selImagen" class="secondary" type="button" title="Lo seleccionado como imagen, copiada para pegar en WhatsApp">Copiar imagen</button>
+  <button id="selCambiarCuenta" type="button">Cambiar cuenta</button>
+  <button id="selBorrarCheques" class="danger" type="button" title="Borrar de la tesorería los cheques seleccionados (solo administradores)" hidden>Borrar</button>
+  <button id="selLimpiar" class="secondary" type="button">Quitar selección</button>
+</div>
+
+<!-- ===================== MODAL: CAMBIAR CUENTA ===================== -->
+<div class="modal-overlay" id="modalCambioCuenta">
+  <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="modalCambioCuentaTitulo">
+    <div class="modal__head">
+      <h3 id="modalCambioCuentaTitulo">Cambiar cuenta asignada</h3>
+      <button class="modal__close" data-cerrar="modalCambioCuenta" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <p class="confirm-text" id="cambioCuentaTexto"></p>
+      <p class="hint" id="cambioCuentaActual" style="margin-top:4px"></p>
+      <p class="warn" id="cambioCuentaAviso" hidden></p>
+      <div class="row" id="cambioCuentaFilaSel" style="margin-top:12px">
+        <label>Banco<select id="cambioBanco"></select></label>
+        <label>Cuenta<select id="cambioCuenta"></select></label>
+      </div>
+      <p class="hint">El cambio queda registrado en la Auditoría con la cuenta anterior de cada registro.</p>
+      <p id="cambioCuentaStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalCambioCuenta" type="button">Cancelar</button>
+      <button id="cambioCuentaGuardar" type="button">Cambiar cuenta</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: RESUMEN DE TARJETA EN PDF ===================== -->
+<div class="modal-overlay" id="modalResumenTarjeta">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="modalResumenTarjetaTitulo">
+    <div class="modal__head">
+      <h3 id="modalResumenTarjetaTitulo">Resumen de tarjeta</h3>
+      <button class="modal__close" data-cerrar="modalResumenTarjeta" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <p id="tjRevStatus" class="hint"></p>
+      <div id="tjRevCuerpo" hidden>
+        <div class="tj-rev-cab">
+          <label>Tarjeta<input id="tjRevTarjeta" type="text" placeholder="Ej.: Bancor Visa"></label>
+          <label>Período (MM/AAAA)<input id="tjRevPeriodo" type="text" placeholder="11/2026"></label>
+          <label>Vencimiento<input id="tjRevVenc" type="text" placeholder="dd/mm/aaaa"></label>
+          <label>Total en pesos<input id="tjRevTotalPesos" type="text" inputmode="decimal"></label>
+          <label>Total en US$<input id="tjRevTotalUsd" type="text" inputmode="decimal"></label>
+        </div>
+        <p class="hint">Asigná cada consumo a un concepto de la Estructura. Los que quedan "Sin asignar" no se suman en ningún concepto. La próxima vez, los comercios ya asignados se proponen solos.</p>
+        <div class="table-wrap" style="max-height:52vh;overflow:auto">
+          <table class="tj-rev-tabla" id="tjRevTabla"></table>
+        </div>
+        <div class="tj-rev-totales" id="tjRevTotales"></div>
+      </div>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalResumenTarjeta" type="button">Cancelar</button>
+      <button class="secondary" id="tjRevReemplazar" type="button" hidden>Reemplazar el cargado</button>
+      <button id="tjRevGuardar" type="button" disabled>Guardar resumen</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: ESTADOS DE CHEQUES EN LOTE ===================== -->
+<!-- ===================== MODAL: VARIOS RESÚMENES DE TARJETA (LISTA) ===================== -->
+<div class="modal-overlay" id="modalTjLote">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="modalTjLoteTitulo">
+    <div class="modal__head">
+      <h3 id="modalTjLoteTitulo">Varios resúmenes de tarjeta</h3>
+      <button class="modal__close" data-cerrar="modalTjLote" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <p class="hint">Una línea por dato, separado por punto y coma. Cada resumen empieza con
+        <strong>R; Tarjeta; Período (MM/AAAA); Vencimiento; Total $; Total US$; Archivo</strong> y sigue con sus consumos:
+        <strong>C; Fecha; Descripción; Cuota; ARS o USD; Importe; Concepto de la Estructura</strong> (vacío = sin asignar).
+        Si el resumen ya estaba cargado, se reemplaza. Cada concepto queda aprendido para el próximo PDF.</p>
+      <textarea id="tjLoteTexto" rows="10" style="width:100%;font-family:monospace;font-size:12px" placeholder="R;BBVA VISA;05/2026;05/06/2026;1727245,09;39,48;Resumen mayo.pdf&#10;C;26/05/2026;HOLIDAY INN CRDOBA;;ARS;97500;Gastos Andrés"></textarea>
+      <p id="tjLoteStatus" class="hint"></p>
+      <div id="tjLoteRevision" style="max-height:320px;overflow:auto"></div>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalTjLote" type="button">Cancelar</button>
+      <button id="tjLoteRevisar" class="secondary" type="button">Revisar</button>
+      <button id="tjLoteGuardar" type="button" disabled>Guardar resúmenes</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalEstadosLote">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalEstadosLoteTitulo">
+    <div class="modal__head">
+      <h3 id="modalEstadosLoteTitulo">Estados de cheques en lote</h3>
+      <button class="modal__close" data-cerrar="modalEstadosLote" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <p class="hint">Un cheque por línea, con los datos separados por tabulación o punto y coma:
+        <strong>Tipo; Banco; N°; Importe; Estado; Fecha; Destino; Tasa; Tipo de tasa</strong>.
+        Tipo: Emitido o De terceros. Banco solo en los emitidos. Fecha dd/mm/aaaa (débito, depósito o endoso).
+        Tasa y tipo de tasa solo para un descontado. Cada línea tiene que coincidir con un solo cheque pendiente o en cartera.</p>
+      <textarea id="estadosLoteTexto" rows="10" style="width:100%;font-family:monospace;font-size:12px" placeholder="De terceros;;99093980;5000000;Endosado;11/11/2026;Fideicomiso Polo 52;;"></textarea>
+      <p id="estadosLoteStatus" class="hint"></p>
+      <div id="estadosLoteRevision" style="max-height:320px;overflow:auto"></div>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalEstadosLote" type="button">Cancelar</button>
+      <button id="estadosLoteRevisar" class="secondary" type="button">Revisar</button>
+      <button id="estadosLoteAplicar" type="button" disabled>Aplicar cambios</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: PEGAR TEXTO ===================== -->
+<div class="modal-overlay" id="modalPegarTexto">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalPegarTextoTitulo">
+    <div class="modal__head">
+      <h3 id="modalPegarTextoTitulo">Pegar texto del comprobante</h3>
+      <button class="modal__close" data-cerrar="modalPegarTexto" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <p class="hint" style="margin-top:0">Copiá el texto del comprobante o del resumen (del home banking, un mail o un PDF) y pegalo acá. Se lee igual que un archivo, sin OCR.</p>
+      <textarea id="pegarTextoArea" class="pegar-area" placeholder="Pegá acá el texto…"></textarea>
+      <p id="pegarTextoStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalPegarTexto" type="button">Cancelar</button>
+      <button id="pegarTextoAgregar" type="button">Agregar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: SALDOS DESDE IMAGEN ===================== -->
+<div class="modal-overlay" id="modalImportarPlanilla">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="modalImpTitulo">
+    <div class="modal__head">
+      <div><h3 id="modalImpTitulo">Importar planilla de flujo de fondos</h3><div class="sub-dato">Cada pestaña va a su lugar en la app. Se puede volver a importar: actualiza lo que cambió y no duplica.</div></div>
+      <button class="modal__close" data-cerrar="modalImportarPlanilla" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div id="impEntrada">
+        <label class="dropzone saldos-drop">
+          <input type="file" id="impArchivo" accept=".xlsx,.xlsm,.xls">
+          <span class="dz-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/></svg></span>
+          <strong>Elegí el Excel de flujo de fondos</strong>
+          <span class="dz-sub">Con las pestañas TF, EFT, CH, CH T, FCI, Bolsa, Planes de pago, Pagos mensuales, Tarjetas y Resumen del día</span>
+        </label>
+      </div>
+      <div id="impRevision" hidden>
+        <div class="imp-head"><span class="imp-archivo" id="impNombre"></span>
+          <label class="imp-fecha">Fecha del resumen del día<input type="date" id="impFecha"></label></div>
+        <div class="imp-tit">Qué se importa</div>
+        <div id="impSecciones" class="imp-secciones"></div>
+        <label class="check imp-solo"><input type="checkbox" id="impSoloNuevas" checked> <span><b>Solo agregar las nuevas</b> — las filas que ya están en la app no se tocan (movimientos, cheques, FCI y Bolsa, compromisos)</span></label>
+        <p class="hint imp-solo-nota" id="impSoloNota">Si corregiste en el Excel una fila de FCI o de compromisos que ya estaba importada, con esta opción se agrega la versión corregida sin quitar la anterior. Para esos casos, destildala.</p>
+        <div class="imp-buscar">
+          <label>Buscar en el Excel y ver qué pasa al importar<input type="text" id="impBuscar" placeholder="N° de cheque, concepto, destinatario… (por ejemplo: Polo 52)" autocomplete="off"></label>
+          <div id="impBuscarRes"></div>
+        </div>
+        <div id="impNotas"></div>
+        <div id="impEtiquetas"></div>
+      </div>
+      <div id="impResultado" hidden>
+        <p class="ok-line">Listo. Esto quedó guardado:</p>
+        <ul id="impResultadoLista" class="imp-resultado"></ul>
+        <p class="hint">Todo quedó registrado en Auditoría. Los movimientos importados figuran con origen “Planilla”.</p>
+      </div>
+      <div class="imp-progreso" id="impProgreso" hidden><div></div></div>
+      <p id="impStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalImportarPlanilla" type="button">Cerrar</button>
+      <button id="impImportar" type="button" hidden>Importar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalCompromiso">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalCompromisoTitulo">
+    <div class="modal__head">
+      <h3 id="modalCompromisoTitulo">Nuevo compromiso</h3>
+      <button class="modal__close" data-cerrar="modalCompromiso" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="row">
+        <label>Vencimiento<input type="date" id="compFecha"></label>
+        <label>Categoría<select id="compCategoria"><option>Pago mensual</option><option>Plan de pago</option><option>Tarjeta</option><option>Otro</option></select></label>
+      </div>
+      <label>Concepto<input type="text" id="compConcepto" placeholder="Alquiler oficina, AFIP - S200397, BBVA VISA…"></label>
+      <div class="row">
+        <label>Detalle<input type="text" id="compDetalle" placeholder="Cuota 3 de 8, Octubre 2026…"></label>
+        <label>Cuenta o medio<input type="text" id="compCuenta" placeholder="BBVA, CC BNA…"></label>
+      </div>
+      <div class="row">
+        <label>Moneda<select id="compMoneda"><option>Pesos</option><option>USD</option></select></label>
+        <label>Importe<input type="text" id="compMonto" class="monto" placeholder="0,00"></label>
+        <label>Estado<select id="compEstado"><option>Pendiente</option><option>Pagado</option></select></label>
+      </div>
+      <label>Modo de pago<input type="text" id="compModo" placeholder="Débito automático, transferencia…"></label>
+      <p class="hint" id="compOrigen"></p>
+      <p id="compStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary danger-txt" id="compEliminar" type="button" hidden>Eliminar</button>
+      <button class="secondary" data-cerrar="modalCompromiso" type="button">Cancelar</button>
+      <button id="compGuardar" type="button">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalFacturasCarga">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="facCargaTitulo">
+    <div class="modal__head">
+      <div><h3 id="facCargaTitulo">Revisar facturas leídas</h3><div class="sub-dato">Corregí lo que haga falta antes de guardar. Las que ya estaban cargadas no se duplican.</div></div>
+      <button class="modal__close" data-cerrar="modalFacturasCarga" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div id="facCargaTabla"></div>
+      <p class="saldos-pie" id="facCargaPie"></p>
+      <p id="facCargaStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalFacturasCarga" type="button">Cancelar</button>
+      <button id="facCargaGuardar" type="button">Guardar facturas</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalFactura">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="facDetTitulo">
+    <div class="modal__head">
+      <div><h3 id="facDetTitulo">Factura</h3><div class="sub-dato">Vinculá los pagos con los que se canceló. Un pago puede repartirse entre varias facturas.</div></div>
+      <button class="modal__close" data-cerrar="modalFactura" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="row">
+        <label>Proveedor<input type="text" id="facDetProveedor"></label>
+        <label style="flex:0 1 180px">CUIT<input type="text" id="facDetCuit"></label>
+      </div>
+      <div class="row">
+        <label>Fecha<input type="date" id="facDetFecha"></label>
+        <label>Vencimiento<input type="date" id="facDetVto"></label>
+        <label>Total<input type="text" id="facDetTotal" class="monto"></label>
+        <label>Estado<select id="facDetEstado"><option value="auto">Según los pagos</option><option value="Pagada">Pagada (aunque haya diferencia)</option><option value="Anulada">Anulada</option></select></label>
+      </div>
+      <div id="facDetPagos"></div>
+      <label style="margin-top:12px">Buscar otro pago (nombre, número o importe)<input type="text" id="facDetBuscar" placeholder="Ej.: Gasser, 4009, 350.000"></label>
+      <label>Concepto <span class="hint-inline">(para relacionar pagos que no tienen el número de factura: escribí el mismo concepto que va a usar el pago)</span><input type="text" id="facDetConcepto" placeholder="Ej.: Alquiler campo octubre"></label>
+      <label>Notas<input type="text" id="facDetNotas"></label>
+      <p id="facDetStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary danger-txt" id="facDetEliminar" type="button">Eliminar</button>
+      <button class="secondary" data-cerrar="modalFactura" type="button">Cancelar</button>
+      <button id="facDetGuardar" type="button">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalOrden">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="opTitulo">
+    <div class="modal__head">
+      <div><h3 id="opTitulo">Orden de pago</h3><div class="sub-dato" id="opSub"></div></div>
+      <button class="modal__close" data-cerrar="modalOrden" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div id="opDoc" class="parte-hoja"></div>
+      <div class="row op-obs">
+        <label>Observaciones<input type="text" id="opObs" placeholder="Ej.: retención de Ganancias, entregado a…"></label>
+        <button class="secondary" id="opObsGuardar" type="button">Guardar observaciones</button>
+      </div>
+      <p id="opStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary danger-txt" id="opAnular" type="button">Anular</button>
+      <button class="secondary" id="opMarcar" type="button">Registrar pagos en las facturas</button>
+      <button class="secondary" id="opImprimir" type="button">Imprimir</button>
+      <button id="opPdf" type="button">Descargar PDF</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalAccesoFacturas">
+  <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="facAccesoTitulo">
+    <div class="modal__head">
+      <h3 id="facAccesoTitulo">Quién entra a Facturas</h3>
+      <button class="modal__close" data-cerrar="modalAccesoFacturas" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <p class="hint">Solo los usuarios marcados ven la sección Facturas. El cambio queda en Auditoría.</p>
+      <div id="facAccesoLista"></div>
+      <p id="facAccesoStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalAccesoFacturas" type="button">Cancelar</button>
+      <button id="facAccesoGuardar" type="button">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modalSaldosImagen">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="modalSaldosTitulo">
+    <div class="modal__head">
+      <div><h3 id="modalSaldosTitulo">Cargar saldos por cuenta</h3><div class="sub-dato">Desde una captura de la planilla de saldos o las celdas copiadas</div></div>
+      <button class="modal__close" data-cerrar="modalSaldosImagen" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <div class="row"><label style="flex:0 1 220px">Fecha de los saldos<input type="date" id="saldosFecha"></label></div>
+      <div id="saldosEntrada">
+        <label class="dropzone saldos-drop">
+          <input type="file" id="saldosArchivo" accept="image/*,.pdf">
+          <span class="dz-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10"/></svg></span>
+          <strong>Pegá con <kbd>Ctrl</kbd> + <kbd>V</kbd> una captura de la planilla</strong>
+          <span class="dz-sub">o hacé clic para elegir una imagen o un PDF</span>
+        </label>
+        <p class="saldos-alt">¿La planilla está en Google Sheets o Excel? <button class="link-btn" id="saldosPegarTexto" type="button">Pegá las celdas copiadas</button>: es más exacto que la imagen.</p>
+        <div id="saldosTextoBox" hidden><textarea id="saldosTexto" class="pegar-area" placeholder="Seleccioná las celdas en la planilla, copialas (Ctrl+C) y pegalas acá (Ctrl+V)…"></textarea></div>
+        <div class="saldos-preview" id="saldosPreview" hidden></div>
+      </div>
+      <div id="saldosRevision" hidden>
+        <label class="check saldos-check"><input type="checkbox" id="saldosConFci" checked> Registrar también el FCI de cada banco</label>
+        <div id="saldosTabla"></div>
+        <div class="saldos-pie" id="saldosPie"></div>
+      </div>
+      <p id="saldosStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" id="saldosVolver" type="button" hidden>Volver</button>
+      <button class="secondary" data-cerrar="modalSaldosImagen" type="button">Cancelar</button>
+      <button id="saldosLeer" type="button">Leer saldos</button>
+      <button id="saldosGuardar" type="button" hidden>Guardar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: SALDO ===================== -->
+<div class="modal-overlay" id="modalSaldo">
+  <div class="modal small" role="dialog" aria-modal="true" aria-labelledby="modalSaldoTitulo">
+    <div class="modal__head">
+      <h3 id="modalSaldoTitulo">Registrar saldo</h3>
+      <button class="modal__close" data-cerrar="modalSaldo" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body">
+      <p class="confirm-text" id="saldoCuentaTexto"></p>
+      <div class="row" style="margin-top:12px">
+        <label>Fecha<input type="date" id="saldoFecha"></label>
+        <label>Saldo<input type="text" id="saldoImporte" class="monto" placeholder="1.234.567,89"></label>
+      </div>
+      <p class="hint">Usalo cuando no tengas el resumen: por ejemplo, el saldo que ves hoy en el home banking.</p>
+      <p id="saldoStatus" class="hint"></p>
+    </div>
+    <div class="modal__foot">
+      <button class="secondary" data-cerrar="modalSaldo" type="button">Cancelar</button>
+      <button id="saldoGuardar" type="button">Guardar saldo</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== PANEL DE DETALLE ===================== -->
+<div class="drawer-overlay" id="detalleOverlay"></div>
+<aside class="drawer" id="detalle" role="dialog" aria-hidden="true" aria-labelledby="detalleTipo">
+  <div class="drawer-head">
+    <div class="drawer-head-txt">
+      <div class="drawer-tipo" id="detalleTipo"></div>
+      <div class="drawer-monto" id="detalleMonto"></div>
+      <div class="drawer-chips" id="detalleChips"></div>
+    </div>
+    <button class="modal__close" id="detalleCerrar" type="button" aria-label="Cerrar">&times;</button>
+  </div>
+  <div class="drawer-body" id="detalleCuerpo"></div>
+  <div class="drawer-foot" id="detalleAcciones"></div>
+</aside>
+
+<!-- ===================== BUSCADOR GLOBAL ===================== -->
+<div class="modal-overlay paleta-overlay" id="paleta">
+  <div class="paleta" role="dialog" aria-modal="true" aria-label="Buscar">
+    <div class="paleta-input"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span><input type="text" id="paletaInput" placeholder="Buscá un movimiento, cheque, cuenta o sección…" autocomplete="off" spellcheck="false" aria-label="Buscar"><kbd>Esc</kbd></div>
+    <div class="paleta-res" id="paletaRes"></div>
+    <div class="paleta-pie"><span><kbd>↑</kbd> <kbd>↓</kbd> moverse</span><span><kbd>Enter</kbd> abrir</span><span>Buscá por monto, CUIT, N°, nombre o fecha</span><span><kbd>?</kbd> atajos</span></div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: ATAJOS DE TECLADO ===================== -->
+<div class="modal-overlay" id="modalAtajos">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="atajosTitulo">
+    <div class="modal__head"><h3 id="atajosTitulo">Atajos de teclado</h3></div>
+    <div class="modal__body"><div class="atajos-grid" id="atajosLista"></div></div>
+    <div class="modal__foot"><button class="secondary" type="button" data-cerrar="modalAtajos">Cerrar</button></div>
+  </div>
+</div>
+<div class="atajo-espera" id="atajoEspera" hidden><kbd>G</kbd> … elegí la sección</div>
+
+<div id="areaImpresion"></div>
+<div class="toasts" id="toasts" aria-live="polite"><div class="cola-drive" id="colaDrive" role="status" hidden></div></div>
+
+<!-- ===================== PANEL: APARIENCIA ===================== -->
+<div class="tema-panel" id="panelTema" role="dialog" aria-label="Apariencia">
+  <div class="tp-head">
+    <span>Apariencia</span>
+    <button class="modal__close" id="cerrarTema" type="button" aria-label="Cerrar">&times;</button>
+  </div>
+  <div class="tp-label">Modo</div>
+  <div class="segmented">
+    <label><input type="radio" name="modoApariencia" value="claro"><span>Claro</span></label>
+    <label><input type="radio" name="modoApariencia" value="oscuro"><span>Oscuro</span></label>
+    <label><input type="radio" name="modoApariencia" value="auto"><span>Sistema</span></label>
+  </div>
+  <div class="tp-label">Densidad</div>
+  <div class="segmented">
+    <label><input type="radio" name="densidadApariencia" value="normal"><span>Cómoda</span></label>
+    <label><input type="radio" name="densidadApariencia" value="compacta"><span>Compacta</span></label>
+  </div>
+  <div class="tp-label">Interfaz</div>
+  <div class="interfaces-grid" id="interfacesGrid"></div>
+  <div class="tp-label">Paleta</div>
+  <div class="temas-grid" id="temasGrid"></div>

@@ -1,0 +1,4055 @@
+<script>
+// ---------------- Filtros (Transferencias / Cheques) ----------------
+// Convierte "dd/mm/aaaa" a "aaaa-mm-dd" para poder ordenar y comparar fechas.
+const memoFechaOrden = new Map();
+function fechaAOrden(str) {
+  const k = typeof str === "string" ? str : String(str || "");
+  const previo = memoFechaOrden.get(k);
+  if (previo !== undefined) return previo;
+  const r = fechaAOrdenBase(k);
+  if (memoFechaOrden.size > 60000) memoFechaOrden.clear();
+  memoFechaOrden.set(k, r);
+  return r;
+}
+
+function fechaAOrdenBase(str) {
+  const partes = String(str || "").trim().split("/");
+  if (partes.length !== 3) return "";
+  // "dd/mm/aaaa hh:mm:ss" (fecha de carga): la hora no es parte del año.
+  const d = partes[0], m = partes[1], y = partes[2].split(" ")[0];
+  if (!d || !m || !y) return "";
+  return y.padStart(4, "0") + "-" + m.padStart(2, "0") + "-" + d.padStart(2, "0");
+}
+
+function ordenarPorFecha(filas, campoFecha) {
+  return filas.slice().sort((a, b) => fechaAOrden(a[campoFecha]).localeCompare(fechaAOrden(b[campoFecha])));
+}
+
+const CAMPOS_FILTRO = ["banco", "cuenta", "tipoCuenta", "condicion", "texto", "desde", "hasta", "importeMin", "importeMax", "instrumento", "persona", "estado"].concat(CAMPOS_FILTRO_CHEQUES());
+
+// Filtros que existen solo en Cheques (ver FECHAS_CHEQUE y cumpleFiltroCheque).
+function CAMPOS_FILTRO_CHEQUES() {
+  return ["campoFecha", "emisionDesde", "emisionHasta", "pagoDesde", "pagoHasta", "debitoDesde", "debitoHasta", "ingresoDesde", "ingresoHasta",
+    "vence", "emitido", "tipo", "moneda", "situacion", "conciliacion", "chequera", "bancoEmisor", "canal"];
+}
+
+function filtroEl(prefijo, campo) {
+  return $("filtro-" + prefijo + "-" + campo);
+}
+
+// Algunos filtros (Condición) existen solo en Transferencias.
+function valorFiltro(prefijo, campo) {
+  const n = filtroEl(prefijo, campo);
+  return n ? n.value : "";
+}
+
+function leerFiltros(prefijo) {
+  const importeMinTxt = valorFiltro(prefijo, "importeMin");
+  const importeMaxTxt = valorFiltro(prefijo, "importeMax");
+  const r = {
+    banco: valorFiltro(prefijo, "banco"),
+    cuenta: valorFiltro(prefijo, "cuenta"),
+    tipoCuenta: valorFiltro(prefijo, "tipoCuenta"),
+    condicion: valorFiltro(prefijo, "condicion"),
+    texto: valorFiltro(prefijo, "texto").trim().toLowerCase(),
+    desde: valorFiltro(prefijo, "desde"),
+    hasta: valorFiltro(prefijo, "hasta"),
+    // Como en un Excel en castellano: "1.000.000" es un millón y "1500,5" lleva coma decimal.
+    importeMin: String(importeMinTxt).trim() === "" ? null : importeTipeado(importeMinTxt),
+    importeMax: String(importeMaxTxt).trim() === "" ? null : importeTipeado(importeMaxTxt),
+    instrumento: valorFiltro(prefijo, "instrumento"),
+    persona: valorFiltro(prefijo, "persona"),
+    estado: valorFiltro(prefijo, "estado")
+  };
+  CAMPOS_FILTRO_CHEQUES().forEach(c => { r[c] = valorFiltro(prefijo, c); });
+  return r;
+}
+
+// Transferencias guardan "Monto" (con signo); cheques, "Importe".
+function valorImporte(f) {
+  return f["Monto"] !== undefined ? f["Monto"] : f["Importe"];
+}
+
+function cumpleFiltro(fila, filtro, camposTexto, campoFecha) {
+  if (filtro.banco && (fila["Banco"] || "") !== filtro.banco) return false;
+  if (filtro.instrumento && (fila["Instrumento"] || "Transferencia") !== filtro.instrumento) return false;
+  if (filtro.persona && (fila["Persona"] || "") !== filtro.persona) return false;
+  if (filtro.estado && (fila["Estado"] || "Sin estado") !== filtro.estado) return false;
+
+  if (filtro.cuenta || filtro.tipoCuenta) {
+    const c = cuentaDeFila(fila);
+    if (filtro.cuenta && (!c || c["ID"] !== filtro.cuenta)) return false;
+    if (filtro.tipoCuenta && tipoDeFila(fila, c) !== filtro.tipoCuenta) return false;
+  }
+
+  if (filtro.condicion === "propias") { if (fila["Entre Cuentas Propias"] !== "Sí") return false; }
+  else if (filtro.condicion === "sin-propias") { if (fila["Entre Cuentas Propias"] === "Sí") return false; }
+  else if (filtro.condicion && (fila["Condición"] || "") !== filtro.condicion) return false;
+
+  if (filtro.texto) {
+    // Sin importar mayúsculas ni acentos; los números se comparan solo por sus cifras ("12.345" encuentra
+    // el cheque 00012345) y también se busca en el importe ("1.500.000" o "1500000").
+    const t = normalizar(filtro.texto).trim();
+    const dig = soloDigitos(filtro.texto);
+    const soloNumero = !!dig && /^[\d\s.,$-]+$/.test(filtro.texto);
+    const coincide = camposTexto.some(c => normalizar(fila[c] || "").indexOf(t) >= 0 || (soloNumero && dig.length >= 3 && c !== "N° de Cuenta" && c !== "Cuenta Destino" && soloDigitos(fila[c]).indexOf(dig) >= 0)) ||
+      (soloNumero && dig.length >= 3 && (soloDigitos(valorImporte(fila)).replace(/^0+/, "").indexOf(dig.replace(/^0+/, "")) === 0));
+    if (!coincide) return false;
+  }
+
+  if (filtro.desde || filtro.hasta) {
+    const fechaOrden = fechaAOrden(fila[campoFecha]);
+    if (!fechaOrden) return false;
+    if (filtro.desde && fechaOrden < filtro.desde) return false;
+    if (filtro.hasta && fechaOrden > filtro.hasta) return false;
+  }
+
+  // Se compara el valor absoluto: un egreso de -50.000 entra en "mínimo 10.000".
+  if (filtro.importeMin !== null || filtro.importeMax !== null) {
+    const importe = Math.abs(parseImporte(valorImporte(fila)));
+    if (filtro.importeMin !== null && importe < filtro.importeMin) return false;
+    if (filtro.importeMax !== null && importe > filtro.importeMax) return false;
+  }
+  return true;
+}
+
+function limpiarFiltros(prefijo) {
+  CAMPOS_FILTRO.forEach(campo => {
+    const n = filtroEl(prefijo, campo);
+    if (n) n.value = "";
+  });
+  poblarCuentasDependientes();
+}
+
+function engancharFiltros(prefijo, aplicar) {
+  CAMPOS_FILTRO.forEach(campo => {
+    const n = filtroEl(prefijo, campo);
+    if (!n) return;
+    let espera = null;
+    n.addEventListener("input", () => {
+      if (campo === "banco") poblarCuentasDependientes();
+      // Al escribir en la búsqueda se filtra cuando se deja de tipear (no en cada letra).
+      if (campo === "texto") { clearTimeout(espera); espera = setTimeout(aplicar, 220); return; }
+      aplicar();
+    });
+  });
+}
+
+// ---------------- Agrupado por cuenta (compartido) ----------------
+function agruparPorCuenta(filas) {
+  const grupos = {};
+  const orden = [];
+  filas.forEach(f => {
+    const c = cuentaDeFila(f);
+    const tipo = tipoDeFila(f, c);
+    const clave = c ? "id:" + c["ID"] : "tipo:" + tipo;
+    if (!grupos[clave]) {
+      grupos[clave] = {
+        cuenta: c,
+        tipo: tipo,
+        titulo: c ? c["Tipo de Cuenta"] : (tipo ? tipo + " (no registrada)" : "Sin cuenta asignada"),
+        numero: c ? c["N° de Cuenta"] : (f["N° de Cuenta"] || f["Cuenta Origen"] || ""),
+        filas: []
+      };
+      orden.push(clave);
+    }
+    grupos[clave].filas.push(f);
+  });
+  return orden.sort((a, b) => {
+    const ga = grupos[a], gb = grupos[b];
+    if (!!ga.cuenta !== !!gb.cuenta) return ga.cuenta ? -1 : 1;
+    return (ga.titulo + ga.numero).localeCompare(gb.titulo + gb.numero);
+  }).map(k => grupos[k]);
+}
+
+function totalDe(filas) {
+  return filas.reduce((acc, f) => acc + parseImporte(valorImporte(f)), 0);
+}
+
+function formatUsd(n) {
+  return "U$S " + formatMonto(n);
+}
+
+// Total en texto separando monedas: nunca se suman pesos con dólares.
+function textoTotales(filas) {
+  let pesos = 0, usd = 0, hayPesos = false, hayUsd = false;
+  filas.forEach(f => {
+    const n = parseImporte(valorImporte(f));
+    if (f["Moneda"] === "USD") { usd += n; hayUsd = true; } else { pesos += n; hayPesos = true; }
+  });
+  const partes = [];
+  if (hayPesos || !hayUsd) partes.push(formatImporte(pesos));
+  if (hayUsd) partes.push(formatUsd(usd));
+  return partes.join(" · ");
+}
+
+// total: número (se anima) o texto ya armado (por ejemplo, pesos + USD).
+function cabeceraBanco(banco, cantidad, sustantivo, total) {
+  const head = el("div", "banco-head");
+  const h2 = el("h2");
+  const dot = el("span", "banco-dot");
+  dot.style.setProperty("--c", colorBanco(banco));
+  h2.append(dot, document.createTextNode(banco));
+  const tot = el("span", "total", cantidad + " " + sustantivo + " · ");
+  if (typeof total === "string") {
+    tot.append(el("b", null, total));
+  } else {
+    const b = el("b", null, formatImporte(0));
+    tot.append(b);
+    contar(b, total, formatImporte);
+  }
+  head.append(h2, tot);
+  return head;
+}
+
+function grupoCuenta(g, banco, total, renderInterno) {
+  const det = el("details", "cuenta-group");
+  det.open = true;
+  det.style.setProperty("--c", colorBanco(banco));
+  const sum = el("summary");
+  sum.append(pillTipo(g.tipo), el("span", "cg-title", g.titulo));
+  if (g.numero) sum.append(el("span", "cg-num", g.numero));
+  const tot = el("span", "cg-total", g.filas.length + " · ");
+  tot.append(el("b", null, typeof total === "string" ? total : formatImporte(total)));
+  const chev = el("span", "chev");
+  chev.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M6 9L12 15L18 9" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  sum.append(tot, chev);
+  det.append(sum);
+  const body = el("div", "cuenta-body");
+  renderInterno(body);
+  det.append(body);
+  return det;
+}
+
+function subGrupo(titulo, filas, encabezados, armarFila, textoTotal, tituloNodo) {
+  const sub = el("div", "sub-group");
+  const subHead = el("div", "sub-head");
+  const count = el("span", "count", filas.length + " · ");
+  count.append(el("b", null, textoTotal || formatImporte(totalDe(filas))));
+  subHead.append(tituloNodo || el("span", null, titulo), count);
+  sub.append(subHead);
+  const table = el("table");
+  const trh = el("tr");
+  encabezados.forEach(h => trh.append(el("th", null, h)));
+  table.append(trh);
+  filas.forEach(f => table.append(armarFila(f)));
+  sub.append(envolverTabla(table));
+  return sub;
+}
+
+function kpisPorTipo(filas) {
+  let cc = 0, ca = 0, sin = 0;
+  filas.forEach(f => {
+    const t = tipoDeFila(f, cuentaDeFila(f));
+    const imp = parseImporte(valorImporte(f));
+    if (t === "Cuenta corriente") cc += imp;
+    else if (t === "Caja de ahorros") ca += imp;
+    else sin += imp;
+  });
+  return { cc: cc, ca: ca, sin: sin };
+}
+// ---------------- Vista: Transferencias ----------------
+let transferenciasCargadas = false;
+let transferenciasDatos = [];
+
+engancharFiltros("transferencias", aplicarFiltrosTransferencias);
+$("btnLimpiarFiltroTransferencias").addEventListener("click", () => {
+  limpiarFiltros("transferencias");
+  aplicarFiltrosTransferencias();
+});
+$("btnRefrescarTransferencias").addEventListener("click", () => cargarTransferencias(true));
+
+function cargarTransferencias(forzar) {
+  if (transferenciasCargadas && !forzar) return;
+  const box = $("transferenciasBox");
+  box.replaceChildren(nodoCargando());
+  traerFilas("obtenerTransferencias", forzar)
+    .then(filas => {
+      transferenciasCargadas = true;
+      seleccion.transferencias = {};
+      actualizarBarraSeleccion();
+      transferenciasDatos = (filas || []).map(f => Object.assign(f, { __fecha: fechaMov(f) }));
+      aplicarFiltrosTransferencias();
+    })
+    .catch(err => {
+      box.replaceChildren(nodoError("No se pudieron traer los movimientos: " + msgErr(err)));
+    });
+}
+
+// Opciones de un filtro a partir de los valores de un campo.
+function poblarFiltroValores(id, datos, campo, textoTodos, vacio) {
+  const sel = $(id);
+  if (!sel) return;
+  const vals = {};
+  datos.forEach(f => { const v = f[campo] || vacio || ""; if (v) vals[v] = (vals[v] || 0) + 1; });
+  const lista = Object.keys(vals).sort((a, b) => vals[b] - vals[a]);
+  llenarSelect(sel, lista.map(v => ({ value: v, label: v + " (" + vals[v] + ")" })), textoTodos);
+}
+
+// ----- Conceptos históricos -----
+// Todo campo Concepto sugiere los conceptos ya usados en cheques y movimientos (los más usados y
+// recientes primero). Se arma al entrar al campo, solo si cambiaron los datos.
+let memoConceptos = {};
+// Los conceptos guardados en esta sesión entran enseguida en las sugerencias, sin esperar a
+// que se vuelvan a traer los cheques y los movimientos.
+const conceptosSesion = [];
+function recordarConceptos(lista) {
+  lista.forEach(c => { const t = String(c || "").trim(); if (t.length >= 2) conceptosSesion.push(t); });
+}
+function actualizarListaConceptos() {
+  const lista = $("listaConceptos");
+  if (!lista || (memoConceptos.ch === chequesDatos && memoConceptos.tr === transferenciasDatos && memoConceptos.n === conceptosSesion.length)) return;
+  const por = {};
+  const sumar = (txt, fecha) => {
+    const t = String(txt || "").trim();
+    if (t.length < 2) return;
+    const k = normalizar(t);
+    const x = por[k] || (por[k] = { t: t, n: 0, iso: "" });
+    x.n++;
+    const iso = fechaAOrden(fecha || "");
+    if (iso > x.iso) { x.iso = iso; x.t = t; }
+  };
+  chequesDatos.forEach(c => sumar(c["Concepto"], c["Fecha de Emisión"]));
+  transferenciasDatos.forEach(f => sumar(f["Concepto"], fechaMov(f)));
+  const hoy = hoyIso();
+  conceptosSesion.forEach(t => { sumar(t, ""); const x = por[normalizar(t)]; x.iso = hoy; x.t = t; });
+  const orden = Object.keys(por).map(k => por[k]).sort((a, b) => b.n - a.n || b.iso.localeCompare(a.iso)).slice(0, 500);
+  lista.replaceChildren(...orden.map(x => new Option(x.t, x.t)));
+  memoConceptos = { ch: chequesDatos, tr: transferenciasDatos, n: conceptosSesion.length };
+}
+
+// ----- Destinatarios históricos -----
+// Igual que los conceptos: todo campo Destinatario (y el titular de un cheque emitido) sugiere
+// a quiénes ya se les pagó, los más usados y recientes primero; al escribir, la lista se filtra.
+let memoDestinatarios = {};
+const destinatariosSesion = [];
+function recordarDestinatarios(lista) {
+  lista.forEach(c => { const t = String(c || "").trim(); if (t.length >= 2) destinatariosSesion.push(t); });
+}
+function actualizarListaDestinatarios() {
+  const lista = $("listaDestinatarios");
+  if (!lista || (memoDestinatarios.ch === chequesDatos && memoDestinatarios.tr === transferenciasDatos && memoDestinatarios.n === destinatariosSesion.length)) return;
+  const por = {};
+  const sumar = (txt, fecha) => {
+    const t = String(txt || "").trim();
+    if (t.length < 2 || /^[\d\s\-.]+$/.test(t)) return;
+    const k = normalizar(t).trim();
+    const x = por[k] || (por[k] = { t: t, n: 0, iso: "" });
+    x.n++;
+    const iso = fechaAOrden(fecha || "");
+    if (iso > x.iso) { x.iso = iso; x.t = t; }
+  };
+  // Emitidos: a quién se pagó; de terceros endosados: a quién se endosaron.
+  chequesDatos.forEach(c => {
+    if (c["Tipo"] === "Emitido") sumar(c["Titular"], c["Fecha de Emisión"]);
+    else if (normalizar(c["Estado"] || "").trim() === "ENDOSADO") sumar(c["Destino"], c["Fecha de Débito"]);
+  });
+  transferenciasDatos.forEach(f => { if (!esPropia(f) && f["Condición"] !== "Ingreso") sumar(f["Destinatario"], fechaMov(f)); });
+  const hoy = hoyIso();
+  destinatariosSesion.forEach(t => { sumar(t, ""); const x = por[normalizar(t).trim()]; x.iso = hoy; x.t = t; });
+  const orden = Object.keys(por).map(k => por[k]).sort((a, b) => b.n - a.n || b.iso.localeCompare(a.iso)).slice(0, 500);
+  lista.replaceChildren(...orden.map(x => new Option(x.t, x.t)));
+  memoDestinatarios = { ch: chequesDatos, tr: transferenciasDatos, n: destinatariosSesion.length };
+}
+
+document.addEventListener("focusin", e => {
+  const t = e.target;
+  if (!t || !t.getAttribute) return;
+  // Titular del alta manual de cheques: sugiere destinatarios solo si es un cheque emitido.
+  if (t.id === "manualTitularCheque") {
+    if ($("manualTipo").value === "Cheque emitido") t.setAttribute("list", "listaDestinatarios");
+    else t.removeAttribute("list");
+  }
+  if (t.getAttribute("list") === "listaDestinatarios") actualizarListaDestinatarios();
+});
+
+/** El último concepto usado con ese titular o destinatario (para proponerlo si el campo está vacío). */
+function ultimoConceptoDe(nombre) {
+  const k = normalizar(nombre).trim();
+  if (k.length < 3) return "";
+  let mejor = null;
+  chequesDatos.forEach(c => { if (c["Concepto"] && normalizar(c["Titular"]).trim() === k) { const iso = fechaAOrden(c["Fecha de Emisión"] || ""); if (!mejor || iso > mejor.iso) mejor = { iso: iso, t: c["Concepto"] }; } });
+  transferenciasDatos.forEach(f => { if (f["Concepto"] && normalizar(f["Destinatario"] || f["Contraparte"]).trim() === k) { const iso = fechaAOrden(fechaMov(f)); if (!mejor || iso > mejor.iso) mejor = { iso: iso, t: f["Concepto"] }; } });
+  return mejor ? mejor.t : "";
+}
+
+document.addEventListener("focusin", e => {
+  if (e.target && e.target.getAttribute && e.target.getAttribute("list") === "listaConceptos") {
+    actualizarListaConceptos();
+    // Vacío: propone el último concepto del mismo titular o destinatario (queda seleccionado para reemplazarlo).
+    const form = e.target.closest(".manual-campos");
+    if (form && !e.target.value.trim()) {
+      const quien = form.querySelector('[data-campo="Titular"], [data-campo="Destinatario"]');
+      const prop = quien ? ultimoConceptoDe(quien.value) : "";
+      if (prop) { e.target.value = prop; e.target.dispatchEvent(new Event("input", { bubbles: true })); e.target.select(); }
+    }
+  }
+});
+
+function aplicarFiltrosTransferencias() {
+  poblarFiltroValores("filtro-transferencias-persona", transferenciasDatos, "Persona", "Todas");
+  const filtro = leerFiltros("transferencias");
+  const filtradas = transferenciasDatos.filter(f =>
+    cumpleFiltro(f, filtro, ["N° Interno", "N° de Referencia", "Concepto", "N° de Cuenta", "Contraparte", "Otra Cuenta Propia", "Destinatario", "CUIT Destino", "Cuenta Destino", "Banco Destino", "Ordenante", "Persona", "Clase", "Factura Asociada", "ID Planilla"], "__fecha")
+  );
+  movimientosFiltrados = filtradas;
+  renderTransferencias(filtradas);
+}
+
+function numeroInterno(f) {
+  const n = parseInt(f["N° Interno"], 10);
+  return isNaN(n) ? 0 : n;
+}
+
+// Fecha del movimiento; en registros viejos, la de carga.
+function fechaMov(f) {
+  return f["Fecha del Movimiento"] || f["Fecha de Carga"] || "";
+}
+
+function esPropia(f) {
+  return f["Entre Cuentas Propias"] === "Sí";
+}
+
+// Plata que va o vuelve de un broker o ALYC (sociedades de bolsa, "… Valores SA"): es
+// inversión o financiamiento propio, no un ingreso ni un gasto. Los resultados del mes la
+// muestran aparte.
+const CONTRAPARTES_FINANCIERAS = ["COCOS CAPITAL", "VALORES", "ALYC", "BALANZ", "INVERTIR ONLINE", "BULL MARKET", "ALLARIA", "ADCAP", "PORTFOLIO PERSONAL"];
+
+function esMovimientoFinanciero(f) {
+  const t = normalizar((f["Ordenante"] || "") + " | " + (f["Destinatario"] || "") + " | " + (f["Contraparte"] || ""));
+  return CONTRAPARTES_FINANCIERAS.some(k => t.indexOf(k) >= 0);
+}
+
+function diasEntre(a, b) {
+  if (!a || !b) return 999;
+  const pa = a.split("-"), pb = b.split("-");
+  const da = Date.UTC(+pa[0], +pa[1] - 1, +pa[2]);
+  const db = Date.UTC(+pb[0], +pb[1] - 1, +pb[2]);
+  return Math.abs(da - db) / 86400000;
+}
+
+function claveCuentaFila(f) {
+  return normalizar(f["Banco"]) + "|" + soloDigitos(f["N° de Cuenta"]);
+}
+
+// Une cada salida entre cuentas propias con su entrada en la otra cuenta:
+// mismo importe con signo opuesto, otra cuenta y hasta 3 días de diferencia.
+// Devuelve {N° interno: N° interno de la contrapartida}.
+function conciliarPropias(filas) {
+  const propias = filas.filter(esPropia);
+  const pares = {};
+  // Índice por moneda e importe (en centavos) para no comparar todos contra todos.
+  const datos = propias.map((x, i) => ({ x: x, i: i, monto: parseImporte(x["Monto"]), iso: fechaAOrden(fechaMov(x)), cuenta: claveCuentaFila(x) }));
+  const indice = new Map();
+  datos.forEach(d => {
+    const k = d.x["Moneda"] + "|" + Math.round(d.monto * 100);
+    if (!indice.has(k)) indice.set(k, []);
+    indice.get(k).push(d);
+  });
+  datos.forEach(a => {
+    const ia = a.x["N° Interno"];
+    if (!ia || pares[ia]) return;
+    const c = Math.round(-a.monto * 100);
+    let mejor = null;
+    [c - 1, c, c + 1].forEach(k => {
+      (indice.get(a.x["Moneda"] + "|" + k) || []).forEach(b => {
+        const ix = b.x["N° Interno"];
+        if (mejor && b.i >= mejor.i) return;
+        if (ix && ix !== ia && !pares[ix] && Math.abs(b.monto + a.monto) < 0.011 && b.cuenta !== a.cuenta && diasEntre(a.iso, b.iso) <= 3) mejor = b;
+      });
+    });
+    if (mejor) { pares[ia] = mejor.x["N° Interno"]; pares[mejor.x["N° Interno"]] = ia; }
+  });
+  return pares;
+}
+
+// Marca o desmarca un movimiento guardado como "entre cuentas propias".
+function botonPropia(f) {
+  const propia = esPropia(f);
+  const b = el("button", "secondary small", propia ? "Quitar de propias" : "Marcar propia");
+  b.type = "button";
+  b.disabled = !f["N° Interno"];
+  b.addEventListener("click", async () => {
+    b.disabled = true;
+    b.classList.add("is-loading");
+    try {
+      const res = await runJson("marcarPropia", { interno: f["N° Interno"], propia: !propia });
+      f["Entre Cuentas Propias"] = res.propia;
+      if (res.propia !== "Sí") f["Otra Cuenta Propia"] = "";
+      toast("Movimiento N° " + f["N° Interno"] + (res.propia === "Sí" ? " marcado como" : " quitado de") + " entre cuentas propias.", "ok");
+      aplicarFiltrosTransferencias();
+    } catch (err) {
+      toast("No se pudo cambiar: " + msgErr(err), "error");
+      b.disabled = false;
+      b.classList.remove("is-loading");
+    }
+  });
+  return b;
+}
+
+// Botón para pasar un movimiento ya guardado de Ingreso a Egreso (o al
+// revés). Actualiza la planilla y el signo del monto.
+function botonCambioCondicion(f) {
+  const actual = f["Condición"] || "";
+  const otra = actual === "Ingreso" ? "Egreso" : "Ingreso";
+  const b = el("button", "secondary small cond-cambio", "⇄ Pasar a " + otra);
+  b.type = "button";
+  b.title = "Cambiar a " + otra;
+  b.disabled = !f["N° Interno"];
+  b.addEventListener("click", async () => {
+    b.disabled = true;
+    b.classList.add("is-loading");
+    try {
+      const res = await runJson("cambiarCondicion", { interno: f["N° Interno"], condicion: otra });
+      f["Condición"] = otra;
+      f["Monto"] = res.monto;
+      toast("Movimiento N° " + f["N° Interno"] + " pasado a " + otra + ".", "ok");
+      aplicarFiltrosTransferencias();
+    } catch (err) {
+      toast("No se pudo cambiar: " + msgErr(err), "error");
+      b.disabled = false;
+      b.classList.remove("is-loading");
+    }
+  });
+  return b;
+}
+
+// Borra un movimiento guardado (solo administradores). Queda en Auditoría con todos sus datos y,
+// si vino de la planilla de flujo, no vuelve a entrar al importarla de nuevo. Uno conciliado no
+// se puede borrar: primero se anula la conciliación.
+function botonBorrarMovimiento(f) {
+  const b = el("button", "danger small", "Borrar");
+  b.type = "button";
+  b.title = f["Conciliación"] ? "Está conciliado: primero anulá la conciliación" : "Borrar este movimiento de la tesorería";
+  b.disabled = !f["N° Interno"] || !!f["Conciliación"];
+  b.addEventListener("click", async () => {
+    const interno = f["N° Interno"];
+    const texto = "Movimiento N° " + interno + " · " + (fechaMov(f) || "") + " · " + textoImporte(parseImporte(f["Monto"]), f["Moneda"]) +
+      (f["Concepto"] ? " · " + f["Concepto"] : "") + ". Se borra de la planilla de movimientos y no se puede deshacer desde la app (queda anotado en Auditoría)." +
+      (f["ID Planilla"] ? " Como vino de la planilla de flujo, al volver a importarla no se carga de nuevo." : "");
+    if (!(await confirmar("¿Borrar el movimiento?", texto, "Borrar"))) return;
+    b.disabled = true;
+    b.classList.add("is-loading");
+    try {
+      await runJson("eliminarMovimiento", { interno: interno });
+      transferenciasDatos = transferenciasDatos.filter(x => x["N° Interno"] !== interno);
+      cerrarDetalle();
+      toast("Movimiento N° " + interno + " borrado.", "ok");
+      aplicarFiltrosTransferencias();
+      if ($("vista-estadisticas").classList.contains("active")) cargarEstadisticas(false);
+    } catch (err) {
+      toast("No se pudo borrar: " + msgErr(err), "error");
+      b.disabled = false;
+      b.classList.remove("is-loading");
+    }
+  });
+  return b;
+}
+
+// ---------------- Vista: Cheques ----------------
+let chequesCargados = false;
+let chequesDatos = [];
+
+engancharFiltros("cheques", aplicarFiltrosCheques);
+$("btnLimpiarFiltroCheques").addEventListener("click", () => {
+  limpiarFiltros("cheques");
+  aplicarFiltrosCheques();
+});
+$("btnRefrescarCheques").addEventListener("click", () => cargarCheques(true));
+
+function cargarCheques(forzar) {
+  if (chequesCargados && !forzar) return;
+  const box = $("chequesBox");
+  box.replaceChildren(nodoCargando());
+  traerFilas("obtenerCheques", forzar)
+    .then(filas => {
+      chequesCargados = true;
+      chequesDatos = filas || [];
+      seleccion.cheques = {};
+      actualizarBarraSeleccion();
+      aplicarFiltrosCheques();
+    })
+    .catch(err => {
+      box.replaceChildren(nodoError("No se pudieron traer los cheques: " + msgErr(err)));
+    });
+}
+
+// Fechas del cheque que se pueden filtrar: clave del filtro → columna y nombre.
+// "pago" es la fecha de pago del cheque (su vencimiento); "debito", el día en que se pagó, depositó o endosó.
+const FECHAS_CHEQUE = {
+  pago: { campo: "Fecha de Pago", titulo: "Vencimiento" },
+  emision: { campo: "Fecha de Emisión", titulo: "Emisión" },
+  debito: { campo: "Fecha de Débito", titulo: "Débito / acreditación" },
+  ingreso: { campo: "Fecha de Ingreso", titulo: "Ingreso" }
+};
+
+function fechaChequeElegida() {
+  return FECHAS_CHEQUE[valorFiltro("cheques", "campoFecha")] || FECHAS_CHEQUE.pago;
+}
+
+// Días desde hoy hasta la fecha ("aaaa-mm-dd") de la columna; null si no tiene.
+function diasFechaCheque(c, campo) {
+  return diasHasta(fechaAOrden(c[campo] || ""));
+}
+
+// Primer y último día ("aaaa-mm-dd") del mes de hoy corrido en `delta` meses.
+function rangoMes(delta) {
+  const h = new Date();
+  const a = new Date(h.getFullYear(), h.getMonth() + delta, 1), b = new Date(h.getFullYear(), h.getMonth() + delta + 1, 0);
+  const iso = d => d.getFullYear() + "-" + dosDigitos(d.getMonth() + 1) + "-" + dosDigitos(d.getDate());
+  return [iso(a), iso(b)];
+}
+
+function enRango(iso, r) { return !!iso && iso >= r[0] && iso <= r[1]; }
+
+function cumpleFiltroCheque(c, f) {
+  for (const k in FECHAS_CHEQUE) {
+    const desde = f[k + "Desde"], hasta = f[k + "Hasta"];
+    if (!desde && !hasta) continue;
+    const iso = fechaAOrden(c[FECHAS_CHEQUE[k].campo] || "");
+    if (!iso || (desde && iso < desde) || (hasta && iso > hasta)) return false;
+  }
+  if (f.vence) {
+    const iso = fechaAOrden(c["Fecha de Pago"] || ""), d = diasHasta(iso);
+    if (f.vence === "sinFecha") { if (iso) return false; }
+    else if (d === null) return false;
+    else if (f.vence === "vencidos") { if (d >= 0) return false; }
+    else if (f.vence === "hoy") { if (d !== 0) return false; }
+    else if (f.vence === "mes") { if (!enRango(iso, rangoMes(0))) return false; }
+    else if (f.vence === "mesProximo") { if (!enRango(iso, rangoMes(1))) return false; }
+    else if (d < 0 || d > +f.vence) return false;
+  }
+  if (f.emitido) {
+    const iso = fechaAOrden(c["Fecha de Emisión"] || ""), d = diasHasta(iso);
+    if (d === null) return false;
+    if (f.emitido === "hoy") { if (d !== 0) return false; }
+    else if (f.emitido === "mes") { if (!enRango(iso, rangoMes(0))) return false; }
+    else if (f.emitido === "mesAnterior") { if (!enRango(iso, rangoMes(-1))) return false; }
+    else if (d > 0 || d < -(+f.emitido)) return false;
+  }
+  if (f.tipo && c["Tipo"] !== f.tipo) return false;
+  if (f.moneda && monedaCheque(c) !== f.moneda) return false;
+  if (f.situacion && SITUACIONES_CHEQUE[f.situacion] && !SITUACIONES_CHEQUE[f.situacion](c)) return false;
+  if (f.conciliacion === "si" && !c["Conciliación"]) return false;
+  if (f.conciliacion === "no" && c["Conciliación"]) return false;
+  if (f.chequera && (c["Chequera"] || "Sin chequera") !== f.chequera) return false;
+  if (f.bancoEmisor && (c["Banco Emisor"] || "Sin banco emisor") !== f.bancoEmisor) return false;
+  if (f.canal && (c["Canal"] || "Sin canal") !== f.canal) return false;
+  return true;
+}
+
+function aplicarFiltrosCheques() {
+  poblarFiltroValores("filtro-cheques-persona", chequesDatos, "Persona", "Todas");
+  poblarFiltroValores("filtro-cheques-estado", chequesDatos, "Estado", "Todos", "Sin estado");
+  poblarFiltroValores("filtro-cheques-chequera", chequesDatos, "Chequera", "Todas", "Sin chequera");
+  poblarFiltroValores("filtro-cheques-bancoEmisor", chequesDatos, "Banco Emisor", "Todos", "Sin banco emisor");
+  poblarFiltroValores("filtro-cheques-canal", chequesDatos, "Canal", "Todos", "Sin canal");
+  const filtro = leerFiltros("cheques");
+  const campoFecha = fechaChequeElegida().campo;
+  const filtradas = chequesDatos.filter(f =>
+    cumpleFiltro(f, filtro, ["N° de Cheque", "Titular", "N° de Cuenta", "Destino", "Concepto", "Banco Emisor", "ALYC", "SGR / Emisor", "Chequera", "ID Planilla"], campoFecha) &&
+    cumpleFiltroCheque(f, filtro)
+  );
+  renderCheques(filtradas);
+}
+
+// ---------------- Vista: Cuentas ----------------
+function renderCuentas() {
+  const box = $("cuentasBox");
+  box.replaceChildren();
+  if (!catalogoCargado) {
+    box.append(nodoCargando(true));
+    return;
+  }
+  const cc = catalogo.cuentas.filter(c => c["Tipo de Cuenta"] === "Cuenta corriente").length;
+  const ca = catalogo.cuentas.filter(c => c["Tipo de Cuenta"] === "Caja de ahorros").length;
+  renderKpis($("kpisCuentas"), [
+    { label: "Bancos", valor: catalogo.bancos.length, formato: formatEntero, sub: "registrados", tono: "var(--p1)" },
+    { label: "Cuentas", valor: catalogo.cuentas.length, formato: formatEntero, sub: "en total", tono: "var(--p2)" },
+    { label: "Cuentas corrientes", valor: cc, formato: formatEntero, sub: "CC", tono: "var(--cc)" },
+    { label: "Cajas de ahorros", valor: ca, formato: formatEntero, sub: "CA", tono: "var(--ca)" }
+  ]);
+
+  if (!catalogo.bancos.length) {
+    box.append(nodoVacio("Todavía no hay bancos. Empezá con \"Nuevo banco\"."));
+    return;
+  }
+
+  nombresBancos().forEach((nombre, bi) => {
+    const sec = el("section", "banco-section");
+    sec.style.setProperty("--i", String(bi));
+    const cuentas = cuentasDeBanco(nombre);
+
+    const head = el("div", "banco-head");
+    const h2 = el("h2");
+    const dot = el("span", "banco-dot");
+    dot.style.setProperty("--c", colorBanco(nombre));
+    h2.append(dot, document.createTextNode(nombre));
+    const acciones = el("div", "acciones");
+    acciones.append(el("span", "total", cuentas.length + " cuenta(s)"));
+    const btnColor = el("button", "secondary small", "Editar");
+    btnColor.type = "button";
+    btnColor.addEventListener("click", () => abrirModalBanco(bancoPorNombre(nombre)));
+    const btnBorrar = el("button", "danger small", "Eliminar");
+    btnBorrar.type = "button";
+    btnBorrar.addEventListener("click", () => eliminarBanco(nombre));
+    acciones.append(btnColor, btnBorrar);
+    head.append(h2, acciones);
+    sec.append(head);
+
+    const grid = el("div", "acc-grid");
+    cuentas.forEach((c, i) => grid.append(tarjetaCuenta(c, i)));
+    const add = el("button", "acc-add");
+    add.type = "button";
+    add.style.setProperty("--i", String(cuentas.length));
+    add.append(el("span", "plus", "+"), el("span", null, "Agregar cuenta en " + nombre));
+    add.addEventListener("click", () => abrirModalCuenta(null, nombre));
+    grid.append(add);
+    sec.append(grid);
+    box.append(sec);
+  });
+}
+
+function datoCuenta(etiqueta, valor, mono) {
+  const d = el("div", "ficha-dato");
+  d.append(el("span", null, etiqueta), el("b", mono ? "mono" : null, valor || "—"));
+  return d;
+}
+
+// Ficha de cuenta: datos a la vista, sin animaciones.
+function tarjetaCuenta(c, i) {
+  const card = el("div", "ficha");
+  card.style.setProperty("--c", colorBanco(c["Banco"]));
+  const top = el("div", "ficha-top");
+  top.append(el("span", "ficha-tipo", c["Tipo de Cuenta"] || "Sin tipo"), el("span", "ficha-moneda", c["Moneda"] || "ARS"));
+  card.append(top, el("div", "ficha-num mono", c["N° de Cuenta"]));
+  card.append(datoCuenta("CBU", c["CBU"], true), datoCuenta("Alias", c["Alias"]), datoCuenta("Titular", c["Titular"]));
+  const acts = el("div", "ficha-acciones");
+  const editar = el("button", "secondary small", "Editar");
+  editar.type = "button";
+  editar.addEventListener("click", () => abrirModalCuenta(c, c["Banco"]));
+  const borrar = el("button", "danger small", "Eliminar");
+  borrar.type = "button";
+  borrar.addEventListener("click", () => eliminarCuenta(c));
+  acts.append(editar, borrar);
+  card.append(acts);
+  return card;
+}
+
+// ----- Modal: banco -----
+let bancoEditando = null;
+
+function abrirModalBanco(banco) {
+  bancoEditando = banco ? banco["Banco"] : null;
+  $("modalBancoTitulo").textContent = banco ? "Editar " + banco["Banco"] : "Nuevo banco";
+  $("bancoNombre").value = banco ? banco["Banco"] : "";
+  $("bancoNombre").disabled = !!banco;
+  const actual = banco && banco["Color"] ? banco["Color"] : COLORES_BANCO[catalogo.bancos.length % COLORES_BANCO.length];
+  const box = $("bancoColores");
+  box.replaceChildren();
+  COLORES_BANCO.forEach(col => {
+    const lab = el("label", "swatch");
+    const inp = el("input");
+    inp.type = "radio";
+    inp.name = "bancoColor";
+    inp.value = col;
+    inp.checked = col === actual;
+    const sw = el("span");
+    sw.style.setProperty("--c", col);
+    lab.append(inp, sw);
+    box.append(lab);
+  });
+  setStatus($("bancoStatus"), banco ? "El nombre no se puede cambiar porque ya está usado en los registros." : "", "hint");
+  abrirModal("modalBanco");
+}
+
+$("btnNuevoBanco").addEventListener("click", () => abrirModalBanco(null));
+
+$("bancoGuardar").addEventListener("click", async () => {
+  const st = $("bancoStatus");
+  const nombre = $("bancoNombre").value.trim();
+  const sel = document.querySelector("input[name=bancoColor]:checked");
+  if (!nombre) { setStatus(st, "Escribí el nombre del banco.", "hint msg-error"); return; }
+  if (!bancoEditando && bancoPorNombre(nombre)) { setStatus(st, "Ese banco ya existe.", "hint msg-error"); return; }
+  const btn = $("bancoGuardar");
+  btn.disabled = true;
+  btn.classList.add("is-loading");
+  try {
+    await runJson("guardarBanco", { banco: nombre, color: sel ? sel.value : COLORES_BANCO[0] });
+    await cargarCatalogo();
+    cerrarModal("modalBanco");
+    toast(bancoEditando ? "Banco actualizado." : "Banco " + nombre + " agregado.", "ok");
+  } catch (err) {
+    setStatus(st, msgErr(err), "hint msg-error");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("is-loading");
+  }
+});
+
+async function eliminarBanco(nombre) {
+  if (cuentasDeBanco(nombre).length) {
+    toast("Antes de eliminar " + nombre + ", eliminá sus cuentas.", "error");
+    return;
+  }
+  const ok = await confirmar("Eliminar " + nombre, "Se quita el banco del listado. Los comprobantes ya guardados no se tocan.");
+  if (!ok) return;
+  try {
+    await runJson("eliminarBanco", { banco: nombre });
+    await cargarCatalogo();
+    toast("Banco eliminado.", "ok");
+  } catch (err) {
+    toast(msgErr(err), "error");
+  }
+}
+
+// ----- Modal: cuenta -----
+let cuentaEditando = null;
+
+function abrirModalCuenta(cuenta, banco) {
+  if (!catalogo.bancos.length) {
+    toast("Primero cargá un banco.", "error");
+    abrirModalBanco(null);
+    return;
+  }
+  cuentaEditando = cuenta ? cuenta["ID"] : null;
+  $("modalCuentaTitulo").textContent = cuenta ? "Editar cuenta" : "Nueva cuenta";
+  llenarSelect($("cuentaBanco"), opcionesBancos());
+  $("cuentaBanco").value = banco || nombresBancos()[0];
+  const tipo = cuenta ? cuenta["Tipo de Cuenta"] : TIPOS_CUENTA[0];
+  document.querySelectorAll("input[name=cuentaTipo]").forEach(r => { r.checked = r.value === tipo; });
+  $("cuentaNumero").value = cuenta ? cuenta["N° de Cuenta"] : "";
+  $("cuentaCbu").value = cuenta ? cuenta["CBU"] : "";
+  $("cuentaAlias").value = cuenta ? cuenta["Alias"] : "";
+  $("cuentaTitular").value = cuenta ? cuenta["Titular"] : "";
+  $("cuentaMoneda").value = cuenta && cuenta["Moneda"] ? cuenta["Moneda"] : "ARS";
+  setStatus($("cuentaStatus"), "", "hint");
+  abrirModal("modalCuenta");
+}
+
+$("btnNuevaCuenta").addEventListener("click", () => abrirModalCuenta(null, null));
+
+$("cuentaGuardar").addEventListener("click", async () => {
+  const st = $("cuentaStatus");
+  const tipoSel = document.querySelector("input[name=cuentaTipo]:checked");
+  const datos = {
+    id: cuentaEditando || "",
+    banco: $("cuentaBanco").value,
+    tipo: tipoSel ? tipoSel.value : "",
+    numero: $("cuentaNumero").value.trim(),
+    cbu: soloDigitos($("cuentaCbu").value),
+    alias: $("cuentaAlias").value.trim(),
+    moneda: $("cuentaMoneda").value,
+    titular: $("cuentaTitular").value.trim()
+  };
+  if (!datos.banco) { setStatus(st, "Elegí el banco.", "hint msg-error"); return; }
+  if (!datos.numero) { setStatus(st, "Completá el N° de cuenta.", "hint msg-error"); return; }
+  if (datos.cbu && datos.cbu.length !== 22) { setStatus(st, "El CBU tiene que tener 22 dígitos.", "hint msg-error"); return; }
+  const btn = $("cuentaGuardar");
+  btn.disabled = true;
+  btn.classList.add("is-loading");
+  try {
+    await runJson("guardarCuenta", datos);
+    await cargarCatalogo();
+    cerrarModal("modalCuenta");
+    toast(cuentaEditando ? "Cuenta actualizada." : "Cuenta agregada en " + datos.banco + ".", "ok");
+  } catch (err) {
+    setStatus(st, msgErr(err), "hint msg-error");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("is-loading");
+  }
+});
+
+async function eliminarCuenta(c) {
+  const ok = await confirmar("Eliminar cuenta", "Se quita " + c["Banco"] + " · " + etiquetaCuenta(c) + " del listado. Los comprobantes ya guardados conservan su número de cuenta.");
+  if (!ok) return;
+  try {
+    await runJson("eliminarCuenta", { id: c["ID"] });
+    await cargarCatalogo();
+    toast("Cuenta eliminada.", "ok");
+  } catch (err) {
+    toast(msgErr(err), "error");
+  }
+}
+
+// ---------------- KPIs y contadores animados ----------------
+function formatEntero(n) {
+  return new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 }).format(Math.round(n));
+}
+
+function contar(node, valor, formato) {
+  node.textContent = formato(valor);
+  return;
+  const inicio = performance.now();
+  const dur = 900;
+  const paso = ahora => {
+    const t = Math.min(1, (ahora - inicio) / dur);
+    const e = 1 - Math.pow(1 - t, 3);
+    node.textContent = formato(valor * e);
+    if (t < 1) requestAnimationFrame(paso);
+    else node.textContent = formato(valor);
+  };
+  requestAnimationFrame(paso);
+}
+
+function renderKpis(box, items) {
+  box.replaceChildren();
+  items.forEach((it, i) => {
+    const k = el("div", "kpi");
+    k.style.setProperty("--i", String(i));
+    k.style.setProperty("--tono", it.tono);
+    const val = el("div", "k-val", it.formato(0));
+    k.append(el("div", "k-label", it.label), val, el("div", "k-sub", it.sub || ""));
+    box.append(k);
+    contar(val, it.valor, it.formato);
+  });
+}
+
+// ---------------- Avisos flotantes ----------------
+function toast(texto, tipo) {
+  const t = el("div", "toast " + (tipo || ""));
+  t.append(el("span", "t-dot"), el("span", null, texto));
+  $("toasts").append(t);
+  setTimeout(() => {
+    t.classList.add("salir");
+    setTimeout(() => t.remove(), 380);
+  }, 4200);
+}
+
+// ---------------- Utilidades de render ----------------
+function agruparPor(filas, campo) {
+  const grupos = {};
+  filas.forEach(f => {
+    const clave = f[campo] || "Sin dato";
+    if (!grupos[clave]) grupos[clave] = [];
+    grupos[clave].push(f);
+  });
+  return grupos;
+}
+
+function celda(texto) {
+  const td = document.createElement("td");
+  td.textContent = texto || "";
+  return td;
+}
+
+function envolverTabla(table) {
+  const wrap = el("div", "table-wrap");
+  wrap.append(table);
+  return wrap;
+}
+
+function nodoCargando(grande) {
+  const box = el("div");
+  box.append(el("div", grande ? "skeleton big" : "skeleton"), el("div", "skeleton"), el("div", "skeleton"));
+  return box;
+}
+
+function nodoError(texto) {
+  return el("p", "msg-error", texto);
+}
+
+function nodoVacio(texto) {
+  const div = el("div", "empty-state card");
+  const art = el("div", "empty-art");
+  const cubo = el("div");
+  cubo.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none"><path d="M4 7L12 3L20 7V17L12 21L4 17V7Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 7L12 11L20 7M12 11V21" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+  art.append(cubo);
+  div.append(art, el("div", null, texto));
+  return div;
+}
+
+function escapeHtml(s) {
+  const div = document.createElement("div");
+  div.textContent = s == null ? "" : s;
+  return div.innerHTML;
+}
+
+// ---------------- Configuración general ----------------
+// Se trae del servidor al arrancar (pestaña Alertas → Configuración).
+let config = { empresa: "SAMMARTINO", telefono: "", tieneApikey: false, chequesDias: "0", chequesHora: "9", automatico: false, zonaHoraria: "" };
+
+function cargarConfig(delEstado) {
+  return (delEstado ? Promise.resolve({ config: delEstado }) : runJson("obtenerConfig"))
+    .then(res => { config = Object.assign(config, res.config || {}); pintarConfig(); })
+    .catch(err => toast("No se pudo leer la configuración: " + msgErr(err), "error"));
+}
+
+// ---------------- Resúmenes de cuenta ----------------
+// Un resumen (extracto) trae muchos movimientos. Se lee el texto del PDF
+// (si viene del home banking, ya trae texto); si es una foto o un escaneo,
+// se usa OCR. Cada línea que empieza con fecha y tiene importe es un
+// movimiento. El signo sale, en este orden, de: la variación del saldo, la
+// columna Débito/Crédito, el signo del importe, o palabras del concepto.
+
+// Texto embebido del PDF, agrupado en líneas con la posición X de cada pedazo.
+async function lineasDePdf(file) {
+  await asegurarLibreria("pdf");
+  const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+  const salida = [];
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const page = await pdf.getPage(n);
+    const contenido = await page.getTextContent();
+    const filas = [];
+    contenido.items.forEach(it => {
+      const s = String(it.str || "");
+      if (!s.trim()) return;
+      const x = it.transform[4], y = it.transform[5];
+      const alto = Math.abs(it.transform[3]) || 8;
+      let fila = filas.find(f => Math.abs(f.y - y) <= alto * 0.45);
+      if (!fila) { fila = { y: y, items: [] }; filas.push(fila); }
+      fila.items.push({ str: s, x: x, ancho: it.width || 0 });
+    });
+    filas.sort((a, b) => b.y - a.y);
+    filas.forEach(f => {
+      f.items.sort((a, b) => a.x - b.x);
+      let texto = "";
+      let fin = null;
+      f.items.forEach(it => {
+        if (fin !== null && it.x - fin > 1.5) texto += " ";
+        texto += it.str;
+        fin = it.x + it.ancho;
+      });
+      salida.push({ texto: colapsarEspacios(texto), items: f.items });
+    });
+  }
+  await pdf.destroy();
+  return salida;
+}
+
+function colapsarEspacios(s) {
+  return String(s || "").split(" ").filter(Boolean).join(" ").trim();
+}
+
+async function lineasDeResumen(file, avisar) {
+  let lineas = [];
+  let fuente = "texto del PDF";
+  if (file.name.toLowerCase().endsWith(".pdf") && await hayLibreria("pdf")) {
+    avisar("leyendo el texto del PDF…");
+    lineas = await lineasDePdf(file);
+  }
+  if (lineas.filter(l => fechaAlInicio(l.texto)).length < 2) {
+    fuente = esTextoPlano(file) ? "texto pegado" : "OCR";
+    const texto = await ocrFromFile(file);
+    lineas = texto.split("\n").map(t => ({ texto: colapsarEspacios(t), items: null })).filter(l => l.texto);
+  }
+  return { lineas: lineas, fuente: fuente };
+}
+
+const MESES_CORTOS = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
+
+// Fecha al inicio de la línea (dd/mm, dd/mm/aa, dd/mm/aaaa, dd-mm, dd-SEP).
+function fechaAlInicio(texto) {
+  const s = String(texto || "").trim();
+  let i = 0;
+  const leerNum = max => {
+    let r = "";
+    while (i < s.length && r.length < max && s.charAt(i) >= "0" && s.charAt(i) <= "9") { r += s.charAt(i); i++; }
+    return r;
+  };
+  const d = leerNum(2);
+  if (!d) return null;
+  const sep = s.charAt(i);
+  if (sep !== "/" && sep !== "-") return null;
+  i++;
+  let mes = 0;
+  const m = leerNum(2);
+  if (m) mes = parseInt(m, 10);
+  else {
+    const tres = normalizar(s.substring(i, i + 3));
+    mes = MESES_CORTOS.indexOf(tres) + 1;
+    if (!mes) return null;
+    i += 3;
+  }
+  let a = "";
+  if (s.charAt(i) === sep) {
+    i++;
+    a = leerNum(4);
+    if (a.length !== 2 && a.length !== 4) return null;
+  }
+  if (i < s.length && s.charAt(i) !== " ") return null;
+  const dia = parseInt(d, 10);
+  if (dia < 1 || dia > 31 || mes < 1 || mes > 12) return null;
+  let anio = a ? parseInt(a, 10) : null;
+  if (anio !== null && a.length === 2) anio += 2000;
+  return { dia: dia, mes: mes, anio: anio, largo: i };
+}
+
+// Importes con dos decimales de una línea: [{texto, valor, pos}]. Un "-"
+// adelante o atrás ("1.234,56-") lo marca como negativo.
+function importesDeLinea(texto) {
+  const s = String(texto || "");
+  const out = [];
+  let i = 0;
+  while (i < s.length) {
+    const ch = s.charAt(i);
+    if (ch < "0" || ch > "9") { i++; continue; }
+    const inicio = i;
+    let j = i;
+    while (j < s.length && "0123456789.,".indexOf(s.charAt(j)) >= 0) j++;
+    let tok = s.substring(inicio, j);
+    while (tok && ".,".indexOf(tok.charAt(tok.length - 1)) >= 0) tok = tok.substring(0, tok.length - 1);
+    i = j;
+    if (tok.length < 4) continue;
+    const sep = tok.charAt(tok.length - 3);
+    if (sep !== "," && sep !== ".") continue;
+    const entero = tok.substring(0, tok.length - 3);
+    if (!entero || entero.indexOf(sep) >= 0) continue;
+    if (soloDigitos(tok.substring(tok.length - 2)).length !== 2) continue;
+    const otro = sep === "," ? "." : ",";
+    if (entero.split(otro).slice(1).some(g => g.length !== 3)) continue;
+    const anterior = inicio > 0 ? s.charAt(inicio - 1) : " ";
+    const siguiente = s.charAt(inicio + tok.length) || " ";
+    if (anterior === "/" || siguiente === "/") continue;
+    let negativo = siguiente === "-";
+    let k = inicio - 1;
+    while (k >= 0 && (s.charAt(k) === " " || s.charAt(k) === "$")) k--;
+    if (k >= 0 && s.charAt(k) === "-" && inicio - k <= 3 && (k === 0 || s.charAt(k - 1) === " " || s.charAt(k - 1) === "$")) negativo = true;
+    const v = Math.abs(parseImporte(tok));
+    out.push({ texto: tok, valor: negativo ? -v : v, pos: inicio });
+  }
+  return out;
+}
+
+const PALABRAS_DEBITO = ["DEBITO", "DEB.", "DEB ", "PAGO", "COMISION", "IMPUESTO", "IMP.", "IVA", "ENVIADA", "EXTRACCION", "RETENCION", "PERCEPCION", "CHEQUE PAGADO", "CH.PAGADO", "COMPRA", "LEY 25413", "SELLOS", "SIRCREB", "TRANSF. A", "TRANSFERENCIA A"];
+const PALABRAS_CREDITO = ["CREDITO", "CRED.", "CRED ", "ACREDIT", "DEPOSITO", "RECIBIDA", "INTERES", "COBRO", "TRANSF. DE", "TRANSFERENCIA DE", "PLAZO FIJO AC"];
+
+function signoPorPalabras(n) {
+  let pd = Infinity, pc = Infinity;
+  PALABRAS_DEBITO.forEach(k => { const p = n.indexOf(k); if (p >= 0 && p < pd) pd = p; });
+  PALABRAS_CREDITO.forEach(k => { const p = n.indexOf(k); if (p >= 0 && p < pc) pc = p; });
+  if (pd === Infinity && pc === Infinity) return 0;
+  return pd < pc ? -1 : 1;
+}
+
+// Posición X (centro) del pedazo de texto que contiene un importe.
+function xDeImporte(items, tok) {
+  if (!items) return null;
+  const it = items.find(x => x.str.indexOf(tok) >= 0);
+  return it ? it.x + it.ancho / 2 : null;
+}
+
+// Encabezado de columnas: "Fecha  Concepto  Débito  Crédito  Saldo".
+function detectarColumnas(linea) {
+  if (!linea.items) return null;
+  const n = normalizar(linea.texto);
+  const tieneDeb = contieneAlguna(n, ["DEBITO", "DEBE"]);
+  const tieneCred = contieneAlguna(n, ["CREDITO", "HABER"]);
+  if (!tieneDeb || !tieneCred) return null;
+  const cols = {};
+  linea.items.forEach(it => {
+    const t = normalizar(it.str);
+    const centro = it.x + it.ancho / 2;
+    if (t.indexOf("DEBITO") >= 0 || t === "DEBE" || t.indexOf("DEBITOS") >= 0) cols.debito = centro;
+    else if (t.indexOf("CREDITO") >= 0 || t === "HABER") cols.credito = centro;
+    else if (t.indexOf("SALDO") >= 0) cols.saldo = centro;
+  });
+  return cols.debito != null && cols.credito != null ? cols : null;
+}
+
+function columnaCercana(cols, x) {
+  if (x == null) return "";
+  let mejor = "", dist = Infinity;
+  Object.keys(cols).forEach(k => { const d = Math.abs(cols[k] - x); if (d < dist) { dist = d; mejor = k; } });
+  return mejor;
+}
+
+function redondear2(n) {
+  return Math.round(n * 100) / 100;
+}
+
+function dosDigitos(n) {
+  return ("0" + n).slice(-2);
+}
+
+// Otra cuenta del listado mencionada en el concepto (por número o CBU).
+function cuentaPropiaEnTexto(texto, excluirId) {
+  const toks = tokensNumericos(normalizar(texto)).filter(t => soloDigitos(t).length >= 6);
+  for (let i = 0; i < toks.length; i++) {
+    const c = buscarCuentaPara(leerCuenta(toks[i]), null);
+    if (c && c["ID"] !== excluirId) return c;
+  }
+  return null;
+}
+
+const SALDO_INICIAL = ["SALDO ANTERIOR", "SALDO INICIAL", "SALDO PERIODO ANTERIOR", "SALDO AL INICIO"];
+const SALDO_OTRO = ["SALDO FINAL", "SALDO ACTUAL", "SALDO AL ", "SALDO DEL PERIODO", "SALDO A LA FECHA"];
+const NO_ES_CONCEPTO = ["PAGINA", "HOJA ", "TOTAL", "SALDO", "FECHA", "DESCRIPCION", "CONCEPTO", "DEBITO", "CREDITO", "CONTINUA", "TRANSPORTE"];
+
+function parseResumen(lineas, cuentaPropiaId) {
+  const empresa = normalizar(config.empresa || "SAMMARTINO");
+  let anio = null;
+  for (let i = 0; i < Math.min(lineas.length, 80) && !anio; i++) {
+    tokensNumericos(lineas[i].texto).forEach(t => {
+      if (anio || !pareceFecha(t)) return;
+      const p = t.split("/");
+      if (p[2] && p[2].length === 4) anio = parseInt(p[2], 10);
+    });
+  }
+  if (!anio) anio = new Date().getFullYear();
+
+  let cols = null;
+  let saldoPrevio = null, saldoInicial = null, saldoFinal = null;
+  let mesAnterior = null;
+  let ultimo = null;
+  const movs = [];
+
+  lineas.forEach(L => {
+    const texto = L.texto;
+    const n = normalizar(texto);
+    const c = detectarColumnas(L);
+    if (c) { cols = c; ultimo = null; return; }
+    const imps = importesDeLinea(texto);
+
+    if (contieneAlguna(n, SALDO_INICIAL) && imps.length) {
+      const v = imps[imps.length - 1].valor;
+      if (saldoInicial === null) saldoInicial = v;
+      saldoPrevio = v;
+      ultimo = null;
+      return;
+    }
+    if (contieneAlguna(n, SALDO_OTRO) && imps.length && !fechaAlInicio(texto)) {
+      saldoFinal = imps[imps.length - 1].valor;
+      ultimo = null;
+      return;
+    }
+
+    const f = fechaAlInicio(texto);
+    if (!f || !imps.length) {
+      // Concepto que sigue en la línea de abajo (ej.: el nombre del titular).
+      if (ultimo && !f && !imps.length && texto.length <= 90 && ultimo.extras < 2 && !contieneAlguna(n, NO_ES_CONCEPTO)) {
+        ultimo.descripcion = colapsarEspacios(ultimo.descripcion + " " + texto);
+        ultimo.extras++;
+      } else if (imps.length || f) {
+        ultimo = null;
+      }
+      return;
+    }
+
+    let desc = texto.substring(f.largo, imps[0].pos).trim();
+    const f2 = fechaAlInicio(desc);
+    if (f2) desc = desc.substring(f2.largo).trim();
+    while (desc && "$-".indexOf(desc.charAt(desc.length - 1)) >= 0) desc = desc.substring(0, desc.length - 1).trim();
+
+    let monto = null, saldo = null, negTok = false, lado = "";
+    if (cols && L.items) {
+      imps.forEach(im => {
+        const col = columnaCercana(cols, xDeImporte(L.items, im.texto));
+        if (col === "saldo") saldo = im.valor;
+        else if (monto === null) { monto = Math.abs(im.valor); lado = col; negTok = im.valor < 0; }
+      });
+    }
+    if (monto === null) {
+      const m = imps.length >= 2 ? imps[imps.length - 2] : imps[0];
+      if (imps.length >= 2) saldo = imps[imps.length - 1].valor;
+      monto = Math.abs(m.valor);
+      negTok = m.valor < 0;
+    }
+    if (!monto) return;
+
+    let signo = 0, fuente = "";
+    if (saldo !== null && saldoPrevio !== null) {
+      const delta = redondear2(saldo - saldoPrevio);
+      if (Math.abs(Math.abs(delta) - monto) < 0.011) { signo = delta < 0 ? -1 : 1; fuente = "saldo"; }
+    }
+    if (!signo && lado === "debito") { signo = -1; fuente = "columna"; }
+    if (!signo && lado === "credito") { signo = 1; fuente = "columna"; }
+    if (!signo && negTok) { signo = -1; fuente = "signo"; }
+    if (!signo) { const k = signoPorPalabras(normalizar(desc)); if (k) { signo = k; fuente = "concepto"; } }
+    if (!signo) { signo = -1; fuente = "supuesto"; }
+    if (saldo !== null) saldoPrevio = saldo;
+    else if (saldoPrevio !== null) saldoPrevio = redondear2(saldoPrevio + signo * monto);
+
+    let anioMov = f.anio;
+    if (!anioMov) {
+      if (mesAnterior !== null && f.mes < mesAnterior) anio++;
+      anioMov = anio;
+    }
+    mesAnterior = f.mes;
+
+    const mov = {
+      fecha: dosDigitos(f.dia) + "/" + dosDigitos(f.mes) + "/" + anioMov,
+      descripcion: desc, monto: monto, signo: signo, saldo: saldo, fuente: fuente,
+      incluir: true, propia: false, contraparte: "", yaCargado: "", extras: 0, numeroInterno: ""
+    };
+    movs.push(mov);
+    ultimo = mov;
+  });
+
+  // Entre cuentas propias: el nombre de la empresa u otra cuenta del listado en el concepto.
+  movs.forEach(m => {
+    const dn = normalizar(m.descripcion);
+    const otra = cuentaPropiaEnTexto(m.descripcion, cuentaPropiaId);
+    const porNombre = empresa.length >= 3 && dn.indexOf(empresa) >= 0;
+    m.propia = porNombre || !!otra;
+    m.contraparte = otra ? otra["Banco"] + " · " + etiquetaCuenta(otra) : (porNombre ? "Cuenta propia (" + config.empresa + ")" : "");
+    m.otraId = otra ? otra["ID"] : "";
+    m.concepto = m.descripcion;
+  });
+
+  const suma = redondear2(movs.reduce((a, m) => a + m.signo * m.monto, 0));
+  let cuadra = null;
+  if (saldoInicial !== null && saldoFinal !== null) cuadra = Math.abs(saldoInicial + suma - saldoFinal) < 0.02;
+  return { movimientos: movs, saldoInicial: saldoInicial, saldoFinal: saldoFinal, cuadra: cuadra, columnas: !!cols };
+}
+
+// Cuenta del resumen: se busca en el encabezado (antes del primer movimiento).
+function cuentaDelEncabezado(lineas) {
+  let primera = null;
+  for (let i = 0; i < Math.min(lineas.length, 60); i++) {
+    if (fechaAlInicio(lineas[i].texto) && importesDeLinea(lineas[i].texto).length) break;
+    const n = normalizar(lineas[i].texto);
+    if (!contieneAlguna(n, ["CUENTA", "CBU", "CTA", "CVU", "N° DE CUENTA", "NRO"])) continue;
+    const info = leerCuenta(lineas[i].texto);
+    if (!info.numero && !info.cbu) continue;
+    if (buscarCuentaPara(info, null)) return info;
+    if (!primera) primera = info;
+  }
+  return primera;
+}
+
+function monedaDelEncabezado(lineas) {
+  const cab = normalizar(lineas.slice(0, 40).map(l => l.texto).join(" "));
+  return contieneAlguna(cab, ["U$S", "US$", "USD", "DOLARES", "DOLAR"]) ? "USD" : "Pesos";
+}
+
+let transferenciasPromesa = null;
+function asegurarTransferencias() {
+  if (transferenciasCargadas) return Promise.resolve();
+  if (!transferenciasPromesa) {
+    transferenciasPromesa = traerFilas("obtenerTransferencias")
+      .then(filas => {
+        transferenciasDatos = (filas || []).map(f => Object.assign(f, { __fecha: fechaMov(f) }));
+        transferenciasCargadas = true;
+      })
+      .catch(() => {})
+      .then(() => { transferenciasPromesa = null; });
+  }
+  return transferenciasPromesa;
+}
+
+// Hash corto y estable para usar como N° de referencia de un movimiento de
+// resumen: si se vuelve a cargar el mismo resumen, el servidor lo descarta.
+function hashTexto(s) {
+  let h1 = 0x811c9dc5, h2 = 0x9747b28c;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+    h2 = Math.imul(h2 ^ c, 2246822519) >>> 0;
+  }
+  return ("00000000" + h1.toString(16)).slice(-8) + ("00000000" + h2.toString(16)).slice(-8);
+}
+
+function cuentaDeResumen(r) {
+  if (r.cuentaId === "__nueva__" && r.cuentaNueva) return { numero: r.cuentaNueva.numero, tipo: r.cuentaNueva.tipo || "" };
+  const c = cuentaPorId(r.cuentaId);
+  return c ? { numero: c["N° de Cuenta"], tipo: c["Tipo de Cuenta"] } : { numero: "", tipo: "" };
+}
+
+function referenciasResumen(r) {
+  const cta = soloDigitos(cuentaDeResumen(r).numero);
+  const vistos = {};
+  r.movimientos.forEach(m => {
+    const base = [normalizar(r.banco), cta, m.fecha, m.signo * m.monto, normalizar(m.descripcion)].join("|");
+    vistos[base] = (vistos[base] || 0) + 1;
+    m.referencia = "RES-" + hashTexto(base + "|" + vistos[base]).toUpperCase();
+  });
+}
+
+// Marca los movimientos que ya están en la planilla (mismo resumen
+// cargado antes, o el mismo movimiento cargado desde un comprobante).
+function marcarYaCargados(r) {
+  referenciasResumen(r);
+  const cta = soloDigitos(cuentaDeResumen(r).numero);
+  r.movimientos.forEach(m => {
+    m.yaCargado = "";
+    const porRef = transferenciasDatos.find(f => mismoBanco(f["Banco"], r.banco) && f["N° de Referencia"] === m.referencia);
+    if (porRef) { m.yaCargado = "N° " + porRef["N° Interno"]; m.incluir = false; return; }
+    const parecido = transferenciasDatos.find(f =>
+      mismoBanco(f["Banco"], r.banco) && (!cta || soloDigitos(f["N° de Cuenta"]) === cta) &&
+      fechaMov(f) === m.fecha && Math.abs(Math.abs(parseImporte(f["Monto"])) - m.monto) < 0.011);
+    if (parecido) { m.yaCargado = "posible N° " + parecido["N° Interno"]; m.incluir = false; }
+  });
+}
+
+// ---------------- Resúmenes en planilla (Excel / CSV) ----------------
+// Los home banking exportan los movimientos como .xls, .xlsx o .csv. Se
+// busca la fila de títulos (Fecha, Concepto, Débito, Crédito, Importe,
+// Saldo) y se leen las columnas directamente, sin OCR.
+const EXT_PLANILLA = [".xls", ".xlsx", ".xlsm", ".csv"];
+
+function esArchivoPlanilla(file) {
+  const n = String(file && file.name || "").toLowerCase();
+  return EXT_PLANILLA.some(e => n.endsWith(e));
+}
+
+async function leerPlanilla(file, avisar) {
+  await asegurarLibreria("xlsx");
+  avisar("leyendo la planilla…");
+  const nombre = file.name.toLowerCase();
+  let wb;
+  if (nombre.endsWith(".csv")) {
+    const buf = await file.arrayBuffer();
+    let texto = new TextDecoder("utf-8").decode(buf);
+    // Si no es UTF-8 (CSV de Excel en Windows), se lee como Windows-1252.
+    if (texto.indexOf(String.fromCharCode(0xFFFD)) >= 0) texto = new TextDecoder("windows-1252").decode(buf);
+    wb = XLSX.read(texto, { type: "string", raw: true });
+  } else {
+    wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
+  }
+  // Se usa la hoja con más filas.
+  let mejor = null;
+  wb.SheetNames.forEach(n => {
+    const ws = wb.Sheets[n];
+    const filas = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: "" });
+    if (!mejor || filas.length > mejor.filas.length) mejor = { ws: ws, filas: filas };
+  });
+  if (!mejor || !mejor.filas.length) throw new Error("La planilla está vacía.");
+  const textos = XLSX.utils.sheet_to_json(mejor.ws, { header: 1, raw: false, defval: "" });
+  const lineas = textos.map(f => ({ texto: colapsarEspacios(f.map(c => String(c)).join(" ")), items: null })).filter(l => l.texto);
+  return { filas: mejor.filas, lineas: lineas, fuente: "planilla " + nombre.substring(nombre.lastIndexOf(".") + 1).toUpperCase() };
+}
+
+function textoCelda(c) {
+  return c == null ? "" : String(c).trim();
+}
+
+function numeroCelda(c) {
+  if (typeof c === "number") return c;
+  const s = textoCelda(c);
+  if (!s || !tieneDigitos(s)) return 0;
+  let v = Math.abs(parseImporte(s));
+  if (s.charAt(0) === "-" || s.charAt(s.length - 1) === "-" || (s.charAt(0) === "(" && s.charAt(s.length - 1) === ")")) v = -v;
+  return v;
+}
+
+// Número de serie de Excel (días desde 30/12/1899) a día, mes y año.
+function serialExcelAFecha(n) {
+  const d = new Date(Date.UTC(1899, 11, 30) + n * 86400000);
+  return { d: d.getUTCDate(), m: d.getUTCMonth() + 1, y: d.getUTCFullYear() };
+}
+
+// Fecha de una celda: número de serie de Excel, texto dd/mm/aaaa o aaaa-mm-dd.
+function fechaDeCelda(c, anioPorDefecto) {
+  if (typeof c === "number") {
+    if (c < 20000 || c > 80000) return "";
+    // Se redondea hacia abajo con un minuto de margen (algunos sistemas graban 23:59:59).
+    const p = typeof XLSX !== "undefined" ? XLSX.SSF.parse_date_code(Math.floor(c + 0.0007)) : serialExcelAFecha(Math.floor(c + 0.0007));
+    return p ? dosDigitos(p.d) + "/" + dosDigitos(p.m) + "/" + p.y : "";
+  }
+  if (c instanceof Date) return dosDigitos(c.getDate()) + "/" + dosDigitos(c.getMonth() + 1) + "/" + c.getFullYear();
+  const s = textoCelda(c);
+  if (s.length >= 10 && s.charAt(4) === "-" && s.charAt(7) === "-") {
+    const y = s.substring(0, 4), m = s.substring(5, 7), d = s.substring(8, 10);
+    if (soloDigitos(y + m + d).length === 8) return d + "/" + m + "/" + y;
+  }
+  const f = fechaAlInicio(s);
+  if (!f) return "";
+  return dosDigitos(f.dia) + "/" + dosDigitos(f.mes) + "/" + (f.anio || anioPorDefecto);
+}
+
+// Columna cuyo título contiene alguna clave (en orden de prioridad).
+function columnaPorTitulo(cab, claves, excluir, usadas) {
+  for (let k = 0; k < claves.length; k++) {
+    const i = cab.findIndex((t, idx) => t && t.indexOf(claves[k]) >= 0 &&
+      !(excluir && contieneAlguna(t, excluir)) && usadas.indexOf(idx) < 0);
+    if (i >= 0) { usadas.push(i); return i; }
+  }
+  return -1;
+}
+
+function buscarTitulos(filas) {
+  for (let r = 0; r < Math.min(filas.length, 40); r++) {
+    const cab = filas[r].map(c => normalizar(textoCelda(c)));
+    const usadas = [];
+    let iF = columnaPorTitulo(cab, ["FECHA"], ["VALOR"], usadas);
+    if (iF < 0) iF = columnaPorTitulo(cab, ["FECHA"], null, usadas);
+    if (iF < 0) continue;
+    const col = {
+      fila: r, fecha: iF,
+      debito: columnaPorTitulo(cab, ["DEBITO", "DEBE", "EGRESO", "RETIRO"], ["FECHA"], usadas),
+      credito: columnaPorTitulo(cab, ["CREDITO", "HABER", "INGRESO", "DEPOSITO"], ["FECHA"], usadas),
+      saldo: columnaPorTitulo(cab, ["SALDO"], null, usadas),
+      importe: columnaPorTitulo(cab, ["IMPORTE", "MONTO", "VALOR"], ["FECHA", "SALDO"], usadas),
+      dc: columnaPorTitulo(cab, ["D/C", "DB/CR", "DEB/CRED", "SIGNO"], null, usadas),
+      referencia: columnaPorTitulo(cab, ["REFERENCIA", "COMPROBANTE", "N° OPERACION", "NRO", "NUMERO"], ["CUENTA"], usadas),
+      conceptos: []
+    };
+    ["CONCEPTO", "DESCRIPCION", "DETALLE", "LEYENDA", "MOVIMIENTO", "OPERACION", "OBSERVACION"].forEach(k => {
+      const i = columnaPorTitulo(cab, [k], ["FECHA"], usadas);
+      if (i >= 0 && col.conceptos.length < 2) col.conceptos.push(i);
+    });
+    const tieneImporte = col.importe >= 0 || col.debito >= 0 || col.credito >= 0;
+    if (tieneImporte) return col;
+  }
+  return null;
+}
+
+function parseResumenTabla(filas, cuentaPropiaId) {
+  const col = buscarTitulos(filas);
+  if (!col) return null;
+  const anio = new Date().getFullYear();
+  let datos = filas.slice(col.fila + 1).map(f => ({ f: f, fecha: fechaDeCelda(f[col.fecha], anio) }));
+
+  // Algunos bancos exportan del más nuevo al más viejo: se da vuelta.
+  const conFecha = datos.filter(d => d.fecha);
+  if (conFecha.length >= 2 && fechaAOrden(conFecha[0].fecha) > fechaAOrden(conFecha[conFecha.length - 1].fecha)) datos = datos.reverse();
+
+  let saldoPrevio = null, saldoInicial = null, saldoFinal = null;
+  const movs = [];
+  datos.forEach(d => {
+    const f = d.f;
+    const concepto = colapsarEspacios(col.conceptos.map(i => textoCelda(f[i])).join(" "));
+    const n = normalizar(concepto + " " + textoCelda(f[col.fecha]));
+    const saldo = col.saldo >= 0 && textoCelda(f[col.saldo]) !== "" ? numeroCelda(f[col.saldo]) : null;
+
+    if (contieneAlguna(n, SALDO_INICIAL)) {
+      const v = saldo !== null ? saldo : numeroCelda(f[col.importe]);
+      if (saldoInicial === null) saldoInicial = v;
+      saldoPrevio = v;
+      return;
+    }
+    if (!d.fecha) return;
+
+    let monto = 0, signo = 0, fuente = "";
+    const deb = col.debito >= 0 ? Math.abs(numeroCelda(f[col.debito])) : 0;
+    const cred = col.credito >= 0 ? Math.abs(numeroCelda(f[col.credito])) : 0;
+    if (deb || cred) {
+      const neto = redondear2(cred - deb);
+      monto = Math.abs(neto);
+      signo = neto < 0 ? -1 : 1;
+      fuente = "columna";
+    }
+    if (!monto && col.importe >= 0) {
+      const v = numeroCelda(f[col.importe]);
+      monto = Math.abs(v);
+      if (v < 0) { signo = -1; fuente = "signo"; }
+    }
+    if (!monto) return;
+    if (!signo && col.dc >= 0) {
+      const t = normalizar(textoCelda(f[col.dc]));
+      if (t.charAt(0) === "D") { signo = -1; fuente = "columna"; }
+      else if (t.charAt(0) === "C") { signo = 1; fuente = "columna"; }
+    }
+    if (fuente !== "columna" && saldo !== null && saldoPrevio !== null) {
+      const delta = redondear2(saldo - saldoPrevio);
+      if (Math.abs(Math.abs(delta) - monto) < 0.011) { signo = delta < 0 ? -1 : 1; fuente = "saldo"; }
+    }
+    if (!signo) { const k = signoPorPalabras(normalizar(concepto)); if (k) { signo = k; fuente = "concepto"; } }
+    if (!signo) { signo = -1; fuente = "supuesto"; }
+    if (saldo !== null) {
+      if (saldoInicial === null && !movs.length) saldoInicial = redondear2(saldo - signo * monto);
+      saldoPrevio = saldo;
+      saldoFinal = saldo;
+    } else if (saldoPrevio !== null) {
+      saldoPrevio = redondear2(saldoPrevio + signo * monto);
+    }
+
+    const ref = col.referencia >= 0 ? textoCelda(f[col.referencia]) : "";
+    movs.push({
+      fecha: d.fecha, descripcion: concepto + (ref ? " · Ref. " + ref : ""), monto: monto, signo: signo, saldo: saldo,
+      fuente: fuente, incluir: true, propia: false, contraparte: "", yaCargado: "", extras: 0, numeroInterno: ""
+    });
+  });
+
+  const empresa = normalizar(config.empresa || "SAMMARTINO");
+  movs.forEach(m => {
+    const otra = cuentaPropiaEnTexto(m.descripcion, cuentaPropiaId);
+    const porNombre = empresa.length >= 3 && normalizar(m.descripcion).indexOf(empresa) >= 0;
+    m.propia = porNombre || !!otra;
+    m.contraparte = otra ? otra["Banco"] + " · " + etiquetaCuenta(otra) : (porNombre ? "Cuenta propia (" + config.empresa + ")" : "");
+    m.otraId = otra ? otra["ID"] : "";
+    m.concepto = m.descripcion;
+  });
+  const suma = redondear2(movs.reduce((a, m) => a + m.signo * m.monto, 0));
+  const cuadra = saldoInicial !== null && saldoFinal !== null ? Math.abs(saldoInicial + suma - saldoFinal) < 0.02 : null;
+  return { movimientos: movs, saldoInicial: saldoInicial, saldoFinal: saldoFinal, cuadra: cuadra, columnas: true };
+}
+
+async function procesarResumen(r, file, cuentaElegida, prefix) {
+  const avisar = t => setStatus($("status"), prefix + ": " + t);
+  const planilla = esArchivoPlanilla(file);
+  const leido = planilla ? await leerPlanilla(file, avisar) : await lineasDeResumen(file, avisar);
+  avisar("ordenando movimientos…");
+  r.destino = "resumen";
+  r.structured = true;
+  r.origen = "Resumen";
+  r.fuente = leido.fuente;
+  r.text = leido.lineas.map(l => l.texto).join("\n");
+  r.moneda = monedaDelEncabezado(leido.lineas);
+  r.motivos = [];
+
+  const info = cuentaDelEncabezado(leido.lineas);
+  let cuenta = cuentaElegida ? cuentaPorId(cuentaElegida) : (info ? buscarCuentaPara(info, null) : null);
+  r.cuentaNueva = null;
+  if (cuenta) {
+    r.cuentaId = cuenta["ID"];
+    r.tipoCuenta = cuenta["Tipo de Cuenta"];
+    if (cuenta["Moneda"] === "USD") r.moneda = "USD";
+    r.bancoDetectado = { nombre: cuenta["Banco"], enCatalogo: true, seguro: true };
+    r.motivos.push(cuentaElegida ? "Cuenta elegida a mano" : "La cuenta del encabezado está en el listado");
+  } else {
+    r.bancoDetectado = detectarBanco(r.text);
+    r.cuentaId = "";
+    if (info && !info.enmascarado && (info.numero || info.cbu)) {
+      r.cuentaNueva = { numero: info.numero || info.cbu, cbu: info.cbu, tipo: info.tipo, moneda: info.moneda };
+      r.cuentaId = "__nueva__";
+      r.tipoCuenta = info.tipo || "";
+      r.motivos.push("La cuenta " + r.cuentaNueva.numero + " no está en el listado: se agrega al guardar");
+    } else {
+      r.motivos.push("No se encontró el N° de cuenta en el encabezado: elegila a mano");
+    }
+  }
+  r.motivos.push("Texto leído con " + leido.fuente);
+
+  // Planilla: se leen las columnas; si no tiene fila de títulos, se lee como texto.
+  const res = (planilla && parseResumenTabla(leido.filas, cuenta ? cuenta["ID"] : "")) || parseResumen(leido.lineas, cuenta ? cuenta["ID"] : "");
+  Object.assign(r, res);
+  if (res.columnas) r.motivos.push(planilla ? "Se leyeron las columnas de la planilla" : "Se reconocieron las columnas Débito y Crédito");
+  const supuestos = res.movimientos.filter(m => m.fuente === "supuesto").length;
+  if (supuestos) r.motivos.push(supuestos + " movimiento(s) sin forma de saber el signo: quedaron como débito");
+  marcarYaCargados(r);
+  if (!res.movimientos.length) r.error = "No se encontraron movimientos en el resumen. Revisá que sea un resumen de cuenta (no un comprobante).";
+}
+
+function filasDeResumen(r) {
+  const cta = cuentaDeResumen(r);
+  return r.movimientos.filter(m => m.incluir).map(m => {
+    const condicion = m.signo < 0 ? "Egreso" : "Ingreso";
+    const valores = {
+      "Banco": r.banco, "Tipo de Cuenta": cta.tipo, "N° de Cuenta": cta.numero, "Archivo": r.filename,
+      "N° de Referencia": m.referencia, "Moneda": r.moneda === "USD" ? "USD" : "Pesos",
+      "Monto": aplicarSigno(formatMonto(m.monto), condicion), "Condición": condicion,
+      "Concepto": m.concepto, "Fecha del Movimiento": m.fecha, "Origen": "Resumen",
+      "Entre Cuentas Propias": m.propia ? "Sí" : "No", "Contraparte": m.propia ? m.contraparte : "",
+      "Otra Cuenta Propia": m.propia ? (m.otraId || "") : ""
+    };
+    return HEADERS_MOVIMIENTOS_HOJA.map(h => valores[h] || "");
+  });
+}
+
+async function guardarResumenes(lista) {
+  const total = { agregadas: 0, duplicadas: [], bancos: 0, cuentas: 0 };
+  for (let i = 0; i < lista.length; i++) {
+    const r = lista[i];
+    marcarYaCargados(r);
+    const incluidos = r.movimientos.filter(m => m.incluir);
+    if (!incluidos.length) { r.sent = true; continue; }
+    const res = await runJson("guardarTransferencias", { filas: filasDeResumen(r) });
+    incluidos.forEach((m, k) => { m.numeroInterno = (res.numeros || [])[k] || ""; });
+    r.sent = true;
+    total.agregadas += res.agregadas;
+    const dup = (res.duplicadas || []).length;
+    if (dup) total.duplicadas.push(dup + " movimiento(s) de " + r.filename);
+    total.bancos += (res.nuevos && res.nuevos.bancos) || 0;
+    total.cuentas += (res.nuevos && res.nuevos.cuentas) || 0;
+  }
+  return total;
+}
+
+// Panel de revisión de un resumen.
+function panelResumen(r, idx) {
+  const card = el("div", "card result-card tab-panel");
+  card.setAttribute("role", "tabpanel");
+  const head = el("div", "file-head");
+  const h3 = el("h3");
+  const ico = el("span", "file-ico");
+  ico.innerHTML = ICONO_ARCHIVO;
+  h3.append(ico, document.createTextNode(r.filename));
+  head.append(h3, el("span", "badge badge-" + estadoDe(r), r.sent ? "Guardado" : "Pendiente"));
+  card.append(head);
+
+  const chips = el("div", "meta-chips");
+  chips.append(el("span", "chip", "Resumen de cuenta"), el("span", "chip", "Banco: " + r.banco));
+  if (r.bancoDetectado) chips.append(el("span", "chip " + (bancoNoCoincide(r) ? "mal" : "ok"), "Reconocido: " + r.bancoDetectado.nombre));
+  chips.append(el("span", "chip", "Moneda: " + (r.moneda === "USD" ? "USD" : "Pesos")));
+  if (chipDrive(r)) chips.append(chipDrive(r));
+  if (r.saldoRegistrado) chips.append(el("span", "chip ok", "Saldo de la cuenta actualizado"));
+  card.append(chips);
+
+  if (!r.sent && bancoNoCoincide(r)) {
+    const det = r.bancoDetectado.nombre;
+    const boton = el("button", "small", "Usar " + det);
+    boton.type = "button";
+    boton.addEventListener("click", () => { r.banco = det; marcarYaCargados(r); render(); });
+    card.append(alertaBanco(["El resumen parece de ", el("b", null, det), ", pero lo cargaste como ", el("b", null, r.banco), "."], boton));
+  }
+
+  // Cuenta propia
+  const pick = el("div", "cuenta-pick");
+  const lab = el("label", null, "Cuenta del resumen");
+  const sel = el("select");
+  llenarSelect(sel, opcionesCuentas(r.banco), "Elegí la cuenta");
+  if (r.cuentaNueva) sel.append(new Option("Nueva: " + r.cuentaNueva.numero + " (se agrega al guardar)", "__nueva__"));
+  sel.value = r.cuentaId || "";
+  sel.disabled = r.sent;
+  sel.addEventListener("change", () => {
+    r.cuentaId = sel.value;
+    const c = cuentaPorId(r.cuentaId);
+    if (c) r.tipoCuenta = c["Tipo de Cuenta"];
+    marcarYaCargados(r);
+    render();
+  });
+  lab.append(sel);
+  pick.append(lab);
+  card.append(pick);
+
+  // Totales
+  const movs = r.movimientos;
+  const marcados = movs.filter(m => m.incluir);
+  const cred = marcados.filter(m => m.signo > 0).reduce((a, m) => a + m.monto, 0);
+  const deb = marcados.filter(m => m.signo < 0).reduce((a, m) => a + m.monto, 0);
+  const propias = movs.filter(m => m.propia).length;
+  const fmt = r.moneda === "USD" ? formatUsd : formatImporte;
+  const resumen = el("div", "resumen-totales");
+  const dato = (t, v, cls) => { const d = el("div", "rt-dato " + (cls || "")); d.append(el("span", null, t), el("b", "mono", v)); return d; };
+  resumen.append(
+    dato("Movimientos", movs.length + " (" + marcados.length + " a guardar)"),
+    dato("Créditos", fmt(cred), "pos"),
+    dato("Débitos", fmt(-deb), "neg"),
+    dato("Entre cuentas propias", String(propias)),
+    dato("Saldo inicial", r.saldoInicial === null ? "—" : fmt(r.saldoInicial)),
+    dato("Saldo final", r.saldoFinal === null ? "—" : fmt(r.saldoFinal))
+  );
+  card.append(resumen);
+  if (r.cuadra === true) card.append(el("p", "ok-line", "Control de saldos correcto: saldo inicial + movimientos = saldo final."));
+  if (r.cuadra === false) card.append(el("p", "warn", "El control de saldos no cierra: revisá que no falte ni sobre ningún movimiento y que los signos sean correctos."));
+  const yaCargados = movs.filter(m => m.yaCargado).length;
+  if (yaCargados && !r.sent) card.append(el("p", "warn", yaCargados + " movimiento(s) ya estaban en la planilla y quedaron desmarcados."));
+
+  // Tabla
+  const table = el("table", "tabla-resumen");
+  const trh = el("tr");
+  ["", "Fecha", "Concepto", "Importe", "Tipo", "Cuentas propias", "Estado"].forEach(h => trh.append(el("th", null, h)));
+  table.append(trh);
+  movs.forEach(m => {
+    const tr = el("tr", m.incluir ? "" : "fila-off");
+    const tdChk = el("td");
+    const chk = el("input");
+    chk.type = "checkbox";
+    chk.checked = m.incluir;
+    chk.disabled = r.sent;
+    chk.addEventListener("change", () => { m.incluir = chk.checked; render(); });
+    tdChk.append(chk);
+
+    const tdConcepto = el("td");
+    const inC = el("input");
+    inC.type = "text";
+    inC.value = m.concepto;
+    inC.disabled = r.sent;
+    inC.addEventListener("input", () => { m.concepto = inC.value; });
+    tdConcepto.append(inC);
+    // Entre cuentas propias: la otra cuenta del listado (destino si es débito, origen si es crédito).
+    if (m.propia) {
+      const selOtra = selectOtraCuentaPropia(m.otraId, r.cuentaId, (id, c) => {
+        m.otraId = id;
+        m.contraparte = c ? etiquetaCuentaPropia(c) : "Cuenta propia (" + config.empresa + ")";
+      });
+      selOtra.disabled = r.sent;
+      selOtra.className = "sel-otra-cuenta";
+      selOtra.title = tituloOtraCuenta(m.signo < 0 ? "Egreso" : "Ingreso");
+      selOtra.setAttribute("aria-label", selOtra.title);
+      selOtra.options[0].textContent = selOtra.title + ": sin dato";
+      tdConcepto.append(selOtra);
+      if (!m.otraId && m.contraparte) tdConcepto.append(el("div", "sub-dato", m.contraparte));
+    }
+
+    const imp = celda((m.signo < 0 ? "-" : "") + (r.moneda === "USD" ? "U$S " : "$ ") + formatMonto(m.monto));
+    imp.className = "num " + (m.signo < 0 ? "neg" : "pos");
+
+    const tdTipo = el("td");
+    const btTipo = el("button", "secondary small", m.signo < 0 ? "Débito" : "Crédito");
+    btTipo.type = "button";
+    btTipo.title = "Cambiar a " + (m.signo < 0 ? "crédito" : "débito");
+    btTipo.disabled = r.sent;
+    btTipo.addEventListener("click", () => { m.signo = -m.signo; m.fuente = "manual"; referenciasResumen(r); render(); });
+    tdTipo.append(btTipo);
+    if (m.fuente === "supuesto") tdTipo.append(el("div", "sub-dato alerta-txt", "Verificar"));
+
+    const tdPropia = el("td");
+    const chkP = el("input");
+    chkP.type = "checkbox";
+    chkP.checked = m.propia;
+    chkP.disabled = r.sent;
+    chkP.title = "Movimiento entre cuentas propias";
+    chkP.addEventListener("change", () => {
+      m.propia = chkP.checked;
+      if (m.propia && !m.contraparte) m.contraparte = "Cuenta propia (" + config.empresa + ")";
+      if (!m.propia) m.otraId = "";
+      render();
+    });
+    tdPropia.append(chkP);
+
+    const estado = m.numeroInterno ? "Guardado N° " + m.numeroInterno : m.yaCargado ? "Ya cargado (" + m.yaCargado + ")" : r.sent ? "No guardado" : "Nuevo";
+    tr.append(tdChk, celda(m.fecha), tdConcepto, imp, tdTipo, tdPropia, celda(estado));
+    table.append(tr);
+  });
+  card.append(envolverTabla(table));
+
+  if (r.motivos && r.motivos.length) {
+    const exp = el("details", "ocr");
+    exp.append(el("summary", null, "Detalle de la lectura"));
+    const ul = el("ul", "hint");
+    r.motivos.forEach(t => ul.append(el("li", null, t)));
+    exp.append(ul);
+    card.append(exp);
+  }
+  const det = el("details", "ocr");
+  det.append(el("summary", null, "Ver texto leído"));
+  det.append(el("pre", null, r.text));
+  card.append(det);
+  card.append(navTabs(idx));
+  return card;
+}
+
+// ---------------- Vista: Alertas por WhatsApp ----------------
+// Las alertas se guardan en la hoja "Alertas". Un activador del proyecto
+// revisa una vez por hora y manda el mensaje con CallMeBot.
+const DIAS_SEMANA = [["1", "Lun"], ["2", "Mar"], ["3", "Mié"], ["4", "Jue"], ["5", "Vie"], ["6", "Sáb"], ["7", "Dom"]];
+let alertas = [];
+let alertaEditando = null;
+
+function isoADma(iso) {
+  const p = String(iso || "").split("-");
+  return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : "";
+}
+
+function horaTexto(h) {
+  return dosDigitos(parseInt(h, 10) || 0) + ":00";
+}
+
+function describirAlerta(a) {
+  const f = a["Frecuencia"];
+  let t = f;
+  if (f === "Una vez") t = "El " + isoADma(a["Fecha"]);
+  else if (f === "Diaria") t = "Todos los días";
+  else if (f === "Días hábiles") t = "De lunes a viernes";
+  else if (f === "Semanal") {
+    const dias = String(a["Días de la Semana"] || "").split(",");
+    t = "Semanal: " + DIAS_SEMANA.filter(d => dias.indexOf(d[0]) >= 0).map(d => d[1]).join(", ");
+  } else if (f === "Mensual") t = a["Día del Mes"] === "Último" ? "Último día de cada mes" : "Día " + a["Día del Mes"] + " de cada mes";
+  else if (f === "Anual") t = "Todos los años el " + isoADma(a["Fecha"]).substring(0, 5);
+  t += " · " + horaTexto(a["Hora"]);
+  if (a["Importe"]) t += " · " + (a["Tipo de Importe"] === "Ingreso" ? "cobro " : "pago ") + "$ " + a["Importe"];
+  const antes = parseInt(a["Días de Anticipación"], 10) || 0;
+  if (antes) t += " · avisa " + antes + (antes === 1 ? " día antes" : " días antes");
+  return t;
+}
+
+function pintarConfig() {
+  if (!$("cfgEmpresa")) return;
+  $("cfgEmpresa").value = config.empresa || "";
+  $("cfgTelefono").value = config.telefono || "";
+  $("cfgApikey").value = "";
+  $("cfgApikey").placeholder = config.tieneApikey ? "Guardada · escribí una nueva para cambiarla" : "La que te envía CallMeBot";
+  $("cfgChequesDias").value = config.chequesDias || "0";
+  $("cfgChequesHora").value = config.chequesHora || "9";
+  pintarEstadoAvisos();
+  const marca = $("marcaEmpresa");
+  if (marca) marca.textContent = config.empresa || "";
+  if ($("sideEmpresa")) $("sideEmpresa").textContent = config.empresa || "";
+}
+
+function pintarEstadoAvisos() {
+  const est = $("estadoAvisos");
+  if (!est) return;
+  est.className = "estado-avisos " + (config.automatico ? "on" : "off");
+  est.textContent = config.automatico ? "Envío automático activo · se revisa cada hora" : "Envío automático desactivado";
+  $("btnAvisos").textContent = config.automatico ? "Desactivar envío automático" : "Activar envío automático";
+  $("btnAvisos").className = config.automatico ? "secondary" : "";
+}
+
+function cargarAlertas() {
+  const box = $("alertasBox");
+  box.replaceChildren(nodoCargando());
+  runJson("obtenerAlertas")
+    .then(res => {
+      alertas = res.alertas || [];
+      config.automatico = !!res.automatico;
+      pintarEstadoAvisos();
+      renderAlertas();
+    })
+    .catch(err => box.replaceChildren(nodoError("No se pudieron traer las alertas: " + msgErr(err))));
+}
+
+function renderAlertas() {
+  const box = $("alertasBox");
+  box.replaceChildren();
+  const activas = alertas.filter(a => a["Activa"] === "Sí");
+  const proximas = activas.filter(a => a.proximoAviso).sort((a, b) => a.proximoAviso.localeCompare(b.proximoAviso));
+  renderKpis($("kpisAlertas"), [
+    { label: "Alertas activas", valor: activas.length, formato: formatEntero, sub: alertas.length + " en total", tono: "var(--primary)" },
+    { label: "Próximo aviso", valor: 0, formato: () => proximas.length ? isoADma(proximas[0].proximoAviso) : "—", sub: proximas.length ? proximas[0]["Título"] : "Sin avisos programados", tono: "var(--accent)" },
+    { label: "Cheques a vencer", valor: 0, formato: () => (parseInt(config.chequesDias, 10) > 0 ? config.chequesDias + " días" : "Desactivado"), sub: "Resumen diario por WhatsApp", tono: "var(--muted)" }
+  ]);
+  if (!alertas.length) {
+    box.append(nodoVacio("Todavía no hay alertas. Creá la primera con \"Nueva alerta\"."));
+    return;
+  }
+  const table = el("table");
+  const trh = el("tr");
+  ["Estado", "Alerta", "Frecuencia", "Próximo aviso", "Acciones"].forEach(h => trh.append(el("th", null, h)));
+  table.append(trh);
+  alertas.slice().sort((a, b) => (a.proximoAviso || "9999").localeCompare(b.proximoAviso || "9999")).forEach(a => {
+    const tr = el("tr", a["Activa"] === "Sí" ? "" : "fila-off");
+    const tdEstado = el("td");
+    const sw = el("button", "secondary small", a["Activa"] === "Sí" ? "Activa" : "Pausada");
+    sw.type = "button";
+    sw.className = "pill-btn " + (a["Activa"] === "Sí" ? "on" : "off");
+    sw.title = a["Activa"] === "Sí" ? "Pausar" : "Activar";
+    sw.addEventListener("click", () => guardarAlertaDesde(Object.assign({}, a, { "Activa": a["Activa"] === "Sí" ? "No" : "Sí" }), sw));
+    tdEstado.append(sw);
+    const tdTitulo = el("td");
+    tdTitulo.append(el("div", "strong", a["Título"]));
+    if (a["Mensaje"]) tdTitulo.append(el("div", "sub-dato", a["Mensaje"]));
+    const prox = a.proximoAviso ? isoADma(a.proximoAviso) + (a.proximoVence !== a.proximoAviso ? " (vence " + isoADma(a.proximoVence) + ")" : "") : "—";
+    const tdAcc = el("td", "acciones-celda");
+    const probar = el("button", "secondary small", "Enviar ahora");
+    probar.type = "button";
+    probar.addEventListener("click", async () => {
+      probar.classList.add("is-loading");
+      try { await runJson("probarAlerta", { id: a["ID"] }); toast("Mensaje enviado a tu WhatsApp.", "ok"); }
+      catch (err) { toast(msgErr(err), "error"); }
+      finally { probar.classList.remove("is-loading"); }
+    });
+    const editar = el("button", "secondary small", "Editar");
+    editar.type = "button";
+    editar.addEventListener("click", () => abrirModalAlerta(a));
+    const borrar = el("button", "danger small", "Eliminar");
+    borrar.type = "button";
+    borrar.addEventListener("click", async () => {
+      if (!(await confirmar("Eliminar alerta", "Se elimina \"" + a["Título"] + "\". No se vuelve a enviar."))) return;
+      try { await runJson("eliminarAlerta", { id: a["ID"] }); toast("Alerta eliminada.", "ok"); cargarAlertas(); }
+      catch (err) { toast(msgErr(err), "error"); }
+    });
+    tdAcc.append(probar, editar, borrar);
+    tr.append(tdEstado, tdTitulo, celda(describirAlerta(a)), celda(prox), tdAcc);
+    table.append(tr);
+  });
+  const card = el("div", "card");
+  card.append(el("div", "card-title", "Alertas programadas"), envolverTabla(table));
+  box.append(card);
+}
+
+function datosDeFila(a) {
+  return {
+    id: a["ID"], activa: a["Activa"] !== "No", titulo: a["Título"], mensaje: a["Mensaje"], frecuencia: a["Frecuencia"],
+    fecha: a["Fecha"], dias: String(a["Días de la Semana"] || "").split(",").filter(Boolean),
+    diaMes: a["Día del Mes"], hora: a["Hora"], antes: a["Días de Anticipación"],
+    importe: a["Importe"] || "", tipoImporte: a["Tipo de Importe"] || "Egreso"
+  };
+}
+
+async function guardarAlertaDesde(a, boton) {
+  if (boton) boton.classList.add("is-loading");
+  try {
+    await runJson("guardarAlerta", datosDeFila(a));
+    cargarAlertas();
+  } catch (err) {
+    toast(msgErr(err), "error");
+    if (boton) boton.classList.remove("is-loading");
+  }
+}
+
+// ----- Modal: alerta -----
+function armarCamposAlerta() {
+  const dias = $("alertaDias");
+  dias.replaceChildren();
+  DIAS_SEMANA.forEach(d => {
+    const lab = el("label", "dia-op");
+    const inp = el("input");
+    inp.type = "checkbox";
+    inp.name = "alertaDia";
+    inp.value = d[0];
+    lab.append(inp, el("span", null, d[1]));
+    dias.append(lab);
+  });
+  const diaMes = $("alertaDiaMes");
+  for (let i = 1; i <= 31; i++) diaMes.append(new Option(String(i), String(i)));
+  diaMes.append(new Option("Último día del mes", "Último"));
+  const hora = $("alertaHora");
+  for (let h = 0; h < 24; h++) hora.append(new Option(horaTexto(h), String(h)));
+  const chHora = $("cfgChequesHora");
+  for (let h = 0; h < 24; h++) chHora.append(new Option(horaTexto(h), String(h)));
+  $("alertaFrecuencia").addEventListener("change", visibilidadCamposAlerta);
+}
+
+function visibilidadCamposAlerta() {
+  const f = $("alertaFrecuencia").value;
+  $("campoAlertaFecha").hidden = !(f === "Una vez" || f === "Anual");
+  $("campoAlertaDias").hidden = f !== "Semanal";
+  $("campoAlertaDiaMes").hidden = f !== "Mensual";
+}
+
+function abrirModalAlerta(a) {
+  const d = a ? datosDeFila(a) : { activa: true, titulo: "", mensaje: "", frecuencia: "Mensual", fecha: "", dias: [], diaMes: "10", hora: "9", antes: "0", importe: "", tipoImporte: "Egreso" };
+  alertaEditando = a ? a["ID"] : null;
+  $("modalAlertaTitulo").textContent = a ? "Editar alerta" : "Nueva alerta";
+  $("alertaTituloIn").value = d.titulo || "";
+  $("alertaMensaje").value = d.mensaje || "";
+  $("alertaFrecuencia").value = d.frecuencia || "Mensual";
+  $("alertaFecha").value = d.fecha || "";
+  document.querySelectorAll("input[name=alertaDia]").forEach(c => { c.checked = d.dias.indexOf(c.value) >= 0; });
+  $("alertaDiaMes").value = d.diaMes || "10";
+  $("alertaHora").value = String(parseInt(d.hora, 10) || 9);
+  $("alertaAntes").value = d.antes || "0";
+  $("alertaActiva").checked = d.activa !== false;
+  $("alertaImporte").value = d.importe || "";
+  $("alertaTipoImporte").value = d.tipoImporte === "Ingreso" ? "Ingreso" : "Egreso";
+  setStatus($("alertaStatus"), "", "hint");
+  visibilidadCamposAlerta();
+  abrirModal("modalAlerta");
+}
+
+$("btnNuevaAlerta").addEventListener("click", () => abrirModalAlerta(null));
+
+$("alertaGuardar").addEventListener("click", async () => {
+  const st = $("alertaStatus");
+  const datos = {
+    id: alertaEditando || "",
+    activa: $("alertaActiva").checked,
+    titulo: $("alertaTituloIn").value.trim(),
+    mensaje: $("alertaMensaje").value.trim(),
+    frecuencia: $("alertaFrecuencia").value,
+    fecha: $("alertaFecha").value,
+    dias: Array.from(document.querySelectorAll("input[name=alertaDia]:checked")).map(c => c.value),
+    diaMes: $("alertaDiaMes").value,
+    hora: $("alertaHora").value,
+    antes: $("alertaAntes").value,
+    importe: $("alertaImporte").value.trim() ? formatMonto(Math.abs(parseImporte($("alertaImporte").value))) : "",
+    tipoImporte: $("alertaTipoImporte").value
+  };
+  if (!datos.titulo) { setStatus(st, "Escribí un título.", "hint msg-error"); return; }
+  const btn = $("alertaGuardar");
+  btn.disabled = true;
+  btn.classList.add("is-loading");
+  try {
+    await runJson("guardarAlerta", datos);
+    cerrarModal("modalAlerta");
+    toast(alertaEditando ? "Alerta actualizada." : "Alerta creada.", "ok");
+    if (!config.automatico) toast("Recordá activar el envío automático para que lleguen los mensajes.", "");
+    cargarAlertas();
+  } catch (err) {
+    setStatus(st, msgErr(err), "hint msg-error");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("is-loading");
+  }
+});
+
+// ----- Configuración -----
+$("cfgGuardar").addEventListener("click", async () => {
+  const st = $("cfgStatus");
+  const btn = $("cfgGuardar");
+  btn.disabled = true;
+  btn.classList.add("is-loading");
+  try {
+    const res = await runJson("guardarConfig", {
+      empresa: $("cfgEmpresa").value, telefono: $("cfgTelefono").value, apikey: $("cfgApikey").value,
+      chequesDias: $("cfgChequesDias").value, chequesHora: $("cfgChequesHora").value
+    });
+    config = Object.assign(config, res.config || {});
+    pintarConfig();
+    setStatus(st, "Configuración guardada.", "hint msg-ok");
+  } catch (err) {
+    setStatus(st, msgErr(err), "hint msg-error");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("is-loading");
+  }
+});
+
+$("cfgProbar").addEventListener("click", async () => {
+  const btn = $("cfgProbar");
+  btn.classList.add("is-loading");
+  try { await runJson("probarWhatsapp"); toast("Mensaje de prueba enviado. Revisá tu WhatsApp.", "ok"); }
+  catch (err) { toast(msgErr(err), "error"); }
+  finally { btn.classList.remove("is-loading"); }
+});
+
+$("btnAvisos").addEventListener("click", async () => {
+  const btn = $("btnAvisos");
+  btn.classList.add("is-loading");
+  try {
+    const res = await runJson("activarAvisos", { activar: !config.automatico });
+    config.automatico = !!res.automatico;
+    pintarEstadoAvisos();
+    toast(config.automatico ? "Envío automático activado." : "Envío automático desactivado.", "ok");
+  } catch (err) {
+    toast(msgErr(err), "error");
+  } finally {
+    btn.classList.remove("is-loading");
+  }
+});
+
+// ---------------- Apariencia ----------------
+// Interfaces: cambian la organización de la pantalla (menú, tarjetas, formas), no los colores.
+// Cada "mini" es un dibujo chico del esquema: [izq, arriba, ancho, alto, clase] en %.
+const INTERFACES = [
+  { id: "clasica", nombre: "Clásica", mini: [[0, 0, 22, 100], [28, 14, 66, 22, "c"], [28, 44, 31, 44, "c"], [63, 44, 31, 44, "c"]] },
+  { id: "libro", nombre: "Libro", mini: [[0, 0, 100, 22], [12, 34, 60, 8], [12, 52, 34, 3, "o"], [54, 52, 34, 3, "o"], [12, 64, 34, 3], [54, 64, 34, 3], [12, 76, 34, 3], [54, 76, 34, 3]] },
+  { id: "tablero", nombre: "Tablero", mini: [[0, 0, 10, 100], [16, 10, 46, 52], [66, 10, 28, 24, "c"], [66, 38, 28, 24, "c"], [16, 68, 78, 24, "c"]] },
+  { id: "calendario", nombre: "Calendario", mini: [[20, 6, 60, 12, "c"], [6, 26, 12, 20], [20, 26, 12, 20, "c"], [34, 26, 12, 20, "c"], [48, 26, 12, 20, "c"], [62, 26, 12, 20, "c"], [76, 26, 12, 20, "c"], [6, 56, 60, 36, "c"], [70, 56, 24, 36, "o"]] },
+  { id: "bandeja", nombre: "Bandeja", mini: [[0, 0, 24, 100, "c"], [4, 18, 16, 8], [30, 10, 36, 12, "c"], [30, 26, 36, 12, "o"], [30, 42, 36, 12, "c"], [30, 58, 36, 12, "c"], [72, 10, 24, 80, "c"]] },
+  { id: "bolsillo", nombre: "Bolsillo", mini: [[30, 8, 40, 8, "c"], [14, 22, 46, 30], [64, 22, 30, 30, "o"], [14, 58, 80, 16, "c"], [26, 82, 48, 12]] }
+];
+let interfazActual = "clasica";
+try { interfazActual = localStorage.getItem("lc-interfaz") || "clasica"; } catch (e) {}
+if (!INTERFACES.some(i => i.id === interfazActual)) interfazActual = "clasica";
+
+const TEMAS = [
+  { id: "sammartino", nombre: "Andrés Sammartino", colores: ["#173d27", "#efeae2", "#b8893a"] },
+  { id: "moderno", nombre: "Moderno", colores: ["#0f172a", "#4f46e5", "#0ea5e9"] },
+  { id: "oceano", nombre: "Océano", colores: ["#082f49", "#0e7490", "#d97706"] },
+  { id: "institucional", nombre: "Institucional", colores: ["#0b2545", "#1f4e8c", "#b08d57"] },
+  { id: "grafito", nombre: "Grafito", colores: ["#1d232c", "#3a4452", "#8d97a6"] },
+  { id: "esmeralda", nombre: "Esmeralda", colores: ["#0d2b22", "#1f6b52", "#a88b4a"] },
+  { id: "bordo", nombre: "Bordó", colores: ["#2b0f16", "#7a2836", "#a88b4a"] },
+  { id: "relieve", nombre: "Relieve 3D", colores: ["#111a3a", "#3557d6", "#ff9f43"] }
+];
+const mqClaro = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
+let preferenciaModo = "claro";
+let temaActual = "sammartino";
+let densidadActual = "normal";
+try {
+  preferenciaModo = localStorage.getItem("lc-modo-v3") || "claro";
+  temaActual = localStorage.getItem("lc-tema-v5") || "sammartino";
+  densidadActual = localStorage.getItem("lc-densidad") || "normal";
+} catch (e) {}
+if (!TEMAS.some(t => t.id === temaActual)) temaActual = "sammartino";
+if (densidadActual !== "compacta") densidadActual = "normal";
+if (["claro", "oscuro", "auto"].indexOf(preferenciaModo) < 0) preferenciaModo = "claro";
+
+function guardarPreferencia(clave, valor) {
+  try { localStorage.setItem(clave, valor); } catch (e) {}
+}
+
+function modoEfectivo() {
+  if (preferenciaModo === "auto") return mqClaro && mqClaro.matches ? "claro" : "oscuro";
+  return preferenciaModo;
+}
+
+function aplicarApariencia() {
+  document.documentElement.setAttribute("data-interfaz", interfazActual);
+  document.querySelectorAll(".interfaz-op").forEach(b => {
+    const activo = b.dataset.interfaz === interfazActual;
+    b.classList.toggle("activo", activo);
+    b.setAttribute("aria-pressed", activo ? "true" : "false");
+  });
+  document.documentElement.setAttribute("data-tema", temaActual);
+  document.documentElement.setAttribute("data-modo", modoEfectivo());
+  document.documentElement.setAttribute("data-densidad", densidadActual);
+  document.querySelectorAll("input[name=densidadApariencia]").forEach(r => { r.checked = r.value === densidadActual; });
+  document.querySelectorAll(".tema-op").forEach(b => {
+    const activo = b.dataset.tema === temaActual;
+    b.classList.toggle("activo", activo);
+    b.setAttribute("aria-pressed", activo ? "true" : "false");
+  });
+  document.querySelectorAll("input[name=modoApariencia]").forEach(r => { r.checked = r.value === preferenciaModo; });
+}
+
+function armarPanelTema() {
+  const gi = $("interfacesGrid");
+  gi.replaceChildren();
+  INTERFACES.forEach(it => {
+    const b = el("button", "tema-op interfaz-op");
+    b.type = "button";
+    b.dataset.interfaz = it.id;
+    const mini = el("span", "if-mini");
+    it.mini.forEach(r => {
+      const i = el("i", r[4] || "");
+      i.style.cssText = "left:" + r[0] + "%;top:" + r[1] + "%;width:" + r[2] + "%;height:" + r[3] + "%";
+      mini.append(i);
+    });
+    b.append(mini, el("span", null, it.nombre));
+    b.addEventListener("click", () => { interfazActual = it.id; guardarPreferencia("lc-interfaz", it.id); aplicarApariencia(); });
+    gi.append(b);
+  });
+  const grid = $("temasGrid");
+  grid.replaceChildren();
+  TEMAS.forEach(t => {
+    const b = el("button", "tema-op");
+    b.type = "button";
+    b.dataset.tema = t.id;
+    const sw = el("span", "tema-sw");
+    t.colores.forEach(c => { const s = el("i"); s.style.background = c; sw.append(s); });
+    b.append(sw, el("span", null, t.nombre));
+    b.addEventListener("click", () => { temaActual = t.id; guardarPreferencia("lc-tema-v5", t.id); aplicarApariencia(); });
+    grid.append(b);
+  });
+  document.querySelectorAll("input[name=modoApariencia]").forEach(r => {
+    r.addEventListener("change", () => { preferenciaModo = r.value; guardarPreferencia("lc-modo-v3", r.value); aplicarApariencia(); });
+  });
+  document.querySelectorAll("input[name=densidadApariencia]").forEach(r => {
+    r.addEventListener("change", () => { densidadActual = r.value; guardarPreferencia("lc-densidad", r.value); aplicarApariencia(); });
+  });
+}
+
+// Tema Relieve 3D (solo estética): los indicadores y gráficos chicos se inclinan siguiendo el
+// mouse, con un reflejo. Solo con mouse (no en el celular) y sin "reducir movimiento".
+(function inclinar3d() {
+  if (reduceMotion || !(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches)) return;
+  const SEL = ".kpi, .viz-card, .tab-tile";
+  let actual = null, ultimo = null, cuadro = 0;
+  function soltar() {
+    if (!actual) return;
+    ["--rx", "--ry", "--gx", "--gy"].forEach(p => actual.style.removeProperty(p));
+    actual.classList.remove("r3d-on");
+    actual = null;
+  }
+  document.addEventListener("pointermove", e => {
+    ultimo = e;
+    if (cuadro) return;
+    cuadro = requestAnimationFrame(() => {
+      cuadro = 0;
+      const t = document.documentElement.getAttribute("data-tema") === "relieve" && ultimo.target.closest ? ultimo.target.closest(SEL) : null;
+      if (t !== actual) soltar();
+      if (!t) return;
+      actual = t;
+      t.classList.add("r3d-on");
+      const r = t.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const x = Math.min(1, Math.max(0, (ultimo.clientX - r.left) / r.width)), y = Math.min(1, Math.max(0, (ultimo.clientY - r.top) / r.height));
+      t.style.setProperty("--ry", ((x - .5) * 9).toFixed(2) + "deg");
+      t.style.setProperty("--rx", ((.5 - y) * 9).toFixed(2) + "deg");
+      t.style.setProperty("--gx", (x * 100).toFixed(1) + "%");
+      t.style.setProperty("--gy", (y * 100).toFixed(1) + "%");
+    });
+  }, { passive: true });
+  document.documentElement.addEventListener("pointerleave", soltar);
+})();
+
+function abrirPanelTema(abrir) {
+  $("panelTema").classList.toggle("is-open", abrir);
+  $("btnTema").setAttribute("aria-expanded", abrir ? "true" : "false");
+}
+
+$("btnTema").addEventListener("click", e => {
+  e.stopPropagation();
+  abrirPanelTema(!$("panelTema").classList.contains("is-open"));
+});
+$("cerrarTema").addEventListener("click", () => abrirPanelTema(false));
+document.addEventListener("click", e => {
+  const panel = $("panelTema");
+  if (panel.classList.contains("is-open") && !panel.contains(e.target)) abrirPanelTema(false);
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && $("panelTema").classList.contains("is-open")) abrirPanelTema(false);
+});
+if (mqClaro) {
+  const alCambiarSistema = () => { if (preferenciaModo === "auto") aplicarApariencia(); };
+  if (mqClaro.addEventListener) mqClaro.addEventListener("change", alCambiarSistema);
+  else if (mqClaro.addListener) mqClaro.addListener(alCambiarSistema);
+}
+
+// ---------------- Encabezado ----------------
+const TITULOS_VISTA = { inicio: "Inicio", cargar: "Carga de comprobantes", pedidos: "Pedidos", transferencias: "Movimientos", cheques: "Cheques", cuentas: "Bancos y cuentas", alertas: "Alertas", auditoria: "Auditoría", usuarios: "Usuarios", notas: "Notas del administrador", conciliacion: "Conciliación bancaria", flujo: "Saldos y flujo de fondos", reportes: "Reportes", compromisos: "Compromisos", anticipos: "Anticipos a proveedores", facturas: "Facturas", estructura: "Estructura", inversiones: "FCI y Bolsa", analisis: "Análisis", estadisticas: "Estadísticas", mercados: "Mercados" };
+
+function alCambiarVista(nombre) {
+  actualizarBarraSeleccion();
+  const miga = $("migaVista");
+  if (miga) miga.textContent = TITULOS_VISTA[nombre] || "";
+}
+
+function pintarFechaHoy() {
+  const f = new Intl.DateTimeFormat("es-AR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date());
+  $("fechaHoy").textContent = f.charAt(0).toUpperCase() + f.substring(1);
+}
+
+// ---------------- Sesión ----------------
+let usuarioActual = null;
+
+function guardarToken(t) {
+  sesionToken = t || "";
+  try {
+    if (t) sessionStorage.setItem("lc-sesion", t);
+    else sessionStorage.removeItem("lc-sesion");
+  } catch (e) {}
+}
+
+function sesionVencida(mensaje) {
+  if (!usuarioActual) return;
+  guardarToken("");
+  limpiarDatosEnPantalla();
+  mostrarAcceso("login", mensaje || "Tu sesión venció. Volvé a ingresar.");
+  avisarSitio({ tipo: "bgp-salir" });
+}
+
+function mostrarAcceso(modo, mensaje) {
+  usuarioActual = null;
+  document.body.classList.add("sin-sesion");
+  $("formLogin").hidden = modo !== "login";
+  $("formInicial").hidden = modo !== "inicial";
+  const st = modo === "login" ? $("loginStatus") : $("inicialStatus");
+  setStatus(st, mensaje || "", "hint" + (mensaje ? " msg-error" : ""));
+  setTimeout(() => { const f = modo === "login" ? document.querySelector(".btn-ingreso-sitio") : $("inicialNombre"); if (f) f.focus(); }, 50);
+}
+
+// arranque: lo que trae "estado" con completo (preferencias, config y catálogo); si no
+// vino (servidor viejo, o después de crear el primer usuario), se pide aparte.
+function iniciarApp(usuario, arranque) {
+  arranque = arranque || {};
+  usuarioActual = usuario;
+  $("usuarioActual").textContent = usuario.nombre || usuario.usuario;
+  $("usuarioActual").title = (usuario.nombre || usuario.usuario) + " · " + usuario.usuario;
+  $("usuarioActual").dataset.inicial = String(usuario.nombre || usuario.usuario).split(" ").filter(Boolean).slice(0, 2).map(p => p.charAt(0).toUpperCase()).join("");
+  document.body.classList.remove("sin-sesion");
+  transferenciasCargadas = false;
+  chequesCargados = false;
+  facturasCargadas = false;
+  facturasDatos = [];
+  ordenesCargadas = false;
+  ordenesDatos = [];
+  flujoInicio = null;
+  conciliacionesInicio = null;
+  inicioDesdeMemoria = true;
+  aplicarPermisos();
+  poblarSelects();
+  cargarPreferencias(arranque.preferencias);
+  if (arranque.catalogo) { aplicarCatalogo(arranque.catalogo); promesaCatalogo = Promise.resolve(); }
+  else promesaCatalogo = cargarCatalogo();
+  cargarConfig(arranque.config);
+  mostrarVista("inicio");
+  // El aviso del administrador: vino con el arranque o se pide aparte (después del primer usuario).
+  if (arranque.notaAdmin !== undefined) mostrarNotaAdmin(arranque.notaAdmin);
+  else runJson("obtenerNotaAdmin").then(r => { if (r.nota && r.nota.mostrar) mostrarNotaAdmin(r.nota); }).catch(() => {});
+}
+
+// Al salir o vencer la sesión no queda nada a la vista.
+function limpiarDatosEnPantalla() {
+  results = [];
+  pdDatos = [];
+  pdCargados = false;
+  transferenciasDatos = [];
+  chequesDatos = [];
+  alertas = [];
+  conc = null;
+  transferenciasCargadas = false;
+  chequesCargados = false;
+  facturasDatos = [];
+  facturasCargadas = false;
+  try { riesgoOlvidar(); } catch (e) {}
+  render();
+  ["transferenciasBox", "chequesBox", "cuentasBox", "alertasBox", "auditoriaBox", "usuariosBox",
+    "kpisTransferencias", "kpisCheques", "kpisCuentas", "kpisAlertas", "concResultado", "concGuardadas", "kpisConciliacion", "flujoBox", "kpisFlujo", "areaImpresion"].forEach(id => { if ($(id)) $(id).replaceChildren(); });
+  document.querySelectorAll(".modal-overlay.is-open").forEach(m => m.classList.remove("is-open"));
+  cerrarDetalle();
+  ["kpisInicio", "inicioFondos", "inicioRendFci", "inicioPlanilla", "inicioRendDia", "iniG-semana", "iniG-bolsa", "iniG-fci", "iniG-mes", "iniG-negativos", "iniG-tasas", "iniG-cartera", "iniG-flujoch", "iniG-bancos", "iniG-rubros", "iniG-dolares", "inicioSaldos", "inicioVencimientos", "inicioConciliar", "inicioUltimos"].forEach(id => $(id).replaceChildren());
+  preferencias = {};
+  editarInicio(false);
+  flujoInicio = null;
+  conciliacionesInicio = null;
+  contratosDatos = null;
+  cotizacionesUsd = null;
+}
+
+function arrancar() {
+  try { sesionToken = sessionStorage.getItem("lc-sesion") || sesionToken; } catch (e) {}
+  runJson("estado", { completo: true })
+    .then(res => {
+      revisarVersion(res.version);
+      if (res.empresa) { config.empresa = res.empresa; $("accesoEmpresa").textContent = res.empresa; $("marcaEmpresa").textContent = res.empresa; $("sideEmpresa").textContent = res.empresa; }
+      if (res.usuario) iniciarApp(res.usuario, res);
+      else { guardarToken(""); mostrarAcceso(res.inicializado ? "login" : "inicial"); }
+    })
+    .catch(err => mostrarAcceso("login", "No se pudo conectar con el servidor: " + msgErr(err)));
+}
+
+$("formInicial").addEventListener("submit", async e => {
+  e.preventDefault();
+  const st = $("inicialStatus");
+  if ($("inicialClave").value !== $("inicialClave2").value) { setStatus(st, "Las contraseñas no coinciden.", "hint msg-error"); return; }
+  const btn = $("btnInicial");
+  btn.disabled = true;
+  btn.classList.add("is-loading");
+  try {
+    const res = await runJson("crearPrimerUsuario", {
+      nombre: $("inicialNombre").value, usuario: $("inicialUsuario").value, clave: $("inicialClave").value
+    });
+    guardarToken(res.token);
+    iniciarApp(res.usuario);
+    toast("Usuario creado. Desde la pestaña Usuarios podés dar de alta al resto del equipo.", "ok");
+  } catch (err) {
+    setStatus(st, msgErr(err), "hint msg-error");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("is-loading");
+  }
+});
+
+$("btnSalir").addEventListener("click", () => {
+  // El pedido sale con la sesión actual; la pantalla se limpia sin esperar la respuesta.
+  runJson("logout", { token: sesionToken }).catch(() => {});
+  guardarToken("");
+  limpiarDatosEnPantalla();
+  memoria.borrar();
+  mostrarAcceso("login", "");
+  avisarSitio({ tipo: "bgp-salir" });
+});
+
+// ---------------- Vista: Pedidos (chat) ----------------
+// Un chat como el de WhatsApp: el PDF que llegó por WhatsApp se reenvía acá (Compartir → Tesorería
+// en el celular; en la PC se arrastra o se pega), se escribe el pedido y se manda. Cada mensaje es
+// un pedido (hoja "Pedidos", Pedidos.gs) que después se completa a mano con el pago.
+var pdDatos = [];       // var: limpiarDatosEnPantalla (definida antes) los vacía
+var pdCargados = false;
+let pdCargando = null;
+let pdAdjuntos = [];            // archivos (File) esperando en la caja de escribir
+const pdSubiendo = {};          // id de pedido → archivos que se están subiendo
+let pdAbierto = null;           // {id, modo: "pago"|"datos"}: formulario abierto dentro de un mensaje
+let pdBajarAlFinal = true;
+const PD_TIPOS = ["Pago", "Transferencia", "Depósito", "Cheque", "Efectivo", "Otro"];
+const PD_MEDIOS = ["Transferencia", "Depósito", "Cheque", "E-cheq", "Efectivo", "Débito", "Otro"];
+const PD_MAX_BYTES = 25 * 1024 * 1024;
+
+function cargarPedidos(forzar) {
+  if (pdCargados && !forzar) { renderPedidos(); return Promise.resolve(); }
+  if (pdCargando) return pdCargando;
+  if (!pdCargados) $("pdMensajes").replaceChildren(nodoCargando(true));
+  pdCargando = runJson("obtenerPedidos", {}).then(res => {
+    pdDatos = res.filas || [];
+    pdCargados = true;
+    pdBajarAlFinal = true;
+    renderPedidos();
+  }).catch(err => {
+    $("pdMensajes").replaceChildren(nodoError("No se pudieron traer los pedidos: " + msgErr(err)));
+  }).then(() => { pdCargando = null; });
+  return pdCargando;
+}
+
+function pdArchivosDe(celda) {
+  try { const a = JSON.parse(celda || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+
+// "05/12/2026 14:03:22" → "2026-12-05 14:03:22" (para ordenar).
+function pdClaveFecha(s) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})\s*(.*)$/.exec(String(s || "").trim());
+  return m ? m[3] + "-" + m[2] + "-" + m[1] + " " + m[4] : "";
+}
+
+function pdEsMio(f) {
+  return !!usuarioActual && String(f["Pedido por"] || "").endsWith("(" + usuarioActual.usuario + ")");
+}
+
+function pdNombreCorto(s) {
+  return String(s || "").replace(/\s*\([^)]*\)\s*$/, "");
+}
+
+function pdPendientes() {
+  return pdDatos.filter(f => (f["Estado"] || "Pendiente") === "Pendiente").length;
+}
+
+function pdPintarCuenta() {
+  const n = pdPendientes();
+  const b = $("navPedidosCuenta");
+  b.hidden = !n;
+  b.textContent = n > 99 ? "99+" : String(n);
+  pdPintarBurbuja();
+}
+
+// ----- Burbuja de Inicio: pedidos pendientes -----
+// En el margen derecho de Inicio, como un globo de chat: los pedidos que faltan pagar (los más
+// viejos arriba). Se puede achicar a un botón redondo; queda así entre visitas.
+const PD_BURBUJA_MIN = "pdBurbujaMin";
+
+function pdHaceDias(fecha) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(String(fecha || ""));
+  if (!m) return "";
+  const dias = Math.round((new Date(hoyIso() + "T00:00:00") - new Date(m[3] + "-" + m[2] + "-" + m[1] + "T00:00:00")) / 86400000);
+  return dias <= 0 ? "hoy" : dias === 1 ? "ayer" : "hace " + dias + " días";
+}
+
+function pdIrAPedido(id) {
+  const nav = document.querySelector('.nav-item[data-vista="pedidos"]');
+  if (nav) nav.click(); else mostrarVista("pedidos");
+  const radio = document.querySelector('input[name="pdFiltro"][value="pendientes"]');
+  if (radio && !radio.checked) { radio.checked = true; renderPedidos(); }
+  if (!id) return;
+  let intentos = 0;
+  const buscar = () => {
+    const caja = document.querySelector('#pdMensajes .pd-msg[data-id="' + id + '"]');
+    if (caja) {
+      caja.scrollIntoView({ block: "center", behavior: "smooth" });
+      caja.classList.add("pd-resaltar");
+      setTimeout(() => caja.classList.remove("pd-resaltar"), 2200);
+    } else if (++intentos < 20) setTimeout(buscar, 150);
+  };
+  setTimeout(buscar, 60);
+}
+
+function pdPintarBurbuja() {
+  const box = $("pdBurbuja");
+  if (!box) return;
+  const pend = pdDatos.filter(f => (f["Estado"] || "Pendiente") === "Pendiente")
+    .sort((a, b) => pdClaveFecha(a["Fecha"]) < pdClaveFecha(b["Fecha"]) ? -1 : 1);
+  box.replaceChildren();
+  box.hidden = !pend.length;
+  if (!pend.length) return;
+  let min = false;
+  try { min = localStorage.getItem(PD_BURBUJA_MIN) === "1"; } catch (e) {}
+  box.classList.toggle("min", min);
+  const titulo = pend.length === 1 ? "1 pedido pendiente" : pend.length + " pedidos pendientes";
+  if (min) {
+    const b = el("button", "pd-burbuja-boton");
+    b.type = "button";
+    b.title = titulo + " · tocá para ver";
+    b.append(el("span", "pd-burbuja-ico", "💬"), el("span", "pd-burbuja-n", String(pend.length)));
+    b.addEventListener("click", () => { try { localStorage.removeItem(PD_BURBUJA_MIN); } catch (e) {} pdPintarBurbuja(); });
+    box.append(b);
+    return;
+  }
+  const cab = el("div", "pd-burbuja-cab");
+  cab.append(el("b", null, titulo));
+  const achicar = el("button", "pd-burbuja-x", "–");
+  achicar.type = "button";
+  achicar.title = "Achicar";
+  achicar.addEventListener("click", () => { try { localStorage.setItem(PD_BURBUJA_MIN, "1"); } catch (e) {} pdPintarBurbuja(); });
+  cab.append(achicar);
+  const lista = el("div", "pd-burbuja-lista");
+  pend.slice(0, 8).forEach(f => {
+    const it = el("button", "pd-burbuja-item");
+    it.type = "button";
+    const txt = String(f["Destinatario"] || f["Texto"] || "(sin texto)").replace(/\s+/g, " ");
+    const l1 = el("div", "pd-burbuja-l1");
+    l1.append(el("span", "pd-num", "#" + f["N°"]), el("span", "pd-burbuja-txt", txt.length > 60 ? txt.substring(0, 58) + "…" : txt));
+    it.append(l1, el("div", "pd-burbuja-l2", [f["Monto"] ? pdSimbolo(f) : "", f["Tipo"] || "", pdNombreCorto(f["Pedido por"]), pdHaceDias(f["Fecha"])].filter(Boolean).join(" · ")));
+    it.addEventListener("click", () => pdIrAPedido(f["ID"]));
+    lista.append(it);
+  });
+  const pie = el("button", "pd-burbuja-pie", pend.length > 8 ? "Ver los " + pend.length + " en Pedidos →" : "Ir a Pedidos →");
+  pie.type = "button";
+  pie.addEventListener("click", () => pdIrAPedido(""));
+  box.append(cab, lista, pie);
+}
+
+
+
+function pdFiltroActual() {
+  return (document.querySelector('input[name="pdFiltro"]:checked') || {}).value || "pendientes";
+}
+
+function pdFiltrados() {
+  const filtro = pdFiltroActual();
+  const q = normalizar($("pdBuscar").value || "");
+  return pdDatos.filter(f => {
+    const est = f["Estado"] || "Pendiente";
+    if (filtro === "pendientes" && est !== "Pendiente") return false;
+    if (filtro === "pagados" && est !== "Pagado") return false;
+    if (!q) return true;
+    const txt = [f["N°"], f["Texto"], f["Destinatario"], f["Tipo"], f["Monto"], f["Pedido por"], f["Cuenta"], f["N° de operación"],
+      pdArchivosDe(f["Archivos"]).map(a => a.nombre).join(" ")].join(" ");
+    return normalizar(txt).indexOf(q) >= 0;
+  }).sort((a, b) => pdClaveFecha(a["Fecha"]) < pdClaveFecha(b["Fecha"]) ? -1 : 1);
+}
+
+function renderPedidos() {
+  pdPintarCuenta();
+  const box = $("pdMensajes");
+  const lista = pdFiltrados();
+  const arriba = box.scrollTop;
+  box.replaceChildren();
+  if (!lista.length) {
+    box.append(el("div", "pd-vacio", pdDatos.length
+      ? (pdFiltroActual() === "pendientes" ? "No hay pedidos pendientes." : "No hay pedidos con ese filtro.")
+      : "Todavía no hay pedidos. Reenviá acá el PDF que te llegó por WhatsApp, escribí qué hay que pagar y mandalo."));
+    return;
+  }
+  let dia = "";
+  lista.forEach(f => {
+    const d = String(f["Fecha"] || "").substring(0, 10);
+    if (d !== dia) { dia = d; box.append(el("div", "pd-dia", pdTextoDia(d))); }
+    box.append(pdMensaje(f));
+  });
+  if (pdBajarAlFinal) { box.scrollTop = box.scrollHeight; pdBajarAlFinal = false; }
+  else box.scrollTop = arriba;
+}
+
+function pdTextoDia(dma) {
+  const iso = pdClaveFecha(dma).trim();
+  if (iso === hoyIso()) return "Hoy";
+  if (iso === sumarDiasIso(hoyIso(), -1)) return "Ayer";
+  return dma;
+}
+
+function pdSimbolo(f, campo) {
+  const m = f[campo || "Monto"];
+  return m ? (f["Moneda"] === "USD" ? "US$ " : "$ ") + m : "";
+}
+
+function pdBotonArchivo(a, pedido, quitable) {
+  const b = el("div", "pd-file");
+  b.setAttribute("role", "button");
+  b.tabIndex = 0;
+  const esImg = String(a.mime || "").indexOf("image/") === 0;
+  b.append(el("span", "pd-ico" + (esImg ? " img" : ""), esImg ? "IMG" : "PDF"), el("span", "pd-fn", a.nombre || "archivo"));
+  b.title = "Abrir " + (a.nombre || "el archivo");
+  b.addEventListener("click", () => abrirComprobante(a.id));
+  b.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); abrirComprobante(a.id); } });
+  if (quitable) {
+    const x = el("button", "pd-x", "×");
+    x.type = "button";
+    x.title = "Quitar este archivo del pedido";
+    x.addEventListener("click", e => {
+      e.stopPropagation();
+      if (!confirm("¿Quitar \"" + a.nombre + "\" del pedido #" + pedido["N°"] + "? El archivo va a la papelera de Drive.")) return;
+      runJson("quitarArchivoPedido", { id: pedido["ID"], archivo: a.id })
+        .then(res => { pdReemplazar(res.pedido); toast("Archivo quitado.", "ok"); })
+        .catch(err => toast("No se pudo quitar: " + msgErr(err), "error"));
+    });
+    b.append(x);
+  }
+  return b;
+}
+
+function pdMensaje(f) {
+  const est = f["Estado"] || "Pendiente";
+  const caja = el("div", "pd-msg" + (pdEsMio(f) ? " mio" : "") + (est === "Pagado" ? " pagado" : "") + (est === "Anulado" ? " anulado" : ""));
+  caja.dataset.id = f["ID"];
+  const cab = el("div", "pd-cab");
+  cab.append(el("span", "pd-num", "#" + f["N°"]), el("b", null, pdNombreCorto(f["Pedido por"])), el("span", "pill", f["Tipo"] || "Pago"));
+  cab.append(el("span", "badge pd-estado " + (est === "Pagado" ? "badge-guardado" : est === "Anulado" ? "badge-texto" : "badge-pendiente"), est));
+  caja.append(cab);
+  if (f["Texto"]) caja.append(el("div", "pd-txt", f["Texto"]));
+  const datos = el("div", "pd-datos");
+  if (f["Destinatario"]) datos.append(el("span", "chip", "A: " + f["Destinatario"]));
+  if (f["Monto"]) datos.append(el("span", "chip pd-monto", pdSimbolo(f)));
+  if (datos.childNodes.length) caja.append(datos);
+
+  const archivos = pdArchivosDe(f["Archivos"]);
+  if (archivos.length || pdSubiendo[f["ID"]]) {
+    const arch = el("div", "pd-arch");
+    archivos.forEach(a => arch.append(pdBotonArchivo(a, f, est !== "Anulado")));
+    if (pdSubiendo[f["ID"]]) arch.append(el("div", "pd-subiendo", "Subiendo " + pdSubiendo[f["ID"]] + " archivo(s) a Drive…"));
+    caja.append(arch);
+  }
+
+  if (est === "Pagado") {
+    const p = el("div", "pd-pago");
+    p.append(el("div", "pd-pago-t", "✓ Pagado el " + (f["Fecha de pago"] || "") + (f["Monto pagado"] ? " · " + pdSimbolo(f, "Monto pagado") : "")));
+    const det = [f["Medio"], f["Cuenta"], f["N° de operación"] ? "Op. " + f["N° de operación"] : "", f["Movimiento"] ? "Mov. N° " + f["Movimiento"] : "", f["Pagado por"] ? "por " + pdNombreCorto(f["Pagado por"]) : ""].filter(Boolean).join(" · ");
+    if (det) p.append(el("div", null, det));
+    if (f["Notas de pago"]) p.append(el("div", "pd-txt", f["Notas de pago"]));
+    const comps = pdArchivosDe(f["Comprobantes de pago"]);
+    if (comps.length) {
+      const arch = el("div", "pd-arch");
+      comps.forEach(a => arch.append(pdBotonArchivo(a, f, true)));
+      p.append(arch);
+    }
+    caja.append(p);
+  }
+
+  if (pdAbierto && pdAbierto.id === f["ID"]) caja.append(pdAbierto.modo === "pago" ? pdFormPago(f) : pdFormDatos(f));
+  else {
+    const acc = el("div", "pd-acciones");
+    const boton = (txt, cls, fn, titulo) => { const b = el("button", cls, txt); b.type = "button"; if (titulo) b.title = titulo; b.addEventListener("click", fn); acc.append(b); };
+    if (est === "Pendiente") {
+      boton("Registrar pago", "small", () => pdAbrir(f["ID"], "pago"), "Completar fecha, cuenta, medio y comprobante del pago");
+      boton("Datos", "secondary small", () => pdAbrir(f["ID"], "datos"), "Tipo, destinatario, monto y texto del pedido");
+      boton("Agregar archivo", "secondary small", () => pdElegirArchivos(f, "pedido"));
+      boton("Anular", "secondary small", () => pdCambiarEstado(f, "Anulado"));
+    } else if (est === "Pagado") {
+      if (pdArchivosDe(f["Comprobantes de pago"]).length) boton("Enviar comprobante", "small", () => pdEnvAbrir(f), "Mandar el comprobante con el concepto (WhatsApp, mail…)");
+      boton("Agregar comprobante", "secondary small", () => pdElegirArchivos(f, "pago"), "Sumar otro comprobante del pago");
+      boton("Reabrir", "secondary small", () => pdCambiarEstado(f, "Pendiente"), "Vuelve a Pendiente y borra los datos del pago");
+    } else {
+      boton("Reabrir", "secondary small", () => pdCambiarEstado(f, "Pendiente"));
+    }
+    caja.append(acc);
+  }
+  caja.append(el("div", "pd-hora", String(f["Fecha"] || "").substring(11, 16)));
+  return caja;
+}
+
+function pdAbrir(id, modo) {
+  pdAbierto = { id: id, modo: modo };
+  renderPedidos();
+  const n = document.querySelector('.pd-msg[data-id="' + id + '"] .pd-form');
+  if (n && n.scrollIntoView) n.scrollIntoView({ block: "nearest" });
+}
+
+function pdCerrarForm() {
+  pdAbierto = null;
+  renderPedidos();
+}
+
+function pdReemplazar(p) {
+  if (!p) return;
+  const i = pdDatos.findIndex(x => x["ID"] === p["ID"]);
+  if (i >= 0) pdDatos[i] = p; else pdDatos.push(p);
+  renderPedidos();
+}
+
+function pdCampo(etiqueta, control) {
+  const l = el("label", null, etiqueta);
+  l.append(control);
+  return l;
+}
+
+function pdSelect(opciones, valor) {
+  const s = el("select");
+  opciones.forEach(o => {
+    const op = el("option", null, typeof o === "string" ? o : o.t);
+    op.value = typeof o === "string" ? o : o.v;
+    s.append(op);
+  });
+  if (valor != null) s.value = valor;
+  return s;
+}
+
+function pdInput(valor, placeholder) {
+  const i = el("input");
+  i.type = "text";
+  i.value = valor || "";
+  if (placeholder) i.placeholder = placeholder;
+  return i;
+}
+
+function pdFormDatos(f) {
+  const form = el("form", "pd-form");
+  const texto = el("textarea");
+  texto.value = f["Texto"] || "";
+  const tipo = pdSelect(PD_TIPOS, f["Tipo"] || "Pago");
+  const dest = pdInput(f["Destinatario"], "A quién se paga");
+  const moneda = pdSelect([{ v: "Pesos", t: "Pesos" }, { v: "USD", t: "Dólares" }], f["Moneda"] || "Pesos");
+  const monto = pdInput(f["Monto"], "0,00");
+  monto.inputMode = "decimal";
+  const r1 = el("div", "row"); r1.append(pdCampo("Tipo", tipo), pdCampo("Destinatario", dest));
+  const r2 = el("div", "row"); r2.append(pdCampo("Moneda", moneda), pdCampo("Monto", monto));
+  const r3 = el("div", "row"); r3.append(pdCampo("Texto del pedido", texto));
+  const acc = el("div", "pd-acciones");
+  const ok = el("button", "small", "Guardar"); ok.type = "submit";
+  const no = el("button", "secondary small", "Cancelar"); no.type = "button"; no.addEventListener("click", pdCerrarForm);
+  acc.append(ok, no);
+  form.append(r1, r2, r3, acc);
+  form.addEventListener("submit", e => {
+    e.preventDefault();
+    ok.disabled = true;
+    runJson("actualizarPedido", { id: f["ID"], cambios: { texto: texto.value, tipo: tipo.value, destinatario: dest.value, moneda: moneda.value, monto: monto.value } })
+      .then(res => { pdAbierto = null; pdReemplazar(res.pedido); toast("Pedido #" + f["N°"] + " actualizado.", "ok"); })
+      .catch(err => { ok.disabled = false; toast("No se pudo guardar: " + msgErr(err), "error"); });
+  });
+  return form;
+}
+
+function pdOpcionesCuenta() {
+  const ops = [{ v: "", t: "Elegí la cuenta…" }];
+  (catalogo.cuentas || []).forEach(c => {
+    const t = (c["Banco"] || "") + " · " + etiquetaCuenta(c);
+    ops.push({ v: t, t: t });
+  });
+  ops.push({ v: "Efectivo / caja", t: "Efectivo / caja" });
+  return ops;
+}
+
+function pdFormPago(f) {
+  const form = el("form", "pd-form");
+  form.append(el("div", "card-title", "Pago del pedido #" + f["N°"]));
+  const fecha = el("input"); fecha.type = "date"; fecha.value = hoyIso();
+  const cuenta = pdSelect(pdOpcionesCuenta(), "");
+  const medioInicial = ["Transferencia", "Depósito", "Cheque", "Efectivo"].indexOf(f["Tipo"]) >= 0 ? f["Tipo"] : "Transferencia";
+  const medio = pdSelect(PD_MEDIOS, medioInicial);
+  const op = pdInput("", "N° de operación o de cheque");
+  const monto = pdInput(f["Monto"], "0,00");
+  monto.inputMode = "decimal";
+  const notas = el("textarea"); notas.placeholder = "Notas (opcional)";
+  const archivo = el("input"); archivo.type = "file"; archivo.multiple = true; archivo.accept = "application/pdf,.pdf,image/*";
+  archivo.style.marginTop = "6px";
+  const r1 = el("div", "row"); r1.append(pdCampo("Fecha del pago", fecha), pdCampo("Cuenta", cuenta), pdCampo("Medio", medio));
+  const r2 = el("div", "row"); r2.append(pdCampo("Monto pagado" + (f["Moneda"] === "USD" ? " (US$)" : " ($)"), monto), pdCampo("N° de operación", op));
+  const r3 = el("div", "row"); r3.append(pdCampo("Comprobante del banco", archivo));
+  form.append(r1, r2, r3);
+  // Si el comprobante del banco se reenvió desde WhatsApp, está esperando en la caja de escribir.
+  let usarAdj = null;
+  if (pdAdjuntos.length) {
+    const l = el("label", "check");
+    usarAdj = el("input"); usarAdj.type = "checkbox"; usarAdj.checked = true;
+    l.append(usarAdj, document.createTextNode("Usar como comprobante lo adjuntado abajo (" + pdAdjuntos.map(a => a.name).join(", ") + ")"));
+    const r = el("div", "row"); r.append(l);
+    form.append(r);
+  }
+  const r4 = el("div", "row"); r4.append(pdCampo("Notas", notas));
+  form.append(r4);
+  const acc = el("div", "pd-acciones");
+  const ok = el("button", "small", "Marcar como pagado"); ok.type = "submit";
+  const no = el("button", "secondary small", "Cancelar"); no.type = "button"; no.addEventListener("click", pdCerrarForm);
+  acc.append(ok, no);
+  form.append(acc);
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    if (!fecha.value) { toast("Falta la fecha del pago.", "error"); return; }
+    const archivos = Array.from(archivo.files || []);
+    if (usarAdj && usarAdj.checked) archivos.push(...pdAdjuntos);
+    if (!pdArchivosValidos(archivos)) return;
+    ok.disabled = true;
+    ok.textContent = "Guardando…";
+    try {
+      const res = await runJson("registrarPagoPedido", { id: f["ID"], fecha: isoADma(fecha.value), cuenta: cuenta.value, medio: medio.value,
+        operacion: op.value, monto: monto.value, notas: notas.value });
+      if (usarAdj && usarAdj.checked) pdAdjuntos = [];
+      pdAbierto = null;
+      pdPintarAdjuntos();
+      pdReemplazar(res.pedido);
+      toast("Pedido #" + f["N°"] + " pagado.", "ok");
+      if (archivos.length) pdSubirArchivos(res.pedido, archivos, "pago");
+    } catch (err) {
+      ok.disabled = false;
+      ok.textContent = "Marcar como pagado";
+      toast("No se pudo guardar el pago: " + msgErr(err), "error");
+    }
+  });
+  return form;
+}
+
+function pdCambiarEstado(f, estado) {
+  const pregunta = estado === "Anulado" ? "¿Anular el pedido #" + f["N°"] + "?"
+    : (f["Estado"] === "Pagado" ? "¿Volver el pedido #" + f["N°"] + " a Pendiente? Se borran los datos del pago (los comprobantes quedan)." : "¿Reabrir el pedido #" + f["N°"] + "?");
+  if (!confirm(pregunta)) return;
+  runJson("cambiarEstadoPedido", { id: f["ID"], estado: estado })
+    .then(res => pdReemplazar(res.pedido))
+    .catch(err => toast("No se pudo cambiar: " + msgErr(err), "error"));
+}
+
+function pdArchivosValidos(files) {
+  for (const a of files) {
+    if (a.size > PD_MAX_BYTES) { toast("\"" + a.name + "\" supera los 25 MB.", "error"); return false; }
+    const m = mimeDe(a);
+    if (m !== "application/pdf" && m.indexOf("image/") !== 0) { toast("\"" + a.name + "\" no es un PDF ni una foto.", "error"); return false; }
+  }
+  return true;
+}
+
+function pdElegirArchivos(f, rol) {
+  const i = el("input");
+  i.type = "file"; i.multiple = true; i.accept = "application/pdf,.pdf,image/*";
+  i.addEventListener("change", () => {
+    const files = Array.from(i.files || []);
+    if (files.length && pdArchivosValidos(files)) pdSubirArchivos(f, files, rol);
+  });
+  i.click();
+}
+
+// Sube los archivos de a uno (cada uno es un pedido al servidor) y va actualizando el mensaje.
+async function pdSubirArchivos(f, files, rol) {
+  const id = f["ID"];
+  pdSubiendo[id] = (pdSubiendo[id] || 0) + files.length;
+  renderPedidos();
+  const errores = [];
+  for (const a of files) {
+    try {
+      const base64 = await archivoABase64(a);
+      const res = await runJson("subirArchivoPedido", { id: id, rol: rol, nombre: a.name || "archivo.pdf", mime: mimeDe(a), base64: base64 });
+      pdSubiendo[id]--;
+      pdReemplazar(res.pedido);
+    } catch (err) {
+      pdSubiendo[id]--;
+      errores.push((a.name || "archivo") + ": " + msgErr(err));
+    }
+  }
+  if (!pdSubiendo[id]) delete pdSubiendo[id];
+  renderPedidos();
+  if (errores.length) toast("No se subieron " + errores.length + " archivo(s). " + errores[0], "error");
+}
+
+// ----- Caja de escribir -----
+function pdAgregarAdjuntos(files) {
+  const lista = Array.from(files || []).filter(Boolean);
+  if (!lista.length || !pdArchivosValidos(lista)) return;
+  pdAdjuntos = pdAdjuntos.concat(lista).slice(0, 20);
+  pdPintarAdjuntos();
+  $("pdTexto").focus();
+  // El formulario de pago abierto ofrece usar estos archivos como comprobante.
+  if (pdAbierto && pdAbierto.modo === "pago") renderPedidos();
+}
+
+function pdPintarAdjuntos() {
+  const box = $("pdAdjuntos");
+  box.replaceChildren();
+  box.hidden = !pdAdjuntos.length;
+  pdAdjuntos.forEach((a, i) => {
+    const b = el("div", "pd-file");
+    const esImg = mimeDe(a).indexOf("image/") === 0;
+    b.append(el("span", "pd-ico" + (esImg ? " img" : ""), esImg ? "IMG" : "PDF"), el("span", "pd-fn", a.name || "archivo"));
+    const x = el("button", "pd-x", "×");
+    x.type = "button";
+    x.title = "Quitar";
+    x.addEventListener("click", () => { pdAdjuntos.splice(i, 1); pdPintarAdjuntos(); });
+    b.append(x);
+    box.append(b);
+  });
+}
+
+// Del texto del pedido salen el tipo y el monto ("$ 850.000", "U$S 1.200,50"), para no cargarlos dos veces.
+function pdLeerTexto(t) {
+  const n = normalizar(t || "");
+  let tipo = "Pago";
+  if (n.indexOf("DEPOSIT") >= 0) tipo = "Depósito";
+  else if (n.indexOf("TRANSFER") >= 0) tipo = "Transferencia";
+  else if (/E-?CHEQ|CHEQUE/.test(n)) tipo = "Cheque";
+  else if (n.indexOf("EFECTIVO") >= 0) tipo = "Efectivo";
+  const m = /(u\$s|us\$|usd|\$)\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:,\d{1,2})?)/i.exec(t || "");
+  return { tipo: tipo, monto: m ? m[2] : "", moneda: m && /u/i.test(m[1]) ? "USD" : "Pesos" };
+}
+
+async function pdEnviar() {
+  const caja = $("pdTexto");
+  const texto = caja.value.trim();
+  const archivos = pdAdjuntos.slice();
+  if (!texto && !archivos.length) return;
+  const boton = $("pdEnviar");
+  if (boton.disabled) return;
+  boton.disabled = true;
+  const leido = pdLeerTexto(texto);
+  try {
+    const res = await runJson("crearPedido", { texto: texto, tipo: leido.tipo, monto: leido.monto, moneda: leido.moneda, conArchivos: archivos.length > 0 });
+    caja.value = "";
+    pdAjustarAlto();
+    pdAdjuntos = [];
+    pdPintarAdjuntos();
+    // Para ver el pedido recién mandado: el filtro vuelve a Pendientes y se borra la búsqueda.
+    if (pdFiltroActual() === "pagados") document.querySelector('input[name="pdFiltro"][value="pendientes"]').checked = true;
+    $("pdBuscar").value = "";
+    pdDatos.push(res.pedido);
+    pdBajarAlFinal = true;
+    renderPedidos();
+    boton.disabled = false;
+    if (archivos.length) await pdSubirArchivos(res.pedido, archivos, "pedido");
+  } catch (err) {
+    toast("No se pudo mandar el pedido: " + msgErr(err), "error");
+  } finally {
+    boton.disabled = false;
+  }
+}
+
+function pdAjustarAlto() {
+  const t = $("pdTexto");
+  t.style.height = "42px";
+  t.style.height = Math.min(180, Math.max(42, t.scrollHeight + 2)) + "px";
+}
+
+$("pdRedactar").addEventListener("submit", e => { e.preventDefault(); pdEnviar(); });
+$("pdTexto").addEventListener("keydown", e => {
+  // En el celular Enter baja de línea (se manda con el botón), como en WhatsApp.
+  const tactil = window.matchMedia && matchMedia("(pointer: coarse)").matches;
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !tactil) { e.preventDefault(); pdEnviar(); }
+});
+$("pdTexto").addEventListener("input", pdAjustarAlto);
+$("pdTexto").addEventListener("paste", e => {
+  const files = Array.from((e.clipboardData && e.clipboardData.files) || []);
+  if (files.length) { e.preventDefault(); pdAgregarAdjuntos(files); }
+});
+$("pdClip").addEventListener("click", () => $("pdArchivo").click());
+$("pdArchivo").addEventListener("change", () => { pdAgregarAdjuntos($("pdArchivo").files); $("pdArchivo").value = ""; });
+$("pdActualizar").addEventListener("click", () => cargarPedidos(true));
+document.querySelectorAll('input[name="pdFiltro"]').forEach(r => r.addEventListener("change", () => { pdBajarAlFinal = true; renderPedidos(); }));
+$("pdBuscar").addEventListener("input", () => { pdBajarAlFinal = true; renderPedidos(); });
+(function () {
+  const chat = $("pdChat"), capa = $("pdSoltar");
+  let dentro = 0;
+  const conArchivos = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf("Files") >= 0;
+  chat.addEventListener("dragenter", e => { if (!conArchivos(e)) return; e.preventDefault(); dentro++; capa.hidden = false; });
+  chat.addEventListener("dragover", e => { if (conArchivos(e)) e.preventDefault(); });
+  chat.addEventListener("dragleave", () => { dentro = Math.max(0, dentro - 1); if (!dentro) capa.hidden = true; });
+  chat.addEventListener("drop", e => {
+    if (!conArchivos(e)) return;
+    e.preventDefault();
+    dentro = 0;
+    capa.hidden = true;
+    pdAgregarAdjuntos(e.dataTransfer.files);
+  });
+})();
+
+// ----- Atajo del iPhone (Pedidos.gs: estadoAtajo, claveAtajo, pedidoDesdeAtajo_) -----
+function pdCopiarFila(etiqueta, valor) {
+  const fila = el("div", "atajo-fila");
+  fila.append(el("span", "atajo-et", etiqueta));
+  const v = el("code", "atajo-val", valor);
+  const b = el("button", "secondary small", "Copiar");
+  b.type = "button";
+  b.addEventListener("click", () => {
+    const listo = () => { b.textContent = "Copiado"; setTimeout(() => { b.textContent = "Copiar"; }, 1600); };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(valor).then(listo, () => pdSeleccionar(v));
+    else pdSeleccionar(v);
+  });
+  fila.append(v, b);
+  return fila;
+}
+
+function pdSeleccionar(nodo) {
+  const r = document.createRange();
+  r.selectNodeContents(nodo);
+  const s = window.getSelection();
+  s.removeAllRanges();
+  s.addRange(r);
+  toast("Seleccionado: copialo con Ctrl+C.", "ok");
+}
+
+function pdPintarAtajo(res) {
+  const box = $("atajoClaveBox");
+  pdAtajoUltimo = { url: res.url || pdAtajoUltimo.url, clave: res.clave || "" };
+  box.replaceChildren();
+  box.append(pdCopiarFila("Dirección (URL)", res.url));
+  if (res.clave) {
+    box.append(pdCopiarFila("Tu clave", res.clave));
+    box.append(el("p", "hint", "Copiala ahora y pegala en el atajo: por seguridad no se vuelve a mostrar. Si la perdés, generá otra (la anterior deja de andar)."));
+  } else {
+    box.append(el("p", "hint", res.tiene ? "Ya tenés una clave generada (no se muestra de nuevo). Si armás el atajo en otro iPhone o la perdiste, generá una nueva." : "Generá tu clave personal: con ella el atajo carga los pedidos a tu nombre."));
+  }
+  // El script del widget (Scriptable), a mano: los pasos están más abajo en la ventana.
+  const fw = el("div", "atajo-fila");
+  fw.append(el("span", "atajo-et", "Widget"), el("code", "atajo-val", res.clave ? "Script para Scriptable (con tu clave)" : "Script para Scriptable (le falta tu clave)"));
+  const bw = el("button", "small", "Copiar script del widget");
+  bw.type = "button";
+  bw.addEventListener("click", pdCopiarScriptWidget);
+  fw.append(bw);
+  box.append(fw);
+  const acc = el("div", "pd-acciones");
+  const gen = el("button", "small", res.tiene ? "Generar una clave nueva" : "Generar mi clave");
+  gen.type = "button";
+  gen.addEventListener("click", () => {
+    if (res.tiene && !confirm("¿Generar una clave nueva? El atajo con la clave anterior deja de andar.")) return;
+    gen.disabled = true;
+    runJson("claveAtajo", {}).then(pdPintarAtajo).catch(err => { gen.disabled = false; toast("No se pudo generar: " + msgErr(err), "error"); });
+  });
+  acc.append(gen);
+  if (res.tiene) {
+    const q = el("button", "secondary small", "Quitar la clave");
+    q.type = "button";
+    q.addEventListener("click", () => {
+      if (!confirm("¿Quitar la clave? El atajo deja de andar.")) return;
+      runJson("claveAtajo", { quitar: true }).then(pdPintarAtajo).catch(err => toast("No se pudo quitar: " + msgErr(err), "error"));
+    });
+    acc.append(q);
+  }
+  box.append(acc);
+}
+
+$("pdAtajo").addEventListener("click", () => {
+  $("atajoClaveBox").replaceChildren(nodoCargando(false));
+  abrirModal("modalAtajo");
+  runJson("estadoAtajo", {}).then(pdPintarAtajo)
+    .catch(err => $("atajoClaveBox").replaceChildren(nodoError("No se pudo leer: " + msgErr(err))));
+});
+
+// ----- Widget de pedidos (Scriptable, iPhone) -----
+// El widget de Atajos solo muestra un botón; para que diga "Sin pedidos" o "Tenés N pedidos" se usa
+// la app gratuita Scriptable. Este es el script que se copia ahí (con la dirección y la clave).
+let pdAtajoUltimo = { url: "", clave: "" };
+
+function pdScriptWidget(url, clave) {
+  return [
+    "// Tesorería · Pedidos pendientes (widget de Scriptable)",
+    "const URL_APP = " + JSON.stringify(url) + ";",
+    "const CLAVE = " + JSON.stringify(clave || "PEGÁ ACÁ TU CLAVE") + ";",
+    "",
+    "let r;",
+    "try {",
+    "  const req = new Request(URL_APP);",
+    "  req.method = \"POST\";",
+    "  req.headers = { \"Content-Type\": \"application/json\" };",
+    "  req.body = JSON.stringify({ accion: \"pedidosAtajo\", clave: CLAVE });",
+    "  r = await req.loadJSON();",
+    "} catch (e) {",
+    "  r = { ok: false, resumen: \"Sin conexión con Tesorería\" };",
+    "}",
+    "const chico = config.widgetFamily === \"small\";",
+    "const w = new ListWidget();",
+    "w.backgroundColor = new Color(r.ok && r.cantidad ? \"#7a3b12\" : \"#1f3d2b\");",
+    "// Al tocarlo corre este mismo script en Scriptable: trae la lista al momento (y no abre Tesorería).",
+    "w.url = \"scriptable:///run/\" + encodeURIComponent(Script.name());",
+    "w.setPadding(14, 14, 12, 14);",
+    "const tit = w.addText(\"Pedidos\");",
+    "tit.font = Font.semiboldSystemFont(11);",
+    "tit.textColor = new Color(\"#ffffff\", 0.7);",
+    "w.addSpacer(4);",
+    "const res = w.addText(r.ok ? r.resumen : (r.resumen || r.mensaje || \"Sin datos\"));",
+    "res.font = Font.boldSystemFont(chico ? 15 : 17);",
+    "res.textColor = Color.white();",
+    "res.minimumScaleFactor = 0.7;",
+    "(r.items || []).slice(0, chico ? 2 : (config.widgetFamily === \"large\" ? 10 : 3)).forEach(t => {",
+    "  w.addSpacer(3);",
+    "  const l = w.addText(t);",
+    "  l.font = Font.systemFont(chico ? 11 : 12);",
+    "  l.textColor = new Color(\"#ffffff\", 0.9);",
+    "  l.lineLimit = 1;",
+    "});",
+    "w.addSpacer();",
+    "const f = new DateFormatter();",
+    "f.dateFormat = \"HH:mm\";",
+    "const pie = w.addText(\"Actualizado \" + f.string(new Date()));",
+    "pie.font = Font.systemFont(9);",
+    "pie.textColor = new Color(\"#ffffff\", 0.6);",
+    "w.refreshAfterDate = new Date(Date.now() + 5 * 60 * 1000);",
+    "if (config.runsInWidget) Script.setWidget(w);",
+    "else await QuickLook.present(r.texto || r.resumen || r.mensaje || \"Sin datos\", true);",
+    "Script.complete();"
+  ].join("\n");
+}
+
+function pdCopiarScriptWidget() {
+  const s = pdScriptWidget(pdAtajoUltimo.url, pdAtajoUltimo.clave);
+  const listo = () => toast(pdAtajoUltimo.clave ? "Script copiado con tu clave." : "Script copiado. Reemplazá PEGÁ ACÁ TU CLAVE por tu clave.", "ok");
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(listo, () => pdMostrarScriptWidget(s));
+  else pdMostrarScriptWidget(s);
+}
+
+function pdMostrarScriptWidget(s) {
+  const t = $("atajoWidgetTexto");
+  t.hidden = false;
+  t.value = s;
+  t.scrollIntoView({ block: "center" });
+  t.focus();
+  t.select();
+}
+
+$("atajoWidgetCopiar").addEventListener("click", pdCopiarScriptWidget);
+
+// ----- Varios comprobantes de pago de una vez (desde la PC) -----
+// Se eligen o arrastran los comprobantes que bajaron del home banking. Cada uno se lee con el mismo
+// lector de la Carga (texto del PDF, o OCR si es una foto) y se asigna al pedido pendiente con el
+// mismo importe. Se revisa en una tabla y "Guardar" registra el pago de cada pedido y le sube su
+// comprobante (Drive: Pedidos/AAAA-MM). Un pedido puede llevar varios comprobantes.
+let pdLote = [];        // [{id, archivo, estado: "leyendo"|"listo"|"error", leido, pedidoId, fecha, cuenta, operacion, monto, error}]
+let pdLoteGuardando = false;
+let pdLoteN = 0;
+
+function pdNumeroMonto(s) {
+  return Math.abs(parseImporte(String(s || ""))) || 0;
+}
+
+function pdEtiquetaPedido(f) {
+  const partes = ["#" + f["N°"]];
+  if (f["Destinatario"]) partes.push(f["Destinatario"]);
+  if (f["Monto"]) partes.push(pdSimbolo(f));
+  const txt = String(f["Texto"] || "").replace(/\s+/g, " ");
+  if (!f["Destinatario"] && txt) partes.push(txt.length > 48 ? txt.substring(0, 46) + "…" : txt);
+  if ((f["Estado"] || "Pendiente") === "Pagado") partes.push("(ya pagado: suma el comprobante)");
+  return partes.join(" · ");
+}
+
+function pdLotePedidosElegibles() {
+  return pdDatos.filter(f => (f["Estado"] || "Pendiente") !== "Anulado")
+    .sort((a, b) => {
+      const pa = (a["Estado"] || "Pendiente") === "Pendiente" ? 0 : 1, pb = (b["Estado"] || "Pendiente") === "Pendiente" ? 0 : 1;
+      return pa - pb || (parseInt(b["N°"], 10) || 0) - (parseInt(a["N°"], 10) || 0);
+    });
+}
+
+// Pedido pendiente que mejor corresponde al comprobante: mismo importe (y moneda), y si hay
+// varios, el que comparte más palabras con el destinatario o el texto. Sin repetir los ya usados.
+function pdLoteSugerir(leido, usados) {
+  if (!leido || !leido.monto) return "";
+  const cand = pdDatos.filter(f => (f["Estado"] || "Pendiente") === "Pendiente" && !usados[f["ID"]] &&
+    Math.abs(pdNumeroMonto(f["Monto"]) - leido.monto) < 0.5 && (f["Moneda"] || "Pesos") === leido.moneda);
+  if (cand.length <= 1) return cand.length ? cand[0]["ID"] : "";
+  const palabras = s => normalizar(s || "").split(/[^A-Z0-9]+/).filter(w => w.length >= 4);
+  const delComp = palabras(leido.destinatario + " " + leido.texto.substring(0, 1500));
+  const puntaje = f => palabras(f["Destinatario"] + " " + f["Texto"]).filter(w => delComp.indexOf(w) >= 0).length;
+  cand.sort((a, b) => puntaje(b) - puntaje(a));
+  return cand[0]["ID"];
+}
+
+// N° de operación cuando el lector no lo encontró: "Número de operación: 9911", "Comprobante N° 123456"…
+function pdOperacionDeTexto(texto) {
+  const m = /(?:operaci[oó]n|comprobante|referencia|transacci[oó]n|control)\b[^\d\n]{0,25}(\d[\d-]{3,})/i.exec(String(texto || ""));
+  return m ? m[1] : "";
+}
+
+async function pdLoteLeer(archivo) {
+  let texto = "";
+  const esPdf = mimeDe(archivo) === "application/pdf";
+  if (esPdf) texto = await textoDePdf(archivo);
+  if (texto.length < 60) {
+    try { texto = await ocrFromFile(archivo, await workerOcrNumero(0), {}); } catch (e) { if (!texto) throw e; }
+  }
+  const banco = detectarBanco(texto);
+  const p = clasificarYParsear(texto, banco ? banco.nombre : "", "Transferencia");
+  const d = p.datos || {};
+  const cuenta = p.ladoOrigen ? buscarCuentaPara(p.ladoOrigen, null) : null;
+  const fechaDma = String(d["Fecha del Movimiento"] || "").trim().split(" ")[0];
+  return {
+    texto: texto,
+    monto: pdNumeroMonto(d["Monto"]),
+    moneda: monedaDeTexto(d["Moneda"] || "") === "USD" ? "USD" : "Pesos",
+    fecha: /^\d{2}\/\d{2}\/\d{4}$/.test(fechaDma) ? fechaDma : "",
+    destinatario: String(d["Destinatario"] || d["Contraparte"] || "").trim(),
+    operacion: String(d["N° de Referencia"] || "").trim() || pdOperacionDeTexto(texto),
+    cuenta: cuenta ? (cuenta["Banco"] || "") + " · " + etiquetaCuenta(cuenta) : ""
+  };
+}
+
+function pdLoteAbrir(archivosIniciales) {
+  if (pdLoteGuardando) { abrirModal("modalPdLote"); return; }
+  pdLote = [];
+  pdLotePintar();
+  abrirModal("modalPdLote");
+  if (archivosIniciales && archivosIniciales.length) pdLoteAgregar(archivosIniciales);
+}
+
+async function pdLoteAgregar(files) {
+  const lista = Array.from(files || []).filter(Boolean);
+  if (!lista.length || !pdArchivosValidos(lista)) return;
+  if (!pdCargados) await cargarPedidos(false);
+  const nuevos = lista.map(a => ({ id: ++pdLoteN, archivo: a, estado: "leyendo", leido: null, pedidoId: "", fecha: "", cuenta: "", operacion: "", monto: "" }));
+  pdLote = pdLote.concat(nuevos);
+  pdLotePintar();
+  // De a uno: el OCR es pesado y así se ve el avance.
+  for (const it of nuevos) {
+    try {
+      it.leido = await pdLoteLeer(it.archivo);
+      const usados = {};
+      pdLote.forEach(x => { if (x !== it && x.pedidoId) usados[x.pedidoId] = true; });
+      it.pedidoId = pdLoteSugerir(it.leido, usados);
+      it.fecha = it.leido.fecha;
+      it.cuenta = it.leido.cuenta;
+      it.operacion = it.leido.operacion;
+      it.monto = it.leido.monto ? montoTexto(it.leido.monto) : "";
+      it.estado = "listo";
+    } catch (e) {
+      it.estado = "listo";
+      it.leido = null;
+      it.error = "No se pudo leer: elegí el pedido a mano.";
+    }
+    pdLotePintar();
+  }
+}
+
+function pdLoteFila(it, pedidos, cuentas) {
+  const tr = el("tr");
+  // Archivo: se puede abrir para mirarlo antes de asignarlo.
+  const tdA = el("td", "pd-lote-arch");
+  const ver = el("button", "link-btn", it.archivo.name);
+  ver.type = "button";
+  ver.title = "Abrir el comprobante";
+  ver.addEventListener("click", () => { const u = URL.createObjectURL(it.archivo); window.open(u, "_blank"); setTimeout(() => URL.revokeObjectURL(u), 60000); });
+  tdA.append(ver);
+  if (it.estado === "leyendo") tdA.append(el("div", "pd-lote-leido", "Leyendo…"));
+  else if (it.leido) {
+    const l = it.leido;
+    tdA.append(el("div", "pd-lote-leido", [l.fecha, l.monto ? (l.moneda === "USD" ? "US$ " : "$ ") + montoTexto(l.monto) : "", l.destinatario].filter(Boolean).join(" · ") || "No se encontraron datos"));
+  }
+  if (it.error) tdA.append(el("div", "pd-lote-leido msg-error", it.error));
+  tr.append(tdA);
+
+  const tdP = el("td");
+  const sel = pdSelect([{ v: "", t: "Elegí el pedido…" }].concat(pedidos.map(f => ({ v: f["ID"], t: pdEtiquetaPedido(f) }))), it.pedidoId);
+  sel.disabled = it.estado === "leyendo" || pdLoteGuardando;
+  sel.addEventListener("change", () => {
+    it.pedidoId = sel.value;
+    const f = pdDatos.find(x => x["ID"] === sel.value);
+    if (f && !it.monto && f["Monto"]) it.monto = f["Monto"];
+    pdLotePintar();
+  });
+  tdP.append(sel);
+  const f = pdDatos.find(x => x["ID"] === it.pedidoId);
+  if (f && it.leido && it.leido.monto && f["Monto"] && (Math.abs(pdNumeroMonto(f["Monto"]) - it.leido.monto) >= 0.5 || (f["Moneda"] || "Pesos") !== it.leido.moneda)) {
+    tdP.append(el("div", "pd-lote-leido pd-lote-aviso", "Ojo: el pedido es por " + pdSimbolo(f) + " y el comprobante por " + (it.leido.moneda === "USD" ? "US$ " : "$ ") + montoTexto(it.leido.monto) + "."));
+  }
+  tr.append(tdP);
+
+  const tdF = el("td");
+  const fecha = el("input");
+  fecha.type = "date";
+  fecha.value = it.fecha ? dmaAIsoCliente(it.fecha) : hoyIso();
+  if (!it.fecha) it.fecha = isoADma(fecha.value);
+  fecha.disabled = pdLoteGuardando;
+  fecha.addEventListener("change", () => { it.fecha = fecha.value ? isoADma(fecha.value) : ""; });
+  tdF.append(fecha);
+  tr.append(tdF);
+
+  const tdC = el("td");
+  const cta = pdSelect(cuentas, it.cuenta);
+  if (it.cuenta && cta.value !== it.cuenta) { const op = el("option", null, it.cuenta); op.value = it.cuenta; cta.append(op); cta.value = it.cuenta; }
+  cta.disabled = pdLoteGuardando;
+  cta.addEventListener("change", () => { it.cuenta = cta.value; });
+  tdC.append(cta);
+  tr.append(tdC);
+
+  const tdO = el("td");
+  const op = pdInput(it.operacion, "N° de operación");
+  op.disabled = pdLoteGuardando;
+  op.addEventListener("input", () => { it.operacion = op.value; });
+  tdO.append(op);
+  tr.append(tdO);
+
+  const tdM = el("td");
+  const monto = pdInput(it.monto, "0,00");
+  monto.inputMode = "decimal";
+  monto.disabled = pdLoteGuardando;
+  monto.addEventListener("input", () => { it.monto = monto.value; });
+  tdM.append(monto);
+  tr.append(tdM);
+
+  const tdX = el("td");
+  if (it.estado === "guardado") tdX.append(el("span", "badge badge-guardado", "Guardado"));
+  else if (it.estado === "fallo") { const b = el("span", "badge badge-error", "Error"); b.title = it.error || ""; tdX.append(b); }
+  else {
+    const x = el("button", "pd-x", "×");
+    x.type = "button";
+    x.title = "Sacar de la lista";
+    x.disabled = pdLoteGuardando;
+    x.addEventListener("click", () => { pdLote = pdLote.filter(y => y !== it); pdLotePintar(); });
+    tdX.append(x);
+  }
+  tr.append(tdX);
+  return tr;
+}
+
+function dmaAIsoCliente(dma) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(dma || ""));
+  return m ? m[3] + "-" + m[2] + "-" + m[1] : "";
+}
+
+function pdLotePintar() {
+  const box = $("pdLoteLista");
+  box.replaceChildren();
+  const pendientes = pdLote.filter(it => it.estado !== "guardado");
+  if (pdLote.length) {
+    const pedidos = pdLotePedidosElegibles();
+    const cuentas = pdOpcionesCuenta();
+    const tabla = el("table", "pd-lote-tabla");
+    const cab = el("tr");
+    ["Comprobante", "Pedido", "Fecha de pago", "Cuenta", "N° de operación", "Monto", ""].forEach(t => cab.append(el("th", null, t)));
+    const thead = el("thead");
+    thead.append(cab);
+    const tbody = el("tbody");
+    pdLote.forEach(it => tbody.append(pdLoteFila(it, pedidos, cuentas)));
+    tabla.append(thead, tbody);
+    box.append(envolverTabla(tabla));
+  }
+  const listos = pendientes.filter(it => it.estado === "listo" && it.pedidoId);
+  const leyendo = pdLote.filter(it => it.estado === "leyendo").length;
+  const sinPedido = pendientes.filter(it => it.estado === "listo" && !it.pedidoId).length;
+  const pedidosDistintos = {};
+  listos.forEach(it => { pedidosDistintos[it.pedidoId] = true; });
+  $("pdLoteGuardar").disabled = pdLoteGuardando || !listos.length || leyendo > 0;
+  $("pdLoteGuardar").textContent = listos.length
+    ? "Guardar " + listos.length + " comprobante(s) en " + Object.keys(pedidosDistintos).length + " pedido(s)"
+    : "Guardar";
+  $("pdLoteEstado").textContent = leyendo ? "Leyendo " + leyendo + " comprobante(s)…"
+    : (sinPedido ? sinPedido + " sin pedido (no se guardan)" : "");
+}
+
+async function pdLoteGuardar() {
+  const filas = pdLote.filter(it => it.estado === "listo" && it.pedidoId);
+  if (!filas.length || pdLoteGuardando) return;
+  pdLoteGuardando = true;
+  pdLotePintar();
+  const pagadosAhora = {};
+  let ok = 0, mal = 0;
+  for (const it of filas) {
+    $("pdLoteEstado").textContent = "Guardando " + (ok + mal + 1) + " de " + filas.length + "…";
+    try {
+      let f = pdDatos.find(x => x["ID"] === it.pedidoId);
+      if (!f) throw new Error("El pedido ya no está. Tocá Actualizar.");
+      // El primer comprobante de un pedido pendiente registra el pago; los demás se suman.
+      if ((f["Estado"] || "Pendiente") === "Pendiente" && !pagadosAhora[f["ID"]]) {
+        const fecha = it.fecha || isoADma(hoyIso());
+        const r = await runJson("registrarPagoPedido", { id: f["ID"], fecha: fecha, cuenta: it.cuenta || "",
+          medio: ["Transferencia", "Depósito", "Cheque", "Efectivo"].indexOf(f["Tipo"]) >= 0 ? f["Tipo"] : "Transferencia",
+          operacion: it.operacion || "", monto: it.monto || "", notas: "" });
+        pagadosAhora[f["ID"]] = true;
+        pdReemplazar(r.pedido);
+      }
+      const base64 = await archivoABase64(it.archivo);
+      const s = await runJson("subirArchivoPedido", { id: it.pedidoId, rol: "pago", nombre: it.archivo.name || "comprobante.pdf", mime: mimeDe(it.archivo), base64: base64 });
+      pdReemplazar(s.pedido);
+      it.estado = "guardado";
+      ok++;
+    } catch (e) {
+      it.estado = "fallo";
+      it.error = msgErr(e);
+      mal++;
+    }
+    pdLotePintar();
+  }
+  pdLoteGuardando = false;
+  pdLotePintar();
+  $("pdLoteEstado").textContent = ok + " guardado(s)" + (mal ? " · " + mal + " con error (pasá el mouse por “Error”)" : "");
+  toast(ok + " comprobante(s) guardados en " + Object.keys(pagadosAhora).length + " pedido(s) pagado(s)" + (mal ? "; " + mal + " con error." : "."), mal ? "error" : "ok");
+  if (!mal) setTimeout(() => { if (!pdLoteGuardando && pdLote.every(it => it.estado === "guardado")) cerrarModal("modalPdLote"); }, 1400);
+}
+
+$("pdLoteBtn").addEventListener("click", () => pdLoteAbrir());
+$("pdLoteElegir").addEventListener("click", () => $("pdLoteArchivos").click());
+$("pdLoteArchivos").addEventListener("change", () => { pdLoteAgregar($("pdLoteArchivos").files); $("pdLoteArchivos").value = ""; });
+$("pdLoteGuardar").addEventListener("click", pdLoteGuardar);
+(function () {
+  const z = $("pdLoteSoltar");
+  const conArchivos = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf("Files") >= 0;
+  z.addEventListener("dragover", e => { if (!conArchivos(e)) return; e.preventDefault(); z.classList.add("sobre"); });
+  z.addEventListener("dragleave", () => z.classList.remove("sobre"));
+  z.addEventListener("drop", e => { if (!conArchivos(e)) return; e.preventDefault(); z.classList.remove("sobre"); pdLoteAgregar(e.dataTransfer.files); });
+})();
+
+// ----- Enviar comprobantes de pago con sus conceptos -----
+// Se marcan pedidos pagados; sus comprobantes se bajan de Drive (de antemano, así el botón
+// "Enviar…" abre en el acto la hoja de Compartir del sistema: WhatsApp, mail, etc.). Dentro de
+// bgpsammar.com la app vive en un iframe de Google que no puede compartir: se le pasa al sitio.
+let pdEnvMarcados = {};   // id de pedido → true
+let pdEnvArchivos = {};   // id de archivo de Drive → {nombre, mime, base64} | "bajando" | {error}
+let pdEnvEditado = false;
+
+// Qué es el archivo según cómo se pagó: "Cheque de pago", "Comprobante de depósito"…
+const PD_ENV_NOMBRE_MEDIO = {
+  "Cheque": "Cheque de pago", "E-cheq": "E-cheq de pago", "Depósito": "Comprobante de depósito",
+  "Efectivo": "Recibo de pago en efectivo", "Débito": "Comprobante de débito"
+};
+
+// Debajo del comprobante: Comprobante de pago para "Pago a Juan Dotti por caja chica".
+function pdEnvConcepto(f) {
+  const medio = f["Medio"] || (["Cheque", "Depósito", "Efectivo"].indexOf(f["Tipo"]) >= 0 ? f["Tipo"] : "");
+  const nombre = PD_ENV_NOMBRE_MEDIO[medio] || "Comprobante de pago";
+  const concepto = String(f["Texto"] || "").replace(/\s+/g, " ").trim() || f["Destinatario"] || ("pedido #" + f["N°"]);
+  return nombre + " para \"" + concepto + "\"";
+}
+
+function pdEnvPedidos() {
+  const rango = $("pdEnvRango").value;
+  const desde = rango === "hoy" ? hoyIso() : rango === "todos" ? "" : sumarDiasIso(hoyIso(), -parseInt(rango, 10));
+  const iso = dma => { const m = /^(\d{2})\/(\d{2})\/(\d{4})/.exec(String(dma || "")); return m ? m[3] + "-" + m[2] + "-" + m[1] : ""; };
+  return pdDatos.filter(f => f["Estado"] === "Pagado" && (!desde || iso(f["Fecha de pago"]) >= desde || pdEnvMarcados[f["ID"]]))
+    .sort((a, b) => iso(b["Fecha de pago"]).localeCompare(iso(a["Fecha de pago"])) || (parseInt(b["N°"], 10) || 0) - (parseInt(a["N°"], 10) || 0));
+}
+
+function pdEnvElegidos() {
+  return pdDatos.filter(f => pdEnvMarcados[f["ID"]] && f["Estado"] === "Pagado");
+}
+
+async function pdEnvBajar(a) {
+  if (pdEnvArchivos[a.id]) return;
+  pdEnvArchivos[a.id] = "bajando";
+  try {
+    const r = await runJson("verComprobante", { id: a.id });
+    pdEnvArchivos[a.id] = { nombre: r.nombre || a.nombre || "comprobante.pdf", mime: r.mime || a.mime || "application/pdf", base64: r.base64 };
+  } catch (e) {
+    pdEnvArchivos[a.id] = { error: msgErr(e) };
+  }
+  pdEnvPintar();
+}
+
+function pdEnvPintar() {
+  const lista = $("pdEnvLista");
+  lista.replaceChildren();
+  const peds = pdEnvPedidos();
+  if (!peds.length) lista.append(el("div", "pd-vacio", "No hay pedidos pagados en ese período."));
+  peds.forEach(f => {
+    const comps = pdArchivosDe(f["Comprobantes de pago"]);
+    const fila = el("label", "pd-env-fila");
+    const ch = el("input");
+    ch.type = "checkbox";
+    ch.checked = !!pdEnvMarcados[f["ID"]];
+    ch.disabled = !comps.length;
+    ch.addEventListener("change", () => {
+      if (ch.checked) pdEnvMarcados[f["ID"]] = true; else delete pdEnvMarcados[f["ID"]];
+      if (ch.checked) comps.forEach(pdEnvBajar);
+      pdEnvPintar();
+    });
+    const t = el("div");
+    t.append(el("div", "pd-env-t", "#" + f["N°"] + " · " + (f["Destinatario"] || String(f["Texto"] || "").substring(0, 60)) + " — " + pdSimbolo(f, f["Monto pagado"] ? "Monto pagado" : "Monto")));
+    t.append(el("div", "pd-lote-leido", "Pagado el " + (f["Fecha de pago"] || "") + " · " +
+      (comps.length ? comps.length + " comprobante(s)" : "sin comprobante: subilo primero")));
+    fila.append(ch, t);
+    lista.append(fila);
+  });
+  const elegidos = pdEnvElegidos();
+  if (!pdEnvEditado) $("pdEnvTexto").value = elegidos.map(pdEnvConcepto).join("\n");
+  const ids = [].concat.apply([], elegidos.map(f => pdArchivosDe(f["Comprobantes de pago"])));
+  const bajando = ids.filter(a => pdEnvArchivos[a.id] === "bajando" || !pdEnvArchivos[a.id]).length;
+  const errores = ids.filter(a => pdEnvArchivos[a.id] && pdEnvArchivos[a.id].error).length;
+  $("pdEnvCompartir").disabled = !ids.length || bajando > 0;
+  $("pdEnvBajar").disabled = !ids.length || bajando > 0;
+  $("pdEnvCompartir").textContent = "Compartir…";
+  $("pdEnvWsp").disabled = !ids.length || bajando > 0;
+  $("pdEnvWsp").textContent = ids.length ? "WhatsApp (" + (ids.length - errores) + " comprobante(s))" : "WhatsApp";
+  $("pdEnvEstado").textContent = bajando ? "Preparando " + bajando + " archivo(s)…" : (errores ? errores + " archivo(s) no se pudieron bajar" : "");
+}
+
+function pdEnvAbrir(pedido) {
+  pdEnvMarcados = {};
+  pdEnvEditado = false;
+  if (pedido) {
+    pdEnvMarcados[pedido["ID"]] = true;
+    pdArchivosDe(pedido["Comprobantes de pago"]).forEach(pdEnvBajar);
+    $("pdEnvRango").value = "todos";
+  } else $("pdEnvRango").value = "hoy";
+  pdEnvPintar();
+  abrirModal("modalPdEnviar");
+}
+
+function pdEnvListos() {
+  const out = [];
+  pdEnvElegidos().forEach(f => pdArchivosDe(f["Comprobantes de pago"]).forEach(a => {
+    const x = pdEnvArchivos[a.id];
+    if (x && x.base64) out.push(x);
+  }));
+  return out;
+}
+
+// Respuesta del sitio cuando no pudo abrir Compartir (navegador sin esa función).
+let pdEnvReloj = null;
+
+// WhatsApp no recibe archivos por un link: se abre con el mensaje escrito (elegís el chat) y los
+// comprobantes se descargan para arrastrarlos. En la PC es lo que siempre anda.
+function pdEnvWhatsapp() {
+  const texto = $("pdEnvTexto").value;
+  const n = pdEnvListos().length;
+  if (!n) return;
+  try { navigator.clipboard.writeText(texto).catch(() => {}); } catch (e) {}
+  // Primero las descargas (si el navegador pregunta por "varios archivos", queda a la vista) y
+  // después WhatsApp, todavía dentro del clic.
+  pdEnvDescargar();
+  setTimeout(() => window.open("https://api.whatsapp.com/send?text=" + encodeURIComponent(texto), "_blank"), Math.min(n * 400 + 300, 3500));
+  toast("Se abrió WhatsApp con el mensaje y se descargaron " + n + " comprobante(s): elegí el chat y arrastrá los archivos desde Descargas.", "ok");
+}
+
+function pdEnvRespuestaSitio(msg) {
+  if (pdEnvReloj) { clearTimeout(pdEnvReloj); pdEnvReloj = null; }
+  if (msg.abierto) return;
+  if (msg.ok) { toast("Listo.", "ok"); return; }
+  if (msg.cancelado) return;
+  toast((msg.error || "Este navegador no puede compartir archivos.") + " Usá el botón WhatsApp.", "error");
+}
+
+async function pdEnvCompartir() {
+  const archivos = pdEnvListos();
+  const texto = $("pdEnvTexto").value;
+  if (!archivos.length) return;
+  if (window.top !== window) {
+    // El clic se propaga al sitio, que abre Compartir con estos archivos.
+    avisarSitio({ tipo: "bgp-enviar", texto: texto, archivos: archivos });
+    // Si en 3 segundos el sitio no avisó que abrió Compartir, no se va a abrir.
+    if (pdEnvReloj) clearTimeout(pdEnvReloj);
+    pdEnvReloj = setTimeout(() => { pdEnvReloj = null; toast("No se abrió la ventana Compartir. Usá el botón WhatsApp.", "error"); }, 3000);
+    return;
+  }
+  try {
+    const files = archivos.map(a => new File([base64ABlob(a.base64, a.mime)], a.nombre, { type: a.mime }));
+    if (!navigator.canShare || !navigator.canShare({ files: files })) throw new Error("Este navegador no puede compartir archivos.");
+    await navigator.share({ files: files, text: texto });
+  } catch (e) {
+    if (e && e.name === "AbortError") return;
+    toast(msgErr(e) + " Usá el botón WhatsApp.", "error");
+  }
+}
+
+function pdEnvDescargar() {
+  // La app está en un iframe de Google que no deja descargar: dentro de bgpsammar.com descarga el sitio.
+  if (window.top !== window) { avisarSitio({ tipo: "bgp-descargar", archivos: pdEnvListos() }); return; }
+  pdEnvListos().forEach((a, i) => setTimeout(() => {
+    const u = URL.createObjectURL(base64ABlob(a.base64, a.mime));
+    const link = el("a");
+    link.href = u;
+    link.download = a.nombre;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 30000);
+  }, i * 400));
+}
+
+async function pdEnvCopiar() {
+  const v = $("pdEnvTexto").value;
+  try { await navigator.clipboard.writeText(v); toast("Mensaje copiado.", "ok"); }
+  catch (e) { $("pdEnvTexto").select(); document.execCommand("copy"); toast("Mensaje copiado.", "ok"); }
+}
+
+$("pdEnvBtn").addEventListener("click", () => { if (!pdCargados) cargarPedidos(false).then(() => pdEnvAbrir()); else pdEnvAbrir(); });
+$("pdEnvRango").addEventListener("change", pdEnvPintar);
+$("pdEnvTodos").addEventListener("click", () => {
+  pdEnvPedidos().forEach(f => { const c = pdArchivosDe(f["Comprobantes de pago"]); if (c.length) { pdEnvMarcados[f["ID"]] = true; c.forEach(pdEnvBajar); } });
+  pdEnvPintar();
+});
+$("pdEnvNinguno").addEventListener("click", () => { pdEnvMarcados = {}; pdEnvPintar(); });
+$("pdEnvTexto").addEventListener("input", () => { pdEnvEditado = true; });
+$("pdEnvCompartir").addEventListener("click", pdEnvCompartir);
+$("pdEnvBajar").addEventListener("click", pdEnvDescargar);
+$("pdEnvCopiar").addEventListener("click", pdEnvCopiar);
+$("pdEnvWsp").addEventListener("click", pdEnvWhatsapp);
+
+// Archivos compartidos desde WhatsApp (Compartir → Tesorería en el celular): bgpsammar.com los
+// recibe (sw.js) y los pasa con un mensaje "bgp-compartido". Quedan adjuntos en la caja de escribir.
+const pdCompartidosVistos = {};
+let pdCompartidoEnEspera = null;
+function pdRecibirCompartido(msg) {
+  if (!msg || !msg.id) return;
+  avisarSitio({ tipo: "bgp-compartido-ok", id: msg.id });
+  if (pdCompartidosVistos[msg.id]) return;
+  pdCompartidosVistos[msg.id] = true;
+  const files = (msg.archivos || []).map(a => {
+    try { return new File([a.datos], a.nombre || "archivo.pdf", { type: a.tipo || "application/pdf" }); } catch (e) { return null; }
+  }).filter(Boolean);
+  const aplicar = () => {
+    mostrarVista("pedidos");
+    if (files.length) pdAgregarAdjuntos(files);
+    if (msg.texto && !$("pdTexto").value) { $("pdTexto").value = String(msg.texto).substring(0, 4000); pdAjustarAlto(); }
+    toast(files.length ? files.length + " archivo(s) listos: escribí el pedido y mandalo." : "Escribí el pedido y mandalo.", "ok");
+  };
+  if (usuarioActual) { aplicar(); return; }
+  // Todavía no terminó de entrar: se aplica cuando haya usuario.
+  pdCompartidoEnEspera = aplicar;
+  const t0 = Date.now();
+  const espera = setInterval(() => {
+    if (!usuarioActual && Date.now() - t0 < 180000) return;
+    clearInterval(espera);
+    if (usuarioActual && pdCompartidoEnEspera) { const fn = pdCompartidoEnEspera; pdCompartidoEnEspera = null; setTimeout(fn, 600); }
+  }, 400);
+}
+
+// ---------------- Sesión compartida con bgpsammar.com ----------------
+// Dentro de bgpsammar.com el usuario ya ingresó en la página de afuera (los mismos
+// usuarios de esta app). Esa página manda el token por postMessage y la app lo usa,
+// así no se pide el usuario dos veces. Solo se acepta desde el dominio propio.
+const ORIGENES_SITIO = ["https://bgpsammar.com", "https://www.bgpsammar.com"];
+
+// Solo se le habla al dominio propio: si la app quedó dentro de otra página, el mensaje no llega.
+function avisarSitio(msg) {
+  if (window.top === window) return;
+  ORIGENES_SITIO.forEach(o => { try { window.top.postMessage(msg, o); } catch (e) {} });
+}
+
+window.addEventListener("message", e => {
+  if (ORIGENES_SITIO.indexOf(e.origin) < 0 || !e.data || typeof e.data !== "object") return;
+  if (e.data.tipo === "bgp-sesion" && e.data.token && e.data.token !== sesionToken) {
+    guardarToken(String(e.data.token));
+    if (usuarioActual) limpiarDatosEnPantalla();
+    arrancar();
+  } else if (e.data.tipo === "bgp-enviar-resultado") {
+    pdEnvRespuestaSitio(e.data);
+  } else if (e.data.tipo === "bgp-compartido") {
+    pdRecibirCompartido(e.data);
+  } else if (e.data.tipo === "bgp-salir" && usuarioActual) {
+    guardarToken("");
+    limpiarDatosEnPantalla();
+    memoria.borrar();
+    mostrarAcceso("login", "");
+  }
+});
+// Por si la app terminó de cargar después de que la página de afuera mandó la sesión.
+avisarSitio({ tipo: "bgp-pide-sesion" });
+
+// "Volver al inicio": Google no deja que la app (en un iframe) cambie la página de arriba con
+// un enlace, así que dentro de bgpsammar.com se le pide a la página de afuera. Abierta sola,
+// el enlace funciona como siempre.
+$("btnVolverInicio").addEventListener("click", e => {
+  if (window.top === window) return;
+  e.preventDefault();
+  avisarSitio({ tipo: "bgp-inicio" });
+});
+
+// ---------------- Versión nueva publicada ----------------
+// Una pestaña abierta desde antes de una publicación sigue mostrando la pantalla vieja (por
+// ejemplo el Inicio anterior) aunque ya use el servidor nuevo. La app compara su versión con la
+// del servidor al entrar, al volver a la pestaña y cada 10 minutos; si cambió, muestra un aviso
+// para recargar. El marcador lo reemplaza el workflow de GitHub al publicar (ver VERSION_APP en Código.gs).
+const VERSION_APP = "__VERSION_APP__";
+let versionNuevaAvisada = false;
+let versionRevisada = 0;
+
+function revisarVersion(delServidor) {
+  if (!delServidor || delServidor === VERSION_APP || versionNuevaAvisada) return;
+  versionNuevaAvisada = true;
+  const aviso = el("div", "aviso-version");
+  aviso.setAttribute("role", "alert");
+  const txt = el("span", null, "Hay una versión nueva de la app. Guardá lo que estés cargando y actualizá para verla.");
+  const btn = el("button", "small", "Actualizar ahora");
+  btn.type = "button";
+  btn.addEventListener("click", recargarApp);
+  aviso.append(txt, btn);
+  document.body.append(aviso);
+}
+
+function recargarApp() {
+  // Dentro de bgpsammar.com la página de afuera recarga la app; abierta sola, se recarga el marco.
+  avisarSitio({ tipo: "bgp-recargar" });
+  if (window.top === window) { location.reload(); return; }
+  setTimeout(() => toast("Si no se actualizó, apretá F5 (o Ctrl+F5) para cargar la versión nueva.", "error"), 2500);
+}
+
+function consultarVersion() {
+  if (versionNuevaAvisada || Date.now() - versionRevisada < 120000) return;
+  versionRevisada = Date.now();
+  runJson("version", {}).then(res => revisarVersion(res.version)).catch(() => {});
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") consultarVersion(); });
+setInterval(() => { if (document.visibilityState === "visible") consultarVersion(); }, 600000);
+
+// ---------------- Vista: Auditoría ----------------
+let auditoria = [];
+let auditoriaTotal = 0;
+const FILTROS_AUD = ["usuario", "accion", "texto", "desde", "hasta"];
+
+function cargarAuditoria() {
+  const box = $("auditoriaBox");
+  box.replaceChildren(nodoCargando());
+  runJson("obtenerAuditoria", { limite: 3000 })
+    .then(res => {
+      auditoria = res.registros || [];
+      auditoriaTotal = res.total || auditoria.length;
+      const usuarios = [], acciones = [];
+      auditoria.forEach(r => {
+        if (usuarios.indexOf(r["Usuario"]) < 0) usuarios.push(r["Usuario"]);
+        if (acciones.indexOf(r["Acción"]) < 0) acciones.push(r["Acción"]);
+      });
+      llenarSelect($("filtro-aud-usuario"), usuarios.sort().map(x => ({ value: x, label: x })), "Todos");
+      llenarSelect($("filtro-aud-accion"), acciones.sort().map(x => ({ value: x, label: x })), "Todas");
+      renderAuditoria();
+    })
+    .catch(err => box.replaceChildren(nodoError("No se pudo traer la auditoría: " + msgErr(err))));
+}
+
+FILTROS_AUD.forEach(c => $("filtro-aud-" + c).addEventListener("input", renderAuditoria));
+$("btnRefrescarAuditoria").addEventListener("click", cargarAuditoria);
+$("btnLimpiarFiltroAuditoria").addEventListener("click", () => {
+  FILTROS_AUD.forEach(c => { $("filtro-aud-" + c).value = ""; });
+  renderAuditoria();
+});
+
+function intentarJson(s) {
+  if (!s) return null;
+  const c = s.charAt(0);
+  if (c !== "{" && c !== "[") return s;
+  try { return JSON.parse(s); } catch (e) { return s; }
+}
+
+function lineasDeValor(v) {
+  if (v == null || v === "") return [];
+  if (typeof v !== "object") return [String(v)];
+  if (Array.isArray(v)) return v.map((x, i) => (i + 1) + ". " + (typeof x === "object" ? Object.keys(x).map(k => k + ": " + x[k]).join(" · ") : String(x)));
+  return Object.keys(v).map(k => k + ": " + v[k]);
+}
+
+// Antes / después: si son dos objetos, solo los campos que cambiaron.
+function detalleCambios(antesTxt, despuesTxt) {
+  const a = intentarJson(antesTxt), d = intentarJson(despuesTxt);
+  const box = el("div", "aud-cambios");
+  if (a && d && typeof a === "object" && typeof d === "object" && !Array.isArray(a) && !Array.isArray(d)) {
+    const claves = [];
+    Object.keys(a).concat(Object.keys(d)).forEach(k => { if (claves.indexOf(k) < 0) claves.push(k); });
+    const table = el("table");
+    const trh = el("tr");
+    ["Campo", "Antes", "Después"].forEach(h => trh.append(el("th", null, h)));
+    table.append(trh);
+    claves.forEach(k => {
+      const va = a[k] == null ? "" : String(a[k]);
+      const vd = d[k] == null ? "" : String(d[k]);
+      if (va === vd) return;
+      const tr = el("tr");
+      const ca = celda(va || "—"), cd = celda(vd || "—");
+      ca.className = "aud-antes";
+      cd.className = "aud-despues";
+      tr.append(celda(k), ca, cd);
+      table.append(tr);
+    });
+    box.append(envolverTabla(table));
+    return box;
+  }
+  [["Antes", a], ["Después", d]].forEach(par => {
+    const lineas = lineasDeValor(par[1]);
+    if (!lineas.length) return;
+    box.append(el("div", "campo-titulo", par[0]));
+    box.append(el("pre", null, lineas.join("\n")));
+  });
+  return box;
+}
+
+function renderAuditoria() {
+  const box = $("auditoriaBox");
+  box.replaceChildren();
+  const fu = $("filtro-aud-usuario").value, fa = $("filtro-aud-accion").value;
+  const ft = normalizar($("filtro-aud-texto").value.trim());
+  const fd = $("filtro-aud-desde").value, fh = $("filtro-aud-hasta").value;
+  const filtrados = auditoria.filter(r => {
+    if (fu && r["Usuario"] !== fu) return false;
+    if (fa && r["Acción"] !== fa) return false;
+    if (ft && normalizar(r["Detalle"] + " " + r["Referencia"] + " " + r["Antes"] + " " + r["Después"]).indexOf(ft) < 0) return false;
+    if (fd || fh) {
+      const f = fechaAOrden(String(r["Fecha y Hora"]).substring(0, 10));
+      if (fd && f < fd) return false;
+      if (fh && f > fh) return false;
+    }
+    return true;
+  });
+  const hoy = fechaAOrden(new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date()));
+  const deHoy = auditoria.filter(r => fechaAOrden(String(r["Fecha y Hora"]).substring(0, 10)) === hoy);
+  renderKpis($("kpisAuditoria"), [
+    { label: "Registros", valor: auditoriaTotal, formato: formatEntero, sub: "En la hoja Auditoría", tono: "var(--primary)" },
+    { label: "Hoy", valor: deHoy.length, formato: formatEntero, sub: "Acciones registradas hoy", tono: "var(--accent)" },
+    { label: "Ingresos fallidos hoy", valor: deHoy.filter(r => r["Acción"] === "Ingreso fallido").length, formato: formatEntero, sub: "Contraseñas incorrectas", tono: "var(--bad)" }
+  ]);
+  if (!filtrados.length) {
+    box.append(nodoVacio(auditoria.length ? "Ningún registro coincide con el filtro." : "Todavía no hay registros."));
+    return;
+  }
+  const MAX = 400;
+  const table = el("table");
+  const trh = el("tr");
+  ["Fecha y hora", "Usuario", "Acción", "Detalle", ""].forEach(h => trh.append(el("th", null, h)));
+  table.append(trh);
+  filtrados.slice(0, MAX).forEach(r => {
+    const tr = el("tr");
+    const fecha = celda(r["Fecha y Hora"]);
+    fecha.className = "mono nowrap";
+    const accion = el("td");
+    accion.append(el("span", "pill " + claseAccion(r["Acción"]), r["Acción"]));
+    const detalle = el("td");
+    detalle.append(el("div", null, r["Detalle"]));
+    if (r["Referencia"]) detalle.append(el("div", "sub-dato", "Ref.: " + r["Referencia"]));
+    const tdVer = el("td");
+    if (r["Antes"] || r["Después"]) {
+      const ver = el("button", "secondary small", "Ver cambios");
+      ver.type = "button";
+      let abierto = null;
+      ver.addEventListener("click", () => {
+        if (abierto) { abierto.remove(); abierto = null; ver.textContent = "Ver cambios"; return; }
+        abierto = el("tr", "aud-fila-detalle");
+        const td = el("td");
+        td.colSpan = 5;
+        td.append(detalleCambios(r["Antes"], r["Después"]));
+        abierto.append(td);
+        tr.after(abierto);
+        ver.textContent = "Ocultar";
+      });
+      tdVer.append(ver);
+    }
+    tr.append(fecha, celda(r["Usuario"]), accion, detalle, tdVer);
+    table.append(tr);
+  });
+  const card = el("div", "card");
+  card.append(el("div", "card-title", "Registro de actividad · " + Math.min(filtrados.length, MAX) + " de " + filtrados.length + (filtrados.length > MAX ? " (afiná los filtros para ver el resto)" : "")));
+  card.append(envolverTabla(table));
+  box.append(card);
+}
+
+function claseAccion(a) {
+  const n = normalizar(a);
+  if (n.indexOf("FALLIDO") >= 0 || n.indexOf("BAJA") >= 0 || n.indexOf("DESACTIV") >= 0) return "pill-egr";
+  if (n.indexOf("ALTA") >= 0 || n.indexOf("CONFIGURACION INICIAL") >= 0) return "pill-ing";
+  if (n.indexOf("INGRESO") >= 0 || n.indexOf("SALIDA") >= 0) return "pill-none";
+  return "pill-propia";
+}
+
+// ---------------- Vista: Usuarios ----------------
+let usuarios = [];
+let usuarioClave = null;
+let soyAdminUsuarios = false;
+
+function cargarUsuarios() {
+  const box = $("usuariosBox");
+  box.replaceChildren(nodoCargando());
+  runJson("obtenerUsuarios", {})
+    .then(res => { usuarios = res.usuarios || []; soyAdminUsuarios = !!res.soyAdmin; renderUsuarios(res.yo); })
+    .catch(err => box.replaceChildren(nodoError("No se pudieron traer los usuarios: " + msgErr(err))));
+}
+
+function renderUsuarios(yo) {
+  $("btnNuevoUsuario").hidden = !soyAdminUsuarios;
+  const box = $("usuariosBox");
+  box.replaceChildren();
+  const table = el("table");
+  const trh = el("tr");
+  ["Nombre", "Usuario", "Estado", "Creado", "Último ingreso", "Acciones"].forEach(h => trh.append(el("th", null, h)));
+  table.append(trh);
+  usuarios.slice().sort((a, b) => a.nombre.localeCompare(b.nombre)).forEach(u => {
+    const tr = el("tr", u.activo ? "" : "fila-off");
+    const nombre = el("td");
+    nombre.append(el("span", "strong", u.nombre));
+    if (u.id === yo) nombre.append(el("span", "sub-dato", " · vos"));
+    const usuarioTd = celda(u.usuario);
+    usuarioTd.className = "mono";
+    const estado = el("td");
+    estado.append(el("span", "pill " + (u.activo ? "pill-ing" : "pill-none"), u.activo ? "Activo" : "Inactivo"));
+    if (u.admin) estado.append(" ", el("span", "pill pill-propia", "Administrador"));
+    const acc = el("td", "acciones-celda");
+    if (!soyAdminUsuarios) acc.append(el("span", "sub-dato", "—"));
+    if (soyAdminUsuarios) {
+      const clave = el("button", "secondary small", "Restablecer contraseña");
+      clave.type = "button";
+      clave.addEventListener("click", () => abrirModalClave(u));
+      acc.append(clave);
+      const ba = el("button", "secondary small", u.admin ? "Quitar administrador" : "Hacer administrador");
+      ba.type = "button";
+      ba.addEventListener("click", async () => {
+        if (!u.admin && !(await confirmar("Hacer administrador", u.nombre + " va a poder crear usuarios, activarlos o desactivarlos, restablecer contraseñas y nombrar otros administradores.", "Hacer administrador"))) return;
+        ba.classList.add("is-loading");
+        try {
+          await runJson("guardarAdministrador", { id: u.id, admin: !u.admin });
+          toast(u.admin ? "Ya no es administrador." : "Ahora es administrador.", "ok");
+          cargarUsuarios();
+        } catch (err) {
+          toast(msgErr(err), "error");
+          ba.classList.remove("is-loading");
+        }
+      });
+      acc.append(ba);
+    }
+    if (soyAdminUsuarios && u.id !== yo) {
+      const bt = el("button", u.activo ? "danger small" : "secondary small", u.activo ? "Desactivar" : "Activar");
+      bt.type = "button";
+      bt.addEventListener("click", async () => {
+        if (u.activo && !(await confirmar("Desactivar usuario", u.nombre + " no va a poder ingresar. Sus registros y su historial en la auditoría se conservan.", "Desactivar"))) return;
+        bt.classList.add("is-loading");
+        try {
+          await runJson("cambiarEstadoUsuario", { id: u.id, activo: !u.activo });
+          toast("Usuario " + (u.activo ? "desactivado" : "activado") + ".", "ok");
+          cargarUsuarios();
+        } catch (err) {
+          toast(msgErr(err), "error");
+          bt.classList.remove("is-loading");
+        }
+      });
+      acc.append(bt);
+    }
+    tr.append(nombre, usuarioTd, estado, celda(u.creado), celda(u.ultimoIngreso || "—"), acc);
+    table.append(tr);
+  });
+  const card = el("div", "card");
+  card.append(el("div", "card-title", "Usuarios de la aplicación"), envolverTabla(table));
+  card.append(el("p", "hint", soyAdminUsuarios
+    ? "Los administradores crean usuarios, los activan o desactivan, restablecen contraseñas y nombran otros administradores. Al restablecer una contraseña se cierran las sesiones abiertas de ese usuario. Cada uno ve y configura solo sus propias alertas."
+    : "Solo un administrador puede crear usuarios, activarlos o desactivarlos y restablecer contraseñas. Tu contraseña la cambiás desde Mi cuenta."));
+  box.append(card);
+}
+
+$("btnNuevoUsuario").addEventListener("click", () => {
+  ["nuevoNombre", "nuevoUsuario", "nuevaClave", "nuevaClave2"].forEach(id => { $(id).value = ""; });
+  setStatus($("usuarioStatus"), "", "hint");
+  abrirModal("modalUsuario");
+});
+
+$("usuarioGuardar").addEventListener("click", async () => {
+  const st = $("usuarioStatus");
+  if ($("nuevaClave").value !== $("nuevaClave2").value) { setStatus(st, "Las contraseñas no coinciden.", "hint msg-error"); return; }
+  const btn = $("usuarioGuardar");
+  btn.disabled = true;
+  btn.classList.add("is-loading");
+  try {
+    await runJson("guardarUsuario", { nombre: $("nuevoNombre").value, usuario: $("nuevoUsuario").value, clave: $("nuevaClave").value });
+    cerrarModal("modalUsuario");
+    toast("Usuario creado. Pasale el usuario y la contraseña inicial; la puede cambiar desde Usuarios → Mi cuenta.", "ok");
+    cargarUsuarios();
+  } catch (err) {
+    setStatus(st, msgErr(err), "hint msg-error");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("is-loading");
+  }
+});
+
+function abrirModalClave(u) {
+  usuarioClave = u;
+  $("claveUsuarioTexto").textContent = "Nueva contraseña para " + u.nombre + " (" + u.usuario + ").";
+  $("claveNueva").value = "";
+  $("claveNueva2").value = "";
+  setStatus($("claveStatus"), "", "hint");
+  abrirModal("modalClave");
+}
+
+$("claveGuardar").addEventListener("click", async () => {
+  const st = $("claveStatus");
+  if ($("claveNueva").value !== $("claveNueva2").value) { setStatus(st, "Las contraseñas no coinciden.", "hint msg-error"); return; }
+  const btn = $("claveGuardar");
+  btn.disabled = true;
+  btn.classList.add("is-loading");
+  try {
+    await runJson("restablecerClave", { id: usuarioClave.id, clave: $("claveNueva").value });
+    cerrarModal("modalClave");
+    toast("Contraseña restablecida.", "ok");
+  } catch (err) {
+    setStatus(st, msgErr(err), "hint msg-error");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("is-loading");
+  }
+});
+
+$("btnCambiarClave").addEventListener("click", async () => {
+  const st = $("miClaveStatus");
+  if ($("miClaveNueva").value !== $("miClaveNueva2").value) { setStatus(st, "Las contraseñas nuevas no coinciden.", "hint msg-error"); return; }
+  const btn = $("btnCambiarClave");
+  btn.disabled = true;
+  btn.classList.add("is-loading");
+  try {
+    const res = await runJson("cambiarMiClave", { actual: $("miClaveActual").value, nueva: $("miClaveNueva").value });
+    // Cambiar la contraseña cierra las sesiones abiertas: el servidor manda una nueva para esta.
+    if (res && res.token) { guardarToken(res.token); avisarSitio({ tipo: "bgp-token", token: res.token }); }
+    ["miClaveActual", "miClaveNueva", "miClaveNueva2"].forEach(id => { $(id).value = ""; });
+    setStatus(st, "Contraseña actualizada.", "hint msg-ok");
+  } catch (err) {
+    setStatus(st, msgErr(err), "hint msg-error");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("is-loading");
+  }
+});
+
+// ---------------- Vista: Notas del administrador ----------------
+// Un administrador deja un recordatorio; si lo marca, a todos les aparece al ingresar (modalNotaAdmin).
+let notaAdminGuardada = null;
+
+function pieNotaAdmin(n) {
+  return n && (n.autor || n.fecha) ? "Escrita por " + (n.autor || "un administrador") + (n.fecha ? " · " + n.fecha.slice(0, 16) : "") : "";
+}
+
+function mostrarNotaAdmin(n) {
+  if (!n || !String(n.texto || "").trim()) return;
+  $("notaAdminModalTexto").textContent = n.texto;
+  $("notaAdminModalPie").textContent = pieNotaAdmin(n);
+  $("modalNotaAdmin").classList.add("is-open");
+  setTimeout(() => { const b = document.querySelector("#modalNotaAdmin .modal__foot button"); if (b) b.focus(); }, 50);
+}
+
+function pintarNotaAdmin(n) {
+  notaAdminGuardada = n || { texto: "", mostrar: true };
+  $("notaAdminTexto").value = notaAdminGuardada.texto || "";
+  $("notaAdminMostrar").checked = notaAdminGuardada.texto ? notaAdminGuardada.mostrar !== false : true;
+  contarNotaAdmin();
+  const st = $("notaAdminStatus");
+  if (!notaAdminGuardada.texto) setStatus(st, "No hay ninguna nota guardada.", "hint");
+  else setStatus(st, pieNotaAdmin(notaAdminGuardada) + (notaAdminGuardada.mostrar ? " · se muestra a todos al ingresar." : " · guardada sin mostrar."), "hint");
+}
+
+function contarNotaAdmin() {
+  const largo = $("notaAdminTexto").value.length;
+  $("notaAdminLargo").textContent = largo ? largo + " / 3000" : "";
+}
+
+function cargarNotaAdmin() {
+  if (!usuarioActual || !usuarioActual.admin) { setStatus($("notaAdminStatus"), "Solo un administrador puede ver esta sección.", "hint msg-error"); return; }
+  setStatus($("notaAdminStatus"), "Cargando…", "hint");
+  runJson("obtenerNotaAdmin")
+    .then(r => pintarNotaAdmin(r.nota))
+    .catch(err => setStatus($("notaAdminStatus"), msgErr(err), "hint msg-error"));
+}
+
+async function guardarNotaAdmin(texto, mostrar, boton) {
+  const st = $("notaAdminStatus");
+  boton.disabled = true;
+  boton.classList.add("is-loading");
+  try {
+    const r = await runJson("guardarNotaAdmin", { texto: texto, mostrar: mostrar });
+    pintarNotaAdmin(r.nota);
+    toast(texto.trim() ? (r.nota.mostrar ? "Nota guardada: la van a ver todos al ingresar." : "Nota guardada sin mostrar.") : "Nota borrada.", "ok");
+  } catch (err) {
+    setStatus(st, msgErr(err), "hint msg-error");
+  } finally {
+    boton.disabled = false;
+    boton.classList.remove("is-loading");
+  }
+}
+
+$("notaAdminTexto").addEventListener("input", contarNotaAdmin);
+$("btnGuardarNotaAdmin").addEventListener("click", e => guardarNotaAdmin($("notaAdminTexto").value, $("notaAdminMostrar").checked, e.currentTarget));
+$("btnVerNotaAdmin").addEventListener("click", () => {
+  const texto = $("notaAdminTexto").value;
+  if (!texto.trim()) { setStatus($("notaAdminStatus"), "Escribí algo para ver cómo queda.", "hint msg-error"); return; }
+  mostrarNotaAdmin({ texto: texto, autor: usuarioActual ? usuarioActual.nombre || usuarioActual.usuario : "", fecha: "" });
+});
+$("btnBorrarNotaAdmin").addEventListener("click", async e => {
+  const boton = e.currentTarget;
+  if (!$("notaAdminTexto").value.trim() && !(notaAdminGuardada && notaAdminGuardada.texto)) return;
+  if (!(await confirmar("Borrar la nota", "La nota se borra y deja de aparecer al ingresar.", "Borrar"))) return;
+  guardarNotaAdmin("", false, boton);
+});
+
+</script>

@@ -8,7 +8,7 @@ description: "Conciliación bancaria y de inversiones en Tesorería: cruzar el r
 ## Cómo funciona en la app
 
 Una conciliación cruza, para **una cuenta y un período**, los movimientos del banco con los
-registros propios (`Código.gs`, sección "Conciliación bancaria"; `Index.html`, `emparejar`).
+registros propios (`Código.gs`, sección "Conciliación bancaria"; `Js04_ConciliacionReportes.html`, `emparejar`).
 
 - **Banco:** movimientos del resumen cargado (`Origen = Resumen`) o de un extracto leído desde
   archivo (no se guardan en Movimientos; sus claves quedan en la columna `Extracto`).
