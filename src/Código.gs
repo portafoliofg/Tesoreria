@@ -160,11 +160,28 @@ function doGet(e) {
   if (e && e.parameter && e.parameter.cal) return feedCalendario_(e.parameter.cal);
   // Cheques para Excel / Power Query (ExcelCheques.gs): ?xls=<enlace secreto>&tipo=cartera|emitidos.
   if (e && e.parameter && e.parameter.xls) return feedExcelCheques_(e.parameter.xls, e.parameter.tipo);
-  return HtmlService.createHtmlOutputFromFile('Index')
+  return HtmlService.createHtmlOutput(armarIndex_())
     .setTitle('Tesorería · Andrés Sammartino')
     .setFaviconUrl('https://bgpsammar.com/logo-as-64.png')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+/**
+ * Arma la página a partir de Index.html y sus partes. Index.html es el esqueleto: cada línea
+ * <!--incluir:Nombre--> se reemplaza por el archivo Nombre.html (Estilos, Vistas, Modales y el
+ * JavaScript en Js01_… a Js11_…). Las partes Js* traen <script> en la primera línea y </script>
+ * en la última solo para que el editor las coloree: se quitan, y todo el código queda en un único
+ * <script> como antes (las funciones de una parte se pueden usar desde cualquier otra).
+ * Para probar en la PC sin Apps Script: herramientas/armar-index.ps1 hace lo mismo.
+ */
+function armarIndex_() {
+  const leer = nombre => HtmlService.createHtmlOutputFromFile(nombre).getContent();
+  return leer('Index').replace(/^<!--incluir:(\w+)-->$/gm, (_, nombre) => {
+    const c = leer(nombre);
+    if (/^Js/.test(nombre)) return c.replace(/^<script>\r?\n/, '').replace(/\r?\n<\/script>\s*$/, '');
+    return c.replace(/\r?\n$/, '');
+  });
 }
 
 /**
@@ -212,7 +229,7 @@ function autorizarPermisos() {
 // ======================= Punto de entrada =======================
 
 // Versión publicada: el workflow de GitHub (apps-script.yml) cambia el marcador por el commit en
-// este archivo y en Index.html. Una pestaña abierta desde antes de una publicación sigue con la
+// este archivo y en Js03_Vistas.html (las partes de Index.html). Una pestaña abierta desde antes de una publicación sigue con la
 // pantalla vieja (pero ya habla con este servidor): compara su versión con esta y avisa que recargue.
 const VERSION_APP = '__VERSION_APP__';
 
@@ -2948,7 +2965,7 @@ function importeANumero(s) {
 }
 
 // Plata que va o vuelve de un broker o ALYC: inversión o financiamiento propio, no un
-// ingreso ni un gasto. Misma lista que CONTRAPARTES_FINANCIERAS en Index.html.
+// ingreso ni un gasto. Misma lista que CONTRAPARTES_FINANCIERAS en el JavaScript de la página (src/Js*.html).
 const CONTRAPARTES_FINANCIERAS_ = ['cocos capital', 'valores', 'alyc', 'balanz', 'invertir online', 'bull market', 'allaria', 'adcap', 'portfolio personal'];
 
 function esMovimientoFinanciero_(f) {

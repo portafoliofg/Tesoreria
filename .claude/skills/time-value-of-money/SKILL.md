@@ -8,7 +8,7 @@ description: "Tasas y valor del dinero en el tiempo con las convenciones de Teso
 ## Convenciones de la app (respetarlas siempre)
 
 - **TNA con interés simple sobre 365 días.** Es como se informa en Argentina y como calcula toda
-  la app (`src/Index.html`): `interés = capital × TNA × días ÷ 365`. Nunca 360 días.
+  la app (`src/Js*.html`): `interés = capital × TNA × días ÷ 365`. Nunca 360 días.
 - **Días corridos** entre dos fechas (`diasEntre`), no hábiles.
 - **Porcentajes guardados como fracción** (0,35 = 35 %) y mostrados con `pctTexto`.
 - **Pesos y dólares no se mezclan.** Los cheques en dólares (Moneda empieza con "US") quedan

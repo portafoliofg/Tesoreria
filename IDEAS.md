@@ -38,6 +38,9 @@ ni su enlace en `docs/index.html`.
   índice, y se compara con "siempre mejor", una regla de tendencia y el puntaje propio (con margen de error).
 - **Filtros por columna** como Excel en todas las tablas, **Posición al** (31/12) y **Parte del día**
   para WhatsApp (4 imágenes).
+- **Index.html dividido**: `src/Index.html` es el esqueleto y `armarIndex_()` (Código.gs) le suma Estilos, Vistas,
+  Modales y el JavaScript en `Js01_…` a `Js11_…` (un solo `<script>` al armar). Para probar en la PC:
+  `herramientas/armar-index.ps1`.
 
 Pendiente de estas: respuesta rápida de Amaroki "¿me conviene rescatar o negociar?".
 
@@ -48,4 +51,3 @@ Pendiente de estas: respuesta rápida de Amaroki "¿me conviene rescatar o negoc
 - Amaroki: entender repreguntas ("¿y en noviembre?") sin Gemini; más respuestas rápidas (deuda en bolsa, ALYC más barata, ingresos y egresos del mes).
 - Salida de cheques desde el archivo del banco (Excel / CSV / PDF) en vez de foto.
 - Importar saldos desde el extracto del banco.
-- Dividir `src/Index.html` en varios archivos.
