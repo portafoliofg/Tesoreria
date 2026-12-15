@@ -14,6 +14,7 @@ async function cargarRevision(forzar, silencioso) {
     rvDatos = await runJson("obtenerRevision", {});
     revCargada = true;
     rvPintarCuenta();
+    if (silencioso) rvBcraQuizasAbrir();
     if (!silencioso || document.querySelector("#vista-revision.active")) renderRevision();
   } catch (err) {
     if (!silencioso) box.replaceChildren(nodoError("No se pudo hacer la revisión: " + msgErr(err)));
@@ -73,9 +74,9 @@ function renderRevision() {
     card.style.setProperty("--tono", RV_TONO[g.nivel] || "var(--accent)");
     const head = el("div", "rv-head");
     head.append(el("h3", null, g.titulo), el("span", "rv-num", String(g.items.length)));
-    const ir = el("button", "secondary rv-ir", "Ir a la sección");
+    const ir = el("button", "secondary rv-ir", g.id === "bcraCheques" ? "Corregir" : "Ir a la sección");
     ir.type = "button";
-    ir.addEventListener("click", () => mostrarVista(g.vista));
+    ir.addEventListener("click", () => g.id === "bcraCheques" ? rvBcraAbrir() : mostrarVista(g.vista));
     head.append(ir);
     card.append(head);
     const lista = el("ul", "rv-lista");
@@ -167,6 +168,121 @@ $("rvDeshacer").addEventListener("click", async () => {
     cargarRevision(true);
   } catch (err) {
     toast("No se pudo: " + msgErr(err), "error");
+  }
+});
+
+// ----- Rechazados según el BCRA: cuadro al entrar -----
+// La lectura del BCRA (cada mañana o con «Consultar el BCRA ahora») encuentra cheques que el BCRA informa
+// rechazados y en la app tienen otro estado. Al entrar se abre este cuadro para corregirlos en un clic.
+// «Recordar mañana» lo calla hasta el día siguiente en este navegador (salvo que aparezca uno nuevo).
+const RV_BCRA_POSPONER = "rvBcraPosponer";
+
+function rvBcraItems() {
+  const g = rvDatos && rvDatos.grupos.find(x => x.id === "bcraCheques");
+  return g ? g.items : [];
+}
+
+function rvBcraQuizasAbrir() {
+  const items = rvBcraItems();
+  if (!items.length || $("modalBcraRech").classList.contains("is-open")) return;
+  let pos = null;
+  try { pos = JSON.parse(localStorage.getItem(RV_BCRA_POSPONER) || "null"); } catch (e) {}
+  if (pos && pos.hoy === hoyIso() && items.every(it => pos.k.indexOf(it.k) >= 0)) return;
+  rvBcraAbrir();
+}
+
+function rvBcraAbrir() {
+  renderBcraRech();
+  setStatus($("bcrStatus"), "", "hint");
+  abrirModal("modalBcraRech");
+}
+
+function renderBcraRech() {
+  const items = rvBcraItems();
+  const box = $("bcrBox");
+  box.replaceChildren();
+  $("bcrSub").textContent = items.length + " cheque(s) que en la app figuran con otro estado" + (rvDatos.bcraFecha ? " · lectura del BCRA: " + rvDatos.bcraFecha : "");
+  $("bcrTodos").hidden = !items.some(it => it.bcra && it.bcra.seguro);
+  if (!items.length) { box.append(el("p", "hint", "No queda ninguno para corregir.")); return; }
+  box.append(el("p", "hint", "«Seguro»: el BCRA informa rechazado un cheque de ese librador con el mismo número. «Posible»: el número no coincide pero sí el importe y la fecha; revisalo antes de marcarlo."));
+  const lista = el("ul", "rv-lista");
+  items.forEach(it => {
+    const li = el("li", "rv-item");
+    const txt = el("div", "rv-txt");
+    const tit = el("div", "rv-titulo", it.texto + " ");
+    tit.append(pill(it.bcra && it.bcra.seguro ? "Seguro" : "Posible", it.bcra && it.bcra.seguro ? "pill-egr" : "pill-alerta"));
+    txt.append(tit, el("div", "dt-sub", it.detalle));
+    li.append(txt, el("div", "rv-imp", rvImporte(it)));
+    const marcar = el("button", "rv-ignorar", "Marcar como rechazado");
+    marcar.type = "button";
+    marcar.addEventListener("click", () => rvBcraMarcar([it]));
+    const no = el("button", "secondary rv-ignorar", "No es este");
+    no.type = "button";
+    no.title = "El cheque no está rechazado: no volver a mostrarlo";
+    no.addEventListener("click", async () => { await rvIgnorar(it, no); renderBcraRech(); });
+    li.append(marcar, no);
+    lista.append(li);
+  });
+  box.append(lista);
+}
+
+/** Pasa los cheques a Rechazado con la fecha de rechazo del BCRA (la acción de siempre, queda en Auditoría). */
+async function rvBcraMarcar(items) {
+  const st = $("bcrStatus");
+  let hechos = 0;
+  for (const it of items) {
+    setStatus(st, "Marcando " + (hechos + 1) + " de " + items.length + "…", "hint");
+    const c = it.cheque;
+    try {
+      const res = await runJson("actualizarEstadoCheque", { id: c.id, banco: c.banco, numero: c.numero, tipo: c.tipo, estado: "Rechazado", fechaDebito: it.bcra.fechaRechazo || "" });
+      hechos++;
+      // Los datos ya cargados en la página quedan al día sin volver a traerlos.
+      (typeof chequesDatos !== "undefined" ? chequesDatos : []).forEach(f => {
+        const mismo = c.id ? f["ID Planilla"] === c.id : f["N° de Cheque"] === c.numero && normalizar(f["Banco"] || "") === normalizar(c.banco);
+        if (mismo) { f["Estado"] = res.estado; f["Fecha de Débito"] = res.fechaDebito; }
+      });
+      rvDatos.grupos.forEach(g => { g.items = g.items.filter(x => x.k !== it.k); });
+    } catch (err) {
+      setStatus(st, "No se pudo marcar el N° " + c.numero + ": " + msgErr(err), "hint msg-error");
+      break;
+    }
+  }
+  if (hechos && /^Marcando/.test($("bcrStatus").textContent)) setStatus($("bcrStatus"), "", "hint");
+  if (hechos) {
+    toast(hechos === 1 ? "Cheque marcado como rechazado. Ya está en el seguimiento de rechazados." : hechos + " cheques marcados como rechazados.", "ok");
+    if (typeof actualizarCuentaRechazados === "function") actualizarCuentaRechazados();
+    // Ahora entran en «Cheques rechazados sin resolver».
+    cargarRevision(true, !document.querySelector("#vista-revision.active"));
+  }
+  rvPintarCuenta();
+  if (document.querySelector("#vista-revision.active")) renderRevision();
+  renderBcraRech();
+  if (!rvBcraItems().length) setTimeout(() => cerrarModal("modalBcraRech"), 900);
+}
+
+$("bcrTodos").addEventListener("click", () => {
+  const seguros = rvBcraItems().filter(it => it.bcra && it.bcra.seguro);
+  if (seguros.length && confirm("¿Marcar " + seguros.length + " cheque(s) como rechazados con la fecha que informa el BCRA?")) rvBcraMarcar(seguros);
+});
+$("bcrMasTarde").addEventListener("click", () => {
+  try { localStorage.setItem(RV_BCRA_POSPONER, JSON.stringify({ hoy: hoyIso(), k: rvBcraItems().map(it => it.k) })); } catch (e) {}
+  cerrarModal("modalBcraRech");
+});
+$("rvBcra").addEventListener("click", async () => {
+  const b = $("rvBcra");
+  b.disabled = true;
+  b.classList.add("is-loading");
+  toast("Consultando el BCRA… puede tardar un minuto.");
+  try {
+    const res = await runJson("revisarBcraAhora", {});
+    toast("BCRA: " + res.consultados + " librador(es) consultado(s), " + res.discrepancias + " cheque(s) con estado distinto.", res.discrepancias ? "error" : "ok");
+    await cargarRevision(true);
+    if (rvBcraItems().length) rvBcraAbrir();
+  } catch (err) {
+    toast("No se pudo consultar el BCRA: " + msgErr(err), "error");
+  } finally {
+    b.disabled = false;
+    b.classList.remove("is-loading");
   }
 });
 </script>

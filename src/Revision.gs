@@ -13,6 +13,7 @@
  *  - Anticipos sin aplicar: cuentas de anticipos con saldo a favor que lleva más de N días sin factura.
  *  - Lo que vence hoy o el próximo día hábil: cheques emitidos, compromisos y facturas.
  *  - Rechazos nuevos en el BCRA de libradores con cheques en cartera (lo revisa la corrida de la mañana).
+ *  - Cheques que el BCRA informa rechazados y en la app tienen otro estado (en cartera, depositado…).
  *  - Cheques rechazados sin resolver (estado Rechazado y su seguimiento en la hoja Rechazos no está
  *    Reemplazado, Cobrado ni Incobrable): sin gestionar, más de 15 días sin novedades o próximo paso vencido.
  *
@@ -71,6 +72,7 @@ function revImporte_(n, moneda) {
 }
 
 const REV_GRUPOS = [
+  { id: 'bcraCheques', titulo: 'Rechazados según el BCRA (en la app figuran con otro estado)', nivel: 'alto', vista: 'cheques' },
   { id: 'bcra', titulo: 'Rechazos nuevos en el BCRA', nivel: 'alto', vista: 'cheques' },
   { id: 'rechazados', titulo: 'Cheques rechazados sin resolver', nivel: 'alto', vista: 'cheques' },
   { id: 'negativo', titulo: 'Cuentas en negativo', nivel: 'alto', vista: 'flujo' },
@@ -255,6 +257,22 @@ function calcularRevision_(hoy, conFacturas) {
       importe: saldo, moneda: cta['Moneda'] === 'USD' ? 'USD' : 'Pesos', fecha: masViejo });
   });
 
+  // ----- Cheques que el BCRA informa rechazados y en la app tienen otro estado (los encuentra la lectura del BCRA) -----
+  const CERRADOS_CH = ['rechazado', 'anulado', 'devolucion', 'caducado'];
+  revJson_(PROP_REV_BCRA_DISCREP, []).forEach(x => {
+    if (!x) return;
+    const c = cheques.find(ch => (x.id && ch['ID Planilla'] === x.id) || (!x.id && ch['N° de Cheque'] === x.numero && claveTexto(ch['Banco']) === claveTexto(x.banco)));
+    if (!c || CERRADOS_CH.indexOf(claveTexto(c['Estado'])) >= 0) return;
+    agregar('bcraCheques', { k: 'bch|' + (x.id || x.banco + '|' + x.numero) + '|' + x.fechaRechazo,
+      texto: 'N° ' + x.numero + ' · ' + x.banco + ' · ' + x.titular,
+      detalle: (x.seguro ? 'El BCRA lo informa rechazado' : 'Posible: el BCRA informa rechazado el N° ' + x.numeroBcra + ' por el mismo importe') +
+        (x.fechaRechazo ? ' el ' + x.fechaRechazo : '') + (x.causal ? ' (' + x.causal + ')' : '') + (x.pagadoEl ? ', pagado el ' + x.pagadoEl : '') +
+        '. En la app está ' + (c['Estado'] || 'sin estado') + '.',
+      importe: x.importe, moneda: x.moneda, fecha: revIso_(x.fechaRechazo),
+      cheque: { id: c['ID Planilla'] || '', banco: c['Banco'] || '', numero: c['N° de Cheque'] || '', tipo: c['Tipo'] || '', estado: c['Estado'] || '' },
+      bcra: { seguro: x.seguro, fechaRechazo: x.fechaRechazo, causal: x.causal, numeroBcra: x.numeroBcra, montoBcra: x.montoBcra, entidad: x.entidad, pagadoEl: x.pagadoEl } });
+  });
+
   // ----- Cheques rechazados sin resolver (los mismos criterios que la ventana de Rechazados) -----
   const segs = {};
   try { leerFilas_(SHEET_RECHAZOS, HEADERS_RECHAZOS).forEach(s => { if (s['Clave Cheque']) segs[s['Clave Cheque']] = s; }); } catch (e) {}
@@ -295,7 +313,8 @@ function calcularRevision_(hoy, conFacturas) {
 /** Acción obtenerRevision: la revisión de hoy, la última corrida de la mañana y si el activador está prendido. */
 function obtenerRevision_(d, u) {
   const r = calcularRevision_(ahoraLocal().hoy, tieneAccesoFacturas_(u));
-  return Object.assign({ ok: true, ultima: revJson_(PROP_REV_ULTIMA, null), automatico: avisosActivos(), admin: esAdmin_(u) }, r);
+  return Object.assign({ ok: true, ultima: revJson_(PROP_REV_ULTIMA, null), automatico: avisosActivos(), admin: esAdmin_(u),
+    bcraFecha: propiedades_().getProperty(PROP_REV_BCRA_DISCREP + '_FECHA') || '' }, r);
 }
 
 /** d: {k, deshacer}. Ignorar saca el renglón de la revisión para todos; deshacer = volver a mostrar todos. */
@@ -338,52 +357,112 @@ function guardarConfigRevision_(d, u) {
 }
 
 /**
- * Rechazos nuevos en el BCRA: para cada librador con cheques en cartera (CUIT del cheque, o de la hoja
- * Libradores por titular), compara la cantidad de rechazos informados con la de la última vez. La primera
- * vez que se ve un CUIT solo se anota (no avisa). Devuelve la lista de novedades de hoy.
+ * Lectura del BCRA sobre los cheques de terceros, por librador (CUIT del cheque, o de la hoja Libradores
+ * por titular). Revisa los cheques abiertos (en cartera o custodia) y los depositados o acreditados con
+ * fecha de pago de los últimos REV_DIAS_DEPOSITADOS días (un rechazo puede llegar después del depósito).
+ *  1) Rechazos nuevos: compara la cantidad de rechazos informados con la de la última vez. La primera
+ *     vez que se ve un CUIT solo se anota (no avisa).
+ *  2) Estado distinto: si el BCRA informa rechazado un cheque de ese librador con el mismo número (sin
+ *     ceros a la izquierda), y en la app no está Rechazado, queda en REVISION_BCRA_DISCREP. Si el número
+ *     no coincide pero el importe sí (al centavo) y el rechazo es de cerca de la fecha de pago, queda
+ *     como "posible". La app lo muestra en la revisión y en un cuadro al entrar, para corregirlo.
+ * Devuelve {novedades, discrepancias, consultados}.
  */
+const PROP_REV_BCRA_DISCREP = 'REVISION_BCRA_DISCREP';
+const REV_DIAS_DEPOSITADOS = 120;
+
 function revisarBcraCartera_(hoy) {
   const cuitPorTitular = {};
   try {
     leerFilas_(SHEET_LIBRADORES, HEADERS_LIBRADORES).forEach(f => { if (f['Clave'] && f['CUIT']) cuitPorTitular[f['Clave']] = soloDigitos(f['CUIT']); });
   } catch (e) {}
+  const desde = sumarDias(hoy, -REV_DIAS_DEPOSITADOS);
   const porCuit = {};
   leerFilas_(SHEET_CHEQUES, HEADERS_CHEQUES).forEach(c => {
-    if (c['Tipo'] === 'Emitido' || c['Conciliación'] || ESTADOS_ABIERTOS_SRV.indexOf(claveTexto(c['Estado'])) < 0) return;
+    if (c['Tipo'] === 'Emitido') return;
+    const est = claveTexto(c['Estado']);
+    const abierto = !c['Conciliación'] && ESTADOS_ABIERTOS_SRV.indexOf(est) >= 0;
+    const cobrado = (est === 'depositado' || est === 'acreditado') && revIso_(c['Fecha de Pago']) >= desde;
+    if (!abierto && !cobrado) return;
     const clave = claveTexto(c['Titular']).replace(/\s+/g, ' ');
     const cuit = soloDigitos(c['CUIT']) || cuitPorTitular[clave] || '';
     if (!bcraCuitValido_(cuit)) return;
-    const x = porCuit[cuit] = porCuit[cuit] || { titular: c['Titular'], cheques: 0, enCartera: 0 };
-    x.cheques++;
-    if (c['Moneda'] !== 'USD') x.enCartera += Math.abs(importeANumero(c['Importe']));
+    const x = porCuit[cuit] = porCuit[cuit] || { titular: c['Titular'], cheques: 0, enCartera: 0, lista: [] };
+    x.lista.push(c);
+    if (abierto) {
+      x.cheques++;
+      if (c['Moneda'] !== 'USD') x.enCartera += Math.abs(importeANumero(c['Importe']));
+    }
   });
-  const cuits = Object.keys(porCuit).slice(0, REV_MAX_BCRA);
-  if (!cuits.length) return [];
+  // Primero los libradores con más plata en juego.
+  const cuits = Object.keys(porCuit).sort((a, b) => porCuit[b].enCartera - porCuit[a].enCartera).slice(0, REV_MAX_BCRA);
+  const p = propiedades_();
+  if (!cuits.length) { p.setProperty(PROP_REV_BCRA_DISCREP, '[]'); return { novedades: [], discrepancias: [], consultados: 0 }; }
   const resultados = {};
   for (let i = 0; i < cuits.length; i += BCRA_MAX_POR_PEDIDO) Object.assign(resultados, bcraConsultar_(cuits.slice(i, i + BCRA_MAX_POR_PEDIDO)));
+
   const vistos = revJson_(PROP_REV_BCRA, {});
-  const novedades = [];
-  cuits.forEach(c => {
-    const r = resultados[c];
+  const novedades = [], discrepancias = [];
+  const sinCeros = s => sinCerosIzq_(soloDigitos(s));
+  cuits.forEach(cuit => {
+    const r = resultados[cuit];
     if (!r || r.nivel === 'error' || r.incompleto) return;
+    const x = porCuit[cuit];
     const ahora = r.rechazos.total;
-    if (vistos[c] != null && ahora > vistos[c]) {
-      novedades.push({ cuit: c, titular: porCuit[c].titular, nombre: r.nombre, antes: vistos[c], ahora: ahora, sinPagar: r.rechazos.sinPagar,
-        cheques: porCuit[c].cheques, enCartera: porCuit[c].enCartera, fecha: hoy });
+    if (x.cheques && vistos[cuit] != null && ahora > vistos[cuit]) {
+      novedades.push({ cuit: cuit, titular: x.titular, nombre: r.nombre, antes: vistos[cuit], ahora: ahora, sinPagar: r.rechazos.sinPagar,
+        cheques: x.cheques, enCartera: x.enCartera, fecha: hoy });
     }
-    vistos[c] = ahora;
+    vistos[cuit] = ahora;
+    // Cada cheque de la app contra el detalle de rechazos del librador.
+    (r.detalle || []).forEach(rech => {
+      const num = sinCeros(rech.numero);
+      let c = num ? x.lista.find(ch => sinCeros(ch['N° de Cheque']) === num) : null;
+      let seguro = !!c;
+      if (!c) {
+        c = x.lista.find(ch => Math.abs(Math.abs(importeANumero(ch['Importe'])) - Number(rech.monto)) < 0.01 &&
+          rech.iso && revIso_(ch['Fecha de Pago']) && Math.abs(revDias_(revIso_(ch['Fecha de Pago']), rech.iso)) <= 15);
+        seguro = false;
+      }
+      if (!c || discrepancias.some(dd => dd.id === (c['ID Planilla'] || '') && dd.numero === c['N° de Cheque'] && dd.banco === c['Banco'])) return;
+      discrepancias.push({
+        id: c['ID Planilla'] || '', banco: c['Banco'] || '', numero: c['N° de Cheque'] || '', tipo: c['Tipo'] || '', titular: c['Titular'] || '',
+        cuit: cuit, importe: Math.abs(importeANumero(c['Importe'])), moneda: c['Moneda'] === 'USD' ? 'USD' : 'Pesos', fechaPago: c['Fecha de Pago'] || '',
+        estado: c['Estado'] || '', seguro: seguro, numeroBcra: rech.numero, montoBcra: Number(rech.monto) || 0, fechaRechazo: rech.fecha || '',
+        causal: String(rech.causal || '').substring(0, 60), entidad: String(rech.entidad || '').substring(0, 60), pagadoEl: rech.pago || '', visto: hoy
+      });
+    });
   });
-  // Solo se recuerdan los CUIT que hoy están en cartera (así la propiedad no crece sin límite).
+  // Solo se recuerdan los CUIT que hoy se revisan (así la propiedad no crece sin límite).
   const nuevos = {};
   cuits.forEach(c => { if (vistos[c] != null) nuevos[c] = vistos[c]; });
-  const p = propiedades_();
   p.setProperty(PROP_REV_BCRA, JSON.stringify(nuevos));
   if (novedades.length) {
     const limite = sumarDias(hoy, -REV_DIAS_NOVEDAD_BCRA);
     const todas = revJson_(PROP_REV_BCRA_NOV, []).filter(n => n && n.fecha >= limite).concat(novedades).slice(-30);
     p.setProperty(PROP_REV_BCRA_NOV, JSON.stringify(todas));
   }
-  return novedades;
+  // Los seguros primero; si no entra en una propiedad (9 KB), se dejan los de más importe.
+  let guardar = discrepancias.sort((a, b) => (b.seguro - a.seguro) || (b.importe - a.importe));
+  while (guardar.length && JSON.stringify(guardar).length > 8500) guardar = guardar.slice(0, -1);
+  p.setProperty(PROP_REV_BCRA_DISCREP, JSON.stringify(guardar));
+  p.setProperty(PROP_REV_BCRA_DISCREP + '_FECHA', ahoraTexto_());
+  return { novedades: novedades, discrepancias: guardar, consultados: cuits.length };
+}
+
+/** Acción revisarBcraAhora: hace ya la lectura del BCRA de la mañana (puede tardar un minuto). */
+function revisarBcraAhora_(d, u) {
+  // Sin el lock general (la consulta tarda y frenaría a los demás): una marca en la caché evita dos a la vez.
+  const cache = CacheService.getScriptCache();
+  if (cache.get('bcra_revisando')) return { ok: false, error: 'Ya hay una consulta al BCRA en curso. Probá en un minuto.' };
+  cache.put('bcra_revisando', '1', 300);
+  try {
+    const r = revisarBcraCartera_(ahoraLocal().hoy);
+    registrar_(u, 'Revisión del día', 'Consulta al BCRA de ' + r.consultados + ' librador(es): ' + r.discrepancias.length + ' cheque(s) con estado distinto', '', '', '');
+    return { ok: true, consultados: r.consultados, discrepancias: r.discrepancias.length, novedades: r.novedades.length };
+  } finally {
+    cache.remove('bcra_revisando');
+  }
 }
 
 /** Texto de WhatsApp con el resumen de la revisión; '' si no hay nada. */
@@ -438,7 +517,7 @@ function revisionDeLaManana_(usuarios, ahora) {
   // Se marca antes de mandar: si algo falla, no se repite cada hora.
   p.setProperty(PROP_REV_ULTIMA, JSON.stringify({ fecha: ahora.hoy, hora: ahoraTexto_(), estado: 'en curso' }));
   let novedades = [], errBcra = '';
-  try { novedades = revisarBcraCartera_(ahora.hoy); } catch (e) { errBcra = e.message; console.error('Revisión del día, BCRA: ' + e.message); }
+  try { novedades = revisarBcraCartera_(ahora.hoy).novedades; } catch (e) { errBcra = e.message; console.error('Revisión del día, BCRA: ' + e.message); }
   const conFac = calcularRevision_(ahora.hoy, true);
   const sinFac = calcularRevision_(ahora.hoy, false);
   const resumen = {};

@@ -379,6 +379,7 @@ const ACCIONES = {
   ignorarRevision: (d, u) => ignorarRevision_(d, u),
   guardarConfigRevision: (d, u) => guardarConfigRevision_(d, u),
   probarRevision: (d, u) => probarRevision_(d, u),
+  revisarBcraAhora: (d, u) => revisarBcraAhora_(d, u),
   // ASISTENTE: chat con Gemini (Asistente.gs). Si se borra ese archivo, borrar también esta línea.
   asistente: (d, u) => typeof asistente_ === 'function' ? asistente_(d, u) : { ok: false, error: 'El asistente no está instalado.' },
   // MERCADOS: pronóstico de acciones, solo para el dueño (Mercados.gs). Si se borra ese archivo, borrar también esta línea.

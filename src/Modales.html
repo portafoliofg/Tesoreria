@@ -1516,6 +1516,23 @@
 <div id="areaImpresion"></div>
 <div class="toasts" id="toasts" aria-live="polite"><div class="cola-drive" id="colaDrive" role="status" hidden></div></div>
 
+<!-- ===================== MODAL: RECHAZADOS SEGÚN EL BCRA (Revision.gs) ===================== -->
+<!-- Se abre solo al entrar si la lectura del BCRA encontró cheques rechazados que en la app tienen otro estado. -->
+<div class="modal-overlay" id="modalBcraRech">
+  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="bcrTitulo">
+    <div class="modal__head">
+      <div><h3 id="bcrTitulo">El BCRA informa cheques rechazados</h3><div class="sub-dato" id="bcrSub">En la app figuran con otro estado</div></div>
+      <button class="modal__close" data-cerrar="modalBcraRech" type="button" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal__body"><div id="bcrBox"></div></div>
+    <div class="modal__foot">
+      <span id="bcrStatus" class="hint"></span>
+      <button class="secondary" id="bcrMasTarde" type="button">Recordar mañana</button>
+      <button id="bcrTodos" type="button">Marcar los seguros como rechazados</button>
+    </div>
+  </div>
+</div>
+
 <!-- ===================== PANEL: APARIENCIA ===================== -->
 <div class="tema-panel" id="panelTema" role="dialog" aria-label="Apariencia">
   <div class="tp-head">
