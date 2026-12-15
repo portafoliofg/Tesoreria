@@ -25,7 +25,7 @@ function setStatus(node, text, cls) {
 }
 
 // ---------------- Navegación ----------------
-const vistas = ["inicio", "cargar", "pedidos", "transferencias", "cheques", "inversiones", "compromisos", "mensuales", "tarjetas", "planes", "efectivo", "anticipos", "facturas", "estructura", "analisis", "flujo", "estadisticas", "mercados", "cuentas", "conciliacion", "reportes", "alertas", "auditoria", "usuarios", "notas"];
+const vistas = ["inicio", "cargar", "pedidos", "transferencias", "cheques", "inversiones", "compromisos", "mensuales", "tarjetas", "planes", "efectivo", "anticipos", "revision", "facturas", "estructura", "analisis", "flujo", "estadisticas", "mercados", "cuentas", "conciliacion", "reportes", "alertas", "auditoria", "usuarios", "notas"];
 document.querySelectorAll(".nav-item").forEach(btn => {
   btn.addEventListener("click", () => mostrarVista(btn.dataset.vista));
 });
@@ -57,6 +57,7 @@ function mostrarVista(nombre) {
   if (nombre === "pedidos") cargarPedidos(false);
   if (nombre === "facturas") cargarFacturas(false);
   if (nombre === "anticipos") cargarAnticipos(false);
+  if (nombre === "revision") cargarRevision(false);
   if (nombre === "estructura") cargarEstructura(false);
   else { estrGuardarRubrosYa(); if (estrPanel) estrCerrarPanel(); }
   if (nombre === "reportes") prepararVistaReportes();

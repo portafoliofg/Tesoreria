@@ -1,0 +1,157 @@
+<script>
+// ======================= Revisión del día (Revision.gs) =======================
+// Lo calcula el servidor; acá solo se muestra, se ignora un renglón o se cambia la configuración.
+var revCargada = false;   // var: limpiarDatosEnPantalla (definida antes) los vacía
+var rvDatos = null;
+
+const RV_TONO = { alto: "var(--bad)", medio: "var(--warn)", bajo: "var(--accent)", info: "var(--ok)" };
+
+/** silencioso: solo actualiza el número del menú (lo llama Inicio al entrar). */
+async function cargarRevision(forzar, silencioso) {
+  const box = $("revisionBox");
+  if (!silencioso && (!revCargada || forzar)) box.replaceChildren(nodoCargando());
+  try {
+    rvDatos = await runJson("obtenerRevision", {});
+    revCargada = true;
+    rvPintarCuenta();
+    if (!silencioso || document.querySelector("#vista-revision.active")) renderRevision();
+  } catch (err) {
+    if (!silencioso) box.replaceChildren(nodoError("No se pudo hacer la revisión: " + msgErr(err)));
+  }
+}
+
+/** Renglones que piden algo (lo que vence mañana es solo informativo y no cuenta). */
+function rvPendientes() {
+  if (!rvDatos) return 0;
+  return rvDatos.grupos.filter(g => g.nivel !== "info").reduce((a, g) => a + g.items.length, 0);
+}
+
+function rvPintarCuenta() {
+  const n = rvPendientes();
+  const b = $("navRevisionCuenta");
+  b.hidden = !n;
+  b.textContent = n > 99 ? "99+" : String(n);
+}
+
+function rvImporte(it) {
+  if (!it.importe) return "";
+  return it.moneda === "USD" ? "U$S " + formatMonto(Math.abs(it.importe)) : formatImporte(it.importe);
+}
+
+function renderRevision() {
+  const d = rvDatos;
+  const box = $("revisionBox");
+  box.replaceChildren();
+  $("rvConfigBtn").hidden = !d.admin;
+
+  // Estado de la corrida de la mañana.
+  const u = d.ultima;
+  let estado = "";
+  if (!d.automatico) estado = "El envío automático está apagado (Alertas → Configuración): la revisión no corre sola ni manda WhatsApp. Igual se puede mirar acá.";
+  else if (u && u.fecha === d.hoy && u.estado === "lista") estado = "Revisión de la mañana: " + u.hora + (u.enviados ? " · enviada por WhatsApp a " + u.enviados + " usuario(s)" : "") + (u.errorBcra ? " · el BCRA no respondió" : "") + ".";
+  else if (u && u.fecha === d.hoy) estado = "La revisión de la mañana está en curso.";
+  else estado = "La revisión de la mañana corre todos los días desde las " + d.config.hora + " h" + (u ? " (la última fue el " + isoADma(u.fecha) + ")" : "") + ".";
+  if (d.ignorados) estado += " Hay " + d.ignorados + " renglón(es) ignorado(s).";
+  $("rvEstado").textContent = estado;
+
+  const grupos = d.grupos;
+  const cuenta = niv => grupos.filter(g => g.nivel === niv).reduce((a, g) => a + g.items.length, 0);
+  renderKpis($("kpisRevision"), [
+    { label: "Para atender ya", valor: cuenta("alto"), formato: formatEntero, sub: "BCRA, cuentas en negativo y caja mínima", tono: "var(--bad)" },
+    { label: "Para corregir", valor: cuenta("medio"), formato: formatEntero, sub: "Vencidos, saldos viejos y posibles duplicados", tono: "var(--warn)" },
+    { label: "Para revisar", valor: cuenta("bajo"), formato: formatEntero, sub: "Anticipos sin aplicar", tono: "var(--accent)" },
+    { label: "Vence el " + isoADma(d.manana).substring(0, 5), valor: cuenta("info"), formato: formatEntero, sub: "Próximo día hábil", tono: "var(--ok)" }
+  ]);
+
+  const conItems = grupos.filter(g => g.items.length);
+  if (!conItems.length) {
+    box.append(nodoVacio("Todo en orden: no hay nada para revisar hoy."));
+    return;
+  }
+  conItems.forEach(g => {
+    const card = el("div", "card rv-grupo");
+    card.style.setProperty("--tono", RV_TONO[g.nivel] || "var(--accent)");
+    const head = el("div", "rv-head");
+    head.append(el("h3", null, g.titulo), el("span", "rv-num", String(g.items.length)));
+    const ir = el("button", "secondary rv-ir", "Ir a la sección");
+    ir.type = "button";
+    ir.addEventListener("click", () => mostrarVista(g.vista));
+    head.append(ir);
+    card.append(head);
+    const lista = el("ul", "rv-lista");
+    const MAX = 25;
+    g.items.slice(0, MAX).forEach(it => {
+      const li = el("li", "rv-item");
+      const txt = el("div", "rv-txt");
+      txt.append(el("div", "rv-titulo", it.texto), el("div", "dt-sub", it.detalle || ""));
+      li.append(txt, el("div", "rv-imp", rvImporte(it)));
+      const ign = el("button", "secondary rv-ignorar", "Ignorar");
+      ign.type = "button";
+      ign.title = "Sacar este renglón de la revisión (para todos)";
+      ign.addEventListener("click", () => rvIgnorar(it, ign));
+      li.append(ign);
+      lista.append(li);
+    });
+    card.append(lista);
+    if (g.items.length > MAX) card.append(el("p", "hint", "… y " + (g.items.length - MAX) + " más. Están en la sección."));
+    box.append(card);
+  });
+}
+
+async function rvIgnorar(it, boton) {
+  boton.disabled = true;
+  try {
+    await runJson("ignorarRevision", { k: it.k, texto: it.texto });
+    rvDatos.grupos.forEach(g => { g.items = g.items.filter(x => x.k !== it.k); });
+    rvDatos.ignorados = (rvDatos.ignorados || 0) + 1;
+    rvPintarCuenta();
+    renderRevision();
+    toast("Listo: ya no aparece en la revisión.");
+  } catch (err) {
+    boton.disabled = false;
+    toast("No se pudo ignorar: " + msgErr(err), "error");
+  }
+}
+
+function rvAbrirConfig() {
+  const c = rvDatos && rvDatos.config;
+  if (!c) return;
+  const sel = $("rvHora");
+  if (!sel.options.length) for (let h = 0; h < 24; h++) sel.append(new Option(("0" + h).slice(-2) + ":00", String(h)));
+  sel.value = String(c.hora);
+  $("rvDiasSaldo").value = c.diasSaldo;
+  $("rvDiasAnticipo").value = c.diasAnticipo;
+  $("rvSaldoMinimo").value = c.saldoMinimo ? formatMonto(c.saldoMinimo) : "";
+  $("rvWhatsapp").checked = !!c.whatsapp;
+  setStatus($("rvConfigStatus"), "", "hint");
+  $("rvConfig").hidden = !$("rvConfig").hidden;
+}
+
+$("rvRefrescar").addEventListener("click", () => cargarRevision(true));
+$("rvConfigBtn").addEventListener("click", rvAbrirConfig);
+$("rvGuardarConfig").addEventListener("click", async () => {
+  const st = $("rvConfigStatus");
+  setStatus(st, "Guardando…", "hint");
+  try {
+    await runJson("guardarConfigRevision", {
+      hora: $("rvHora").value, whatsapp: $("rvWhatsapp").checked, saldoMinimo: $("rvSaldoMinimo").value,
+      diasSaldo: $("rvDiasSaldo").value, diasAnticipo: $("rvDiasAnticipo").value
+    });
+    $("rvConfig").hidden = true;
+    toast("Configuración de la revisión guardada.");
+    cargarRevision(true);
+  } catch (err) {
+    setStatus(st, "No se pudo guardar: " + msgErr(err), "hint msg-error");
+  }
+});
+$("rvDeshacer").addEventListener("click", async () => {
+  if (!confirm("¿Volver a mostrar todos los renglones ignorados?")) return;
+  try {
+    await runJson("ignorarRevision", { deshacer: true });
+    toast("Se vuelven a mostrar los renglones ignorados.");
+    cargarRevision(true);
+  } catch (err) {
+    toast("No se pudo: " + msgErr(err), "error");
+  }
+});
+</script>

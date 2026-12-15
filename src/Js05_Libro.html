@@ -2354,6 +2354,7 @@ async function pintarInicioGuardado(vigente) {
 async function cargarInicio() {
   const vez = ++vecesInicio;
   if (!pdCargados) cargarPedidos(false).catch(() => {});
+  if (!revCargada) setTimeout(() => { if (usuarioActual && !revCargada) cargarRevision(false, true); }, 4000);
   let llegoServidor = false;
   const vigente = () => !llegoServidor && vez === vecesInicio && !!usuarioActual;
   const nombre = usuarioActual ? String(usuarioActual.nombre || usuarioActual.usuario).split(" ")[0] : "";
@@ -3060,7 +3061,7 @@ const SECCIONES = [
   ["inicio", "Inicio"], ["cargar", "Carga de comprobantes"], ["transferencias", "Movimientos"], ["cheques", "Cheques"],
   ["flujo", "Saldos y flujo de fondos"], ["cuentas", "Bancos y cuentas"], ["conciliacion", "Conciliación bancaria"],
   ["reportes", "Reportes"], ["alertas", "Alertas"], ["auditoria", "Auditoría"], ["usuarios", "Usuarios"],
-  ["anticipos", "Anticipos a proveedores"]
+  ["anticipos", "Anticipos a proveedores"], ["revision", "Revisión del día"]
 ];
 let paletaRes = [];
 let paletaIdx = 0;

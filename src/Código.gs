@@ -374,6 +374,10 @@ const ACCIONES = {
   editarItemAnticipo: (d, u) => editarItemAnticipo_(d, u),
   eliminarItemAnticipo: (d, u) => eliminarItemAnticipo_(d, u),
   eliminarCuentaAnticipo: (d, u) => eliminarCuentaAnticipo_(d, u),
+  // Revisión del día: lo que está mal o se quedó sin hacer (Revision.gs).
+  obtenerRevision: (d, u) => obtenerRevision_(d, u),
+  ignorarRevision: (d, u) => ignorarRevision_(d, u),
+  guardarConfigRevision: (d, u) => guardarConfigRevision_(d, u),
   // ASISTENTE: chat con Gemini (Asistente.gs). Si se borra ese archivo, borrar también esta línea.
   asistente: (d, u) => typeof asistente_ === 'function' ? asistente_(d, u) : { ok: false, error: 'El asistente no está instalado.' },
   // MERCADOS: pronóstico de acciones, solo para el dueño (Mercados.gs). Si se borra ese archivo, borrar también esta línea.
@@ -2947,6 +2951,8 @@ function revisarAlertas() {
       try { if (typeof enviarAvisosContratos_ === 'function') enviarAvisosContratos_(usuarios); } catch (e) { console.error('Avisos de contratos: ' + e.message); }
       try { avisarDescubiertos_(usuarios, ahora.hoy); } catch (e) { console.error('Aviso de descubiertos: ' + e.message); }
     }
+    // Revisión del día (Revision.gs): una vez por día, desde su hora; consulta el BCRA y manda el resumen.
+    try { if (typeof revisionDeLaManana_ === 'function') revisionDeLaManana_(usuarios, ahora); } catch (e) { console.error('Revisión del día: ' + e.message); }
   } finally {
     lock.releaseLock();
   }

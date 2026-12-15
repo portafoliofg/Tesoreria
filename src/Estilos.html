@@ -2940,4 +2940,25 @@
     .pd-ayuda { display: none; }
     .pd-msg { max-width: 96%; }
   }
+  /* Revisión del día (Js12_Revision.html) */
+  .rv-grupo { border-left: 4px solid var(--tono); margin-bottom: 14px; }
+  .rv-head { display: flex; align-items: center; gap: 10px; }
+  .rv-head h3 { margin: 0; font-size: 15px; }
+  .rv-num { min-width: 22px; height: 22px; padding: 0 7px; border-radius: 99px; background: var(--tono); color: #fff; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+  .rv-ir { margin-left: auto; padding: 5px 10px; font-size: 12px; }
+  .rv-lista { list-style: none; margin: 10px 0 0; padding: 0; }
+  .rv-item { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line, rgba(127,127,127,.18)); }
+  .rv-txt { flex: 1; min-width: 0; }
+  .rv-titulo { font-weight: 600; overflow-wrap: anywhere; }
+  .rv-imp { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; }
+  .rv-ignorar { padding: 4px 10px; font-size: 12px; }
+  .rv-config { margin-bottom: 14px; }
+  .rv-config h3 { margin: 0 0 10px; font-size: 15px; }
+  .rv-config-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px 16px; }
+  .rv-config-grid label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  .rv-config-grid .rv-check { flex-direction: row; align-items: center; gap: 8px; }
+  @media (max-width: 640px) {
+    .rv-item { flex-wrap: wrap; }
+    .rv-imp { order: 2; }
+  }
 </style>

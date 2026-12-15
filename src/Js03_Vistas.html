@@ -2244,7 +2244,7 @@ if (mqClaro) {
 }
 
 // ---------------- Encabezado ----------------
-const TITULOS_VISTA = { inicio: "Inicio", cargar: "Carga de comprobantes", pedidos: "Pedidos", transferencias: "Movimientos", cheques: "Cheques", cuentas: "Bancos y cuentas", alertas: "Alertas", auditoria: "Auditoría", usuarios: "Usuarios", notas: "Notas del administrador", conciliacion: "Conciliación bancaria", flujo: "Saldos y flujo de fondos", reportes: "Reportes", compromisos: "Compromisos", anticipos: "Anticipos a proveedores", facturas: "Facturas", estructura: "Estructura", inversiones: "FCI y Bolsa", analisis: "Análisis", estadisticas: "Estadísticas", mercados: "Mercados" };
+const TITULOS_VISTA = { inicio: "Inicio", revision: "Revisión del día", cargar: "Carga de comprobantes", pedidos: "Pedidos", transferencias: "Movimientos", cheques: "Cheques", cuentas: "Bancos y cuentas", alertas: "Alertas", auditoria: "Auditoría", usuarios: "Usuarios", notas: "Notas del administrador", conciliacion: "Conciliación bancaria", flujo: "Saldos y flujo de fondos", reportes: "Reportes", compromisos: "Compromisos", anticipos: "Anticipos a proveedores", facturas: "Facturas", estructura: "Estructura", inversiones: "FCI y Bolsa", analisis: "Análisis", estadisticas: "Estadísticas", mercados: "Mercados" };
 
 function alCambiarVista(nombre) {
   actualizarBarraSeleccion();
@@ -2321,6 +2321,7 @@ function limpiarDatosEnPantalla() {
   results = [];
   pdDatos = [];
   pdCargados = false;
+  revCargada = false; rvDatos = null; $("navRevisionCuenta").hidden = true;
   transferenciasDatos = [];
   chequesDatos = [];
   alertas = [];
