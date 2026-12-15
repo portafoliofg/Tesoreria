@@ -60,7 +60,7 @@ function renderRevision() {
     { label: "Para atender ya", valor: cuenta("alto"), formato: formatEntero, sub: "BCRA, cuentas en negativo y caja mínima", tono: "var(--bad)" },
     { label: "Para corregir", valor: cuenta("medio"), formato: formatEntero, sub: "Vencidos, saldos viejos y posibles duplicados", tono: "var(--warn)" },
     { label: "Para revisar", valor: cuenta("bajo"), formato: formatEntero, sub: "Anticipos sin aplicar", tono: "var(--accent)" },
-    { label: "Vence el " + isoADma(d.manana).substring(0, 5), valor: cuenta("info"), formato: formatEntero, sub: "Próximo día hábil", tono: "var(--ok)" }
+    { label: "Vence hasta el " + isoADma(d.manana).substring(0, 5), valor: cuenta("info"), formato: formatEntero, sub: "Hoy y el próximo día hábil", tono: "var(--ok)" }
   ]);
 
   const conItems = grupos.filter(g => g.items.length);
@@ -128,6 +128,21 @@ function rvAbrirConfig() {
 }
 
 $("rvRefrescar").addEventListener("click", () => cargarRevision(true));
+$("rvProbar").addEventListener("click", async () => {
+  const b = $("rvProbar");
+  b.disabled = true;
+  b.classList.add("is-loading");
+  try {
+    const res = await runJson("probarRevision", {});
+    toast("Listo: te mandé a tu WhatsApp el resumen de mañana a las " + res.hora + (res.vacio ? " (hoy no habría nada para avisar)." : "."), "ok");
+    if (res.avisos && res.avisos.length) toast(res.avisos.join(" "), "error");
+  } catch (err) {
+    toast("No se pudo mandar la prueba: " + msgErr(err) + (/configurar/i.test(msgErr(err)) ? " (Alertas → Configuración)" : ""), "error");
+  } finally {
+    b.disabled = false;
+    b.classList.remove("is-loading");
+  }
+});
 $("rvConfigBtn").addEventListener("click", rvAbrirConfig);
 $("rvGuardarConfig").addEventListener("click", async () => {
   const st = $("rvConfigStatus");

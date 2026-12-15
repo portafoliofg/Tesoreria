@@ -11,7 +11,7 @@
  *    días) y cheques cargados dos veces (mismo tipo, banco y número).
  *  - Compromisos y facturas vencidos sin pagar (las facturas solo para quien tiene acceso a Facturas).
  *  - Anticipos sin aplicar: cuentas de anticipos con saldo a favor que lleva más de N días sin factura.
- *  - Lo que vence el próximo día hábil: cheques emitidos, compromisos y facturas.
+ *  - Lo que vence hoy o el próximo día hábil: cheques emitidos, compromisos y facturas.
  *  - Rechazos nuevos en el BCRA de libradores con cheques en cartera (lo revisa la corrida de la mañana).
  *
  * La vista la calcula en el momento (obtenerRevision). Además, revisarAlertas (el activador de cada
@@ -78,7 +78,7 @@ const REV_GRUPOS = [
   { id: 'saldos', titulo: 'Saldos sin cargar', nivel: 'medio', vista: 'inicio' },
   { id: 'repetidos', titulo: 'Posibles duplicados', nivel: 'medio', vista: 'transferencias' },
   { id: 'anticipos', titulo: 'Anticipos sin aplicar', nivel: 'bajo', vista: 'anticipos' },
-  { id: 'manana', titulo: 'Vence el próximo día hábil', nivel: 'info', vista: 'compromisos' }
+  { id: 'manana', titulo: 'Vence hoy o el próximo día hábil', nivel: 'info', vista: 'compromisos' }
 ];
 
 /**
@@ -375,6 +375,30 @@ function textoRevision_(r) {
   let t = '*Tesorería · Revisión del día ' + isoAMostrar(r.hoy) + '*\n' + lineas.join('\n') + '\nEl detalle está en la app, en Control → Revisión del día.';
   if (t.length > 3500) t = t.substring(0, 3450) + '\n…';
   return t;
+}
+
+/**
+ * Acción probarRevision: manda ya, al WhatsApp del que la pide, el resumen que le llegaría mañana a la
+ * hora configurada, calculado con los datos de hoy y la fecha de mañana. No consulta el BCRA ni toca nada
+ * guardado: los rechazos nuevos que se vean son los que ya encontró la revisión de la mañana.
+ * Devuelve {ok, enviado, avisos: [...] (por qué mañana podría no llegar)}.
+ */
+function probarRevision_(d, u) {
+  const cfg = revConfig_();
+  const manana = sumarDias(ahoraLocal().hoy, 1);
+  const r = calcularRevision_(manana, tieneAccesoFacturas_(u));
+  const texto = textoRevision_(r);
+  const hora = ('0' + cfg.hora).slice(-2) + ':00';
+  const avisos = [];
+  if (!avisosActivos()) avisos.push('El envío automático está apagado (Alertas → Configuración): mañana no llega nada si no se prende.');
+  if (!cfg.whatsapp) avisos.push('En Configurar está apagado «Mandar el resumen por WhatsApp».');
+  if (!texto) avisos.push('Con los datos de hoy no hay nada para avisar: mañana no llegaría ningún mensaje.');
+  let msg = '*PRUEBA · Así te llegaría mañana a las ' + hora + '*\n\n';
+  msg += texto || '*Tesorería · Revisión del día ' + isoAMostrar(manana) + '*\nNo hay nada para avisar: mañana no se manda ningún mensaje.';
+  if (avisos.length) msg += '\n\n_' + avisos.join(' ') + '_';
+  enviarWhatsapp_(u, msg);
+  registrar_(u, 'Revisión del día', 'Prueba del resumen por WhatsApp', '', '', '');
+  return { ok: true, enviado: true, vacio: !texto, avisos: avisos, hora: hora };
 }
 
 /**
