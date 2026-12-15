@@ -57,7 +57,7 @@ function renderRevision() {
   const grupos = d.grupos;
   const cuenta = niv => grupos.filter(g => g.nivel === niv).reduce((a, g) => a + g.items.length, 0);
   renderKpis($("kpisRevision"), [
-    { label: "Para atender ya", valor: cuenta("alto"), formato: formatEntero, sub: "BCRA, cuentas en negativo y caja mínima", tono: "var(--bad)" },
+    { label: "Para atender ya", valor: cuenta("alto"), formato: formatEntero, sub: "Rechazados, BCRA, cuentas en negativo y caja mínima", tono: "var(--bad)" },
     { label: "Para corregir", valor: cuenta("medio"), formato: formatEntero, sub: "Vencidos, saldos viejos y posibles duplicados", tono: "var(--warn)" },
     { label: "Para revisar", valor: cuenta("bajo"), formato: formatEntero, sub: "Anticipos sin aplicar", tono: "var(--accent)" },
     { label: "Vence hasta el " + isoADma(d.manana).substring(0, 5), valor: cuenta("info"), formato: formatEntero, sub: "Hoy y el próximo día hábil", tono: "var(--ok)" }

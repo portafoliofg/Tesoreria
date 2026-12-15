@@ -13,6 +13,8 @@
  *  - Anticipos sin aplicar: cuentas de anticipos con saldo a favor que lleva más de N días sin factura.
  *  - Lo que vence hoy o el próximo día hábil: cheques emitidos, compromisos y facturas.
  *  - Rechazos nuevos en el BCRA de libradores con cheques en cartera (lo revisa la corrida de la mañana).
+ *  - Cheques rechazados sin resolver (estado Rechazado y su seguimiento en la hoja Rechazos no está
+ *    Reemplazado, Cobrado ni Incobrable): sin gestionar, más de 15 días sin novedades o próximo paso vencido.
  *
  * La vista la calcula en el momento (obtenerRevision). Además, revisarAlertas (el activador de cada
  * hora, ver Código.gs) llama a revisionDeLaManana_: una vez por día, desde la hora configurada, consulta
@@ -70,6 +72,7 @@ function revImporte_(n, moneda) {
 
 const REV_GRUPOS = [
   { id: 'bcra', titulo: 'Rechazos nuevos en el BCRA', nivel: 'alto', vista: 'cheques' },
+  { id: 'rechazados', titulo: 'Cheques rechazados sin resolver', nivel: 'alto', vista: 'cheques' },
   { id: 'negativo', titulo: 'Cuentas en negativo', nivel: 'alto', vista: 'flujo' },
   { id: 'minimo', titulo: 'Caja por debajo del mínimo', nivel: 'alto', vista: 'flujo' },
   { id: 'cheques', titulo: 'Cheques vencidos sin estado', nivel: 'medio', vista: 'cheques' },
@@ -250,6 +253,27 @@ function calcularRevision_(hoy, conFacturas) {
     agregar('anticipos', { k: 'ant|' + cta['ID'] + '|' + masViejo, texto: cta['Cuenta'],
       detalle: 'Tiene ' + revImporte_(saldo, cta['Moneda'] === 'USD' ? 'USD' : 'Pesos') + ' a cuenta; lo más viejo sin factura es del ' + isoAMostrar(masViejo) + ' (' + dias + ' días).',
       importe: saldo, moneda: cta['Moneda'] === 'USD' ? 'USD' : 'Pesos', fecha: masViejo });
+  });
+
+  // ----- Cheques rechazados sin resolver (los mismos criterios que la ventana de Rechazados) -----
+  const segs = {};
+  try { leerFilas_(SHEET_RECHAZOS, HEADERS_RECHAZOS).forEach(s => { if (s['Clave Cheque']) segs[s['Clave Cheque']] = s; }); } catch (e) {}
+  const CERRADAS = ['Reemplazado', 'Cobrado', 'Incobrable'];
+  cheques.forEach(c => {
+    if (claveTexto(c['Estado']) !== 'rechazado') return;
+    const clave = c['ID Planilla'] ? 'P:' + c['ID Planilla'] : claveCheque_(c['Banco'], c['N° de Cheque']);
+    const seg = segs[clave] || null;
+    const gestion = seg ? seg['Gestión'] || 'Sin gestionar' : 'Sin gestionar';
+    if (CERRADAS.indexOf(gestion) >= 0) return;
+    const motivos = [];
+    const act = seg ? revIso_(seg['Actualizado']) : '';
+    if (act && revDias_(act, hoy) > 15) motivos.push(revDias_(act, hoy) + ' días sin novedades');
+    const prox = seg ? revIso_(seg['Fecha Próximo Paso']) : '';
+    if (prox && prox < hoy) motivos.push('el próximo paso era el ' + isoAMostrar(prox) + (seg['Próximo Paso'] ? ' (' + seg['Próximo Paso'] + ')' : ''));
+    const emitido = c['Tipo'] === 'Emitido';
+    agregar('rechazados', { k: 'rch|' + clave + '|' + gestion + '|' + prox, texto: (emitido ? 'Propio (emitido)' : 'De terceros') + ' N° ' + (c['N° de Cheque'] || 's/n') + ' · ' + (c['Banco'] || '') + ' · ' + (c['Titular'] || c['Destino'] || 's/titular'),
+      detalle: 'Gestión: ' + gestion + (seg && seg['Responsable'] ? ' · ' + seg['Responsable'] : '') + (motivos.length ? ' · ' + motivos.join(', ') : '') + (emitido ? ' · Cheque propio rechazado: hay que cubrirlo.' : ''),
+      importe: Math.abs(importeANumero(c['Importe'])), moneda: c['Moneda'] === 'USD' ? 'USD' : 'Pesos', fecha: revIso_(c['Fecha de Pago']) });
   });
 
   // ----- Rechazos nuevos en el BCRA (los encuentra la corrida de la mañana) -----
