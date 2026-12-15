@@ -2687,12 +2687,47 @@ function probarWhatsapp_(d, u) {
 
 // ======================= WhatsApp (CallMeBot) =======================
 
+// UrlFetchApp no acepta direcciones de más de unos 2.000 caracteres, y CallMeBot recibe el texto en la
+// dirección (cada tilde o viñeta ocupa 6 a 9 caracteres codificada). Un texto largo se manda en varios
+// mensajes, cortados por renglón y numerados (1/2, 2/2).
+const WA_MAX_URL = 1900;
+
+function partirWhatsapp_(texto, maximo) {
+  const largo = s => encodeURIComponent(s).length;
+  if (largo(texto) <= maximo) return [texto];
+  const max = maximo - 20;   // lugar para "\n(1/3)"
+  const partes = [];
+  let actual = '';
+  const cerrar = () => { if (actual) partes.push(actual); actual = ''; };
+  String(texto).split('\n').forEach(linea => {
+    // Un renglón que solo ya no entra se corta por caracteres.
+    while (largo(linea) > max) {
+      let n = linea.length;
+      while (n > 1 && largo(linea.substring(0, n)) > max) n = Math.floor(n * 0.85);
+      cerrar();
+      partes.push(linea.substring(0, n));
+      linea = linea.substring(n);
+    }
+    const junto = actual ? actual + '\n' + linea : linea;
+    if (largo(junto) > max) { cerrar(); actual = linea; } else actual = junto;
+  });
+  cerrar();
+  return partes.length > 1 ? partes.map((p, i) => p + '\n(' + (i + 1) + '/' + partes.length + ')') : partes;
+}
+
 function enviarWhatsapp_(u, texto) {
   const tel = u['Teléfono WhatsApp'];
   const key = propiedades_().getProperty('WA_APIKEY_' + u['ID']);
   if (!tel || !key) throw new Error('Falta configurar tu teléfono o tu clave (apikey) de WhatsApp.');
-  const url = 'https://api.callmebot.com/whatsapp.php?phone=' + encodeURIComponent(tel) +
-    '&text=' + encodeURIComponent(texto) + '&apikey=' + encodeURIComponent(key);
+  const base = 'https://api.callmebot.com/whatsapp.php?phone=' + encodeURIComponent(tel) + '&apikey=' + encodeURIComponent(key) + '&text=';
+  partirWhatsapp_(texto, WA_MAX_URL - base.length).forEach((parte, i) => {
+    if (i > 0) Utilities.sleep(2500);   // CallMeBot no quiere mensajes seguidos
+    enviarParteWhatsapp_(base + encodeURIComponent(parte));
+  });
+  return true;
+}
+
+function enviarParteWhatsapp_(url) {
   const res = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
   const code = res.getResponseCode();
   const cuerpo = textoPlano(res.getContentText() || '');
