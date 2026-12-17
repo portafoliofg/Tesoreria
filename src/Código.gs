@@ -358,6 +358,7 @@ const ACCIONES = {
   obtenerAnalisis: (d, u) => obtenerAnalisis_(d, u),
   guardarAnalisis: (d, u) => guardarAnalisis_(d, u),
   obtenerEstructura: (d, u) => obtenerEstructura_(d, u),
+  obtenerIpc: (d, u) => obtenerIpc_(d, u),
   guardarEstructura: (d, u) => guardarEstructura_(d, u),
   dolarHistorico: (d, u) => dolarHistorico_(d, u),
   // Riesgo de cheques de terceros (Riesgo.gs): el librador en el BCRA y el seguimiento de los rechazados.

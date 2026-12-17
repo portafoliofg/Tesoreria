@@ -109,6 +109,13 @@ function obtenerEstructura_(d, u) {
   return { ok: true, estructura: leerJsonTrozos_(ESTR_PROP) };
 }
 
+/** IPC nacional del INDEC, mes a mes (la misma serie que usan los contratos): para ajustar por inflación. */
+function obtenerIpc_(d, u) {
+  if (!u) return { ok: false, error: 'Iniciá sesión.' };
+  const ipc = (indicesContratos_().ipc || []).map(x => ({ mes: String(x.fecha).substring(0, 7), valor: x.valor }));
+  return { ok: true, ipc: ipc, fuente: 'INDEC (datos.gob.ar)' };
+}
+
 /** d.estructura: {version, meses, filas: [{nombre, tipo, buscar}], tc: [...], tcBna, tcBnaFecha} */
 function guardarEstructura_(d, u) {
   if (!u) return { ok: false, error: 'Iniciá sesión.' };

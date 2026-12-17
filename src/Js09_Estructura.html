@@ -2284,12 +2284,12 @@ function estrBarraVistas(e, d) {
   // Exportes con formato (Js13_EstructuraExportar): Excel completo con gráficos y PDF visual de dos hojas.
   const bXls = el("button", "secondary small", "Excel");
   bXls.type = "button";
-  bXls.title = "Descargar un Excel con tablero, gráficos, la matriz de 12 meses, rubros, previsión y cada pago";
-  bXls.addEventListener("click", () => estrExportar("excel", bXls));
+  bXls.title = "Descargar un Excel con tablero, gráficos, matriz mes a mes, rubros, previsión y cada pago (elegís el período y el ajuste por inflación)";
+  bXls.addEventListener("click", () => expAbrir("excel"));
   const bPdf = el("button", "secondary small", "PDF");
   bPdf.type = "button";
-  bPdf.title = "Descargar un PDF visual de dos hojas (A4 apaisada) con lo principal en gráficos";
-  bPdf.addEventListener("click", () => estrExportar("pdf", bPdf));
+  bPdf.title = "Descargar un PDF visual de dos hojas (A4 apaisada); elegís el período y el ajuste por inflación";
+  bPdf.addEventListener("click", () => expAbrir("pdf"));
   acc.append(bXls, bPdf);
   const bEd = el("button", "secondary small", "Editar conceptos");
   bEd.type = "button";
