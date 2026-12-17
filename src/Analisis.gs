@@ -109,11 +109,46 @@ function obtenerEstructura_(d, u) {
   return { ok: true, estructura: leerJsonTrozos_(ESTR_PROP) };
 }
 
-/** IPC nacional del INDEC, mes a mes (la misma serie que usan los contratos): para ajustar por inflación. */
-function obtenerIpc_(d, u) {
+/**
+ * Precio pizarra promedio de la soja de cada mes ($ por tonelada), de la Cámara Arbitral de Cereales de
+ * Rosario (consulta "Precios Promedio" de cac.bcr.com.ar): para pasar el gasto a quintales de soja.
+ * d.meses: ['2026-10', ...] (hasta 24). Los meses cerrados quedan guardados (no cambian); el mes en curso
+ * es parcial y se guarda 3 horas. Devuelve {ok, soja: [{mes, precio, parcial}], faltan: [meses sin dato]}.
+ */
+function obtenerSojaPizarra_(d, u) {
   if (!u) return { ok: false, error: 'Iniciá sesión.' };
-  const ipc = (indicesContratos_().ipc || []).map(x => ({ mes: String(x.fecha).substring(0, 7), valor: x.valor }));
-  return { ok: true, ipc: ipc, fuente: 'INDEC (datos.gob.ar)' };
+  const hoy = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM');
+  const meses = (d && d.meses || []).filter(m => /^\d{4}-\d{2}$/.test(m) && m <= hoy).slice(0, 36);
+  const props = PropertiesService.getScriptProperties(), cache = CacheService.getScriptCache();
+  const res = {}, pedir = [];
+  meses.forEach(m => {
+    const guardado = m < hoy ? props.getProperty('SOJA_PIZ_' + m) : cache.get('SOJA_PIZ_' + m);
+    if (guardado) res[m] = Number(guardado); else pedir.push(m);
+  });
+  if (pedir.length) {
+    const url = m => 'https://www.cac.bcr.com.ar/es/precios-de-pizarra/consultas?product=13&type=average&period=month&year=' +
+      m.substring(0, 4) + '&month=' + Number(m.substring(5, 7)) + '&form_id=cms_tweaks_query_form&op=Consultar';
+    let resp = [];
+    try {
+      resp = UrlFetchApp.fetchAll(pedir.map(m => ({ url: url(m), muteHttpExceptions: true, followRedirects: true,
+        headers: { 'User-Agent': 'Mozilla/5.0 (Tesoreria)' } })));
+    } catch (e) { return { ok: false, error: 'No se pudo consultar la Cámara Arbitral de Rosario: ' + e.message }; }
+    pedir.forEach((m, i) => {
+      const r = resp[i];
+      if (!r || r.getResponseCode() !== 200) return;
+      // La tabla trae: Soja | Fecha Desde | Fecha Hasta | Promedio → "$553.857,14"
+      const t = r.getContentText().replace(/<[^>]*>/g, ' ');
+      const k = t.indexOf('Promedio');
+      const mm = k >= 0 ? t.substring(k).match(/\$\s*([\d.]+,\d{1,2})/) : null;
+      if (!mm) return;
+      const precio = Number(mm[1].replace(/\./g, '').replace(',', '.'));
+      if (!(precio > 0)) return;
+      res[m] = precio;
+      if (m < hoy) props.setProperty('SOJA_PIZ_' + m, String(precio)); else cache.put('SOJA_PIZ_' + m, String(precio), 3 * 3600);
+    });
+  }
+  return { ok: true, soja: meses.filter(m => res[m]).map(m => ({ mes: m, precio: res[m], parcial: m === hoy })),
+    faltan: meses.filter(m => !res[m]), fuente: 'Cámara Arbitral de Cereales de Rosario (precio pizarra promedio)' };
 }
 
 /** d.estructura: {version, meses, filas: [{nombre, tipo, buscar}], tc: [...], tcBna, tcBnaFecha} */

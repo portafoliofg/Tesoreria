@@ -11,7 +11,8 @@
 // PDF: dos hojas A4 apaisadas dibujadas en un canvas con la marca (como el PDF de la Posición), con lo
 // principal en gráficos y pocos números. Los dos salen del mismo cálculo que la vista (estrCalcular).
 // Antes de exportar se elige el período (hasta 24 meses: el de la Estructura, un año, un trimestre, un mes
-// u otro) y si se agrega el ajuste por inflación con el IPC del INDEC (obtenerIpc en Analisis.gs).
+// u otro) y si se agrega el gasto en quintales de soja al precio pizarra promedio de Rosario de cada mes
+// (obtenerSojaPizarra en Analisis.gs).
 // Los gráficos del Excel son imágenes: ExcelJS no arma gráficos nativos.
 
 const EXP_C = { verde: "#1c4a2c", verde2: "#2f6b42", oro: "#b8893a", oroClaro: "#ead9b5", tinta: "#18221c", tenue: "#6e746b",
@@ -28,7 +29,7 @@ function expMesCorto(m) { return mesCorto(m + "-01") + " " + m.substring(2, 4); 
 
 // ----- Datos: el mismo cálculo que la vista, para el período elegido -----
 // opc.meses: los meses a exportar (por defecto, los de la Estructura). Se calcula también el mes anterior
-// al primero, para comparar el primer mes. opc.ipc: [{mes, valor}] del INDEC para ajustar por inflación.
+// al primero, para comparar el primer mes. opc.soja: [{mes, precio, parcial}] de la soja pizarra ($/t).
 function expDatos(opc) {
   opc = opc || {};
   const e = estr, hoy = hoyIso().substring(0, 7);
@@ -65,7 +66,7 @@ function expDatos(opc) {
   const rubros = estrRubrosDatos(eP, d).map(r => Object.assign({}, r, { nombre: estrRubroNombre(r.rubro) }));
   const clases = ["Fijo", "Variable", "Eventual"].map(k => ({ nombre: k, valor: expSuma(conceptos.filter(x => x.clase === k).map(x => x.total)) }));
   return { e: eP, d: d, c: c, meses: meses, hoy: hoy, n: n, prom: prom, jC: jC, estado: estado, cats: cats, conceptos: conceptos,
-    rubros: rubros, clases: clases, prev: expPrevision(e), ipc: expIpc(opc.ipc, ext, c),
+    rubros: rubros, clases: clases, prev: expPrevision(e), soja: expSoja(opc.soja, ext, c),
     per: meses.length === 1 ? expMes(meses[0]) : expMes(meses[0]) + " a " + expMes(meses[meses.length - 1]),
     empresa: (typeof config !== "undefined" && config && config.empresa) || "" };
 }
@@ -73,37 +74,32 @@ function expDatos(opc) {
 function expAnt(X, j, cat) { return j > 0 ? (cat ? cat.v[j - 1] : X.c.sub[j - 1]) : (cat ? cat.previo : X.c.subPrevio); }
 function expMesAnt(X, j) { return j > 0 ? X.meses[j - 1] : sumarMesesIso(X.meses[0] + "-01", -1).substring(0, 7); }
 
-// Ajuste por inflación: cada mes pasado a pesos del último IPC publicado (base). Los meses posteriores a la
-// base todavía no tienen IPC: quedan como están (ya están, aproximadamente, en pesos de la base).
-function expIpc(lista, ext, c) {
+// Quintales de soja: lo pagado cada mes dividido el precio pizarra promedio de la soja de ese mes (Cámara
+// Arbitral de Rosario, en $ por tonelada; un quintal = 100 kg = precio / 10). Meses sin precio: sin dato.
+function expSoja(lista, ext, c) {
   if (!lista || !lista.length) return null;
   const porMes = {};
-  lista.forEach(x => { if (x && x.mes && x.valor > 0) porMes[x.mes] = x.valor; });
-  const orden = Object.keys(porMes).sort();
-  if (!orden.length) return null;
-  const base = orden[orden.length - 1], vBase = porMes[base];
-  const meses = ext.slice(1);
-  const valor = ext.map(m => porMes[m] || null);
-  const factor = ext.map(m => (porMes[m] ? vBase / porMes[m] : (m > base ? 1 : null)));
-  // Inflación del mes: IPC del mes contra el del mes anterior.
-  const infl = meses.map(m => { const a = porMes[sumarMesesIso(m + "-01", -1).substring(0, 7)]; return porMes[m] && a ? porMes[m] / a - 1 : null; });
-  const real = c.sub.map((s, j) => (factor[j + 1] != null ? s * factor[j + 1] : null));
-  const realPrevio = factor[0] != null ? c.subPrevio * factor[0] : null;
-  const sinIpc = meses.filter(m => !porMes[m]);
-  const acum = (() => { const a = porMes[ext[0]], b = porMes[meses.filter(m => porMes[m]).pop()]; return a && b ? b / a - 1 : null; })();
-  return { base: base, vBase: vBase, baseTxt: expMes(base).toLowerCase(), valor: valor.slice(1), valorPrevio: valor[0], factor: factor.slice(1), infl: infl,
-    real: real, realPrevio: realPrevio, realTotal: expSuma(real), sinIpc: sinIpc, acum: acum };
+  lista.forEach(x => { if (x && x.mes && x.precio > 0) porMes[x.mes] = x; });
+  if (!Object.keys(porMes).length) return null;
+  const meses = ext.slice(1), hoy = hoyIso().substring(0, 7);
+  const precioDe = m => (porMes[m] ? porMes[m].precio : null);
+  const precio = meses.map(precioDe), precioPrevio = precioDe(ext[0]);
+  const qq = c.sub.map((s, j) => (precio[j] ? s / (precio[j] / 10) : null));
+  const qqPrevio = precioPrevio ? c.subPrevio / (precioPrevio / 10) : null;
+  const qqTotal = expSuma(qq), pesosCon = expSuma(c.sub.map((s, j) => (precio[j] ? s : 0)));
+  return { precio: precio, precioPrevio: precioPrevio, qq: qq, qqPrevio: qqPrevio, qqTotal: qqTotal,
+    // Precio medio del período ponderado por lo pagado: lo pagado / quintales × 10 ($ por tonelada).
+    precioMedio: qqTotal > 0 ? pesosCon / qqTotal * 10 : null,
+    sinPrecio: meses.filter(m => m <= hoy && !porMes[m]), parcial: meses.filter(m => porMes[m] && porMes[m].parcial) };
 }
-// Variación real (descontada la inflación) entre el mes j y el anterior.
-function expVarReal(X, j) {
-  const I = X.ipc;
-  if (!I) return null;
-  // Solo con el IPC publicado de los dos meses (sin él, la variación real sería igual a la nominal).
-  if (!I.valor[j] || !(j > 0 ? I.valor[j - 1] : I.valorPrevio)) return null;
-  const a = I.real[j], b = j > 0 ? I.real[j - 1] : I.realPrevio;
-  if (a == null || b == null || !(b > 0) || !(a > 0)) return null;
-  return a / b - 1;
+// Variación en quintales de soja entre el mes j y el anterior (con precio en los dos meses).
+function expVarQq(X, j) {
+  const S = X.soja;
+  if (!S) return null;
+  const a = S.qq[j], b = j > 0 ? S.qq[j - 1] : S.qqPrevio;
+  return a > 0 && b > 0 ? a / b - 1 : null;
 }
+function expQq(v) { return fmtEntero(Math.round(v || 0)) + " qq"; }
 
 // Los cuatro escenarios de la vista Previsión (mismo cálculo que estrPrevisionCard).
 function expPrevision(e) {
@@ -197,21 +193,27 @@ function expEjeY(g, px, py, pw, ph, tope, paso) {
 }
 
 // Columnas apiladas por categoría, mes a mes. o: { etiquetas, series:[{nombre,color,v}], estado,
-// linea: {nombre, v} opcional (el total ajustado por inflación, en una línea sobre las columnas) }
+// pie: {titulo, v} opcional: una fila de valores debajo de los meses (los quintales de soja), sin otro eje }
 function expGrafColumnas(g, x, y, w, h, o) {
-  const ley = o.series.map(s => ({ nombre: s.nombre, color: s.color }));
-  if (o.linea) ley.push({ nombre: o.linea.nombre, color: EXP_C.tinta, trazo: true });
-  const altoLey = expLeyenda(g, x, y, w, ley);
+  const altoLey = expLeyenda(g, x, y, w, o.series.map(s => ({ nombre: s.nombre, color: s.color })));
   const n = o.etiquetas.length;
   const tot = o.etiquetas.map((_, k) => expSuma(o.series.map(s => s.v[k])));
-  const esc = expEscala(Math.max(...tot, ...(o.linea ? o.linea.v.filter(v => v != null) : []), 1));
-  const px = x + 40, pw = w - 40, py = y + altoLey + 14, ph = y + h - 20 - py;
+  const esc = expEscala(Math.max(...tot, 1));
+  const px = x + 40, pw = w - 40, py = y + altoLey + 14, ph = y + h - 20 - (o.pie ? 18 : 0) - py;
   const aY = expEjeY(g, px, py, pw, ph, esc.tope, esc.paso);
   const slot = pw / n, bw = Math.min(44, slot * 0.6);
-  const cadaEt = slot < 30 ? Math.ceil(30 / slot) : 1, conTotales = slot >= 34, etiquetas = [];
+  const cadaEt = slot < 30 ? Math.ceil(30 / slot) : 1, conTotales = slot >= 34;
+  if (o.pie) {
+    expTexto(g, o.pie.titulo, px - 6, py + ph + 33, { tam: 8, peso: "800", color: EXP_C.oro, alinear: "right" });
+    g.fillStyle = EXP_C.linea; g.fillRect(px, py + ph + 21, pw, 1);
+  }
   o.etiquetas.forEach((et, k) => {
     const bx = px + slot * k + (slot - bw) / 2, est = o.estado ? o.estado[k] : "cerrado";
-    if (k % cadaEt === 0) expTexto(g, et, bx + bw / 2, py + ph + 15, { tam: 9, peso: est === "curso" ? "800" : "600", color: est === "futuro" ? EXP_C.suave : EXP_C.tenue, alinear: "center" });
+    if (k % cadaEt === 0) {
+      expTexto(g, et, bx + bw / 2, py + ph + 15, { tam: 9, peso: est === "curso" ? "800" : "600", color: est === "futuro" ? EXP_C.suave : EXP_C.tenue, alinear: "center" });
+      if (o.pie && o.pie.v[k] > 0) expTexto(g, fmtEntero(Math.round(o.pie.v[k])), bx + bw / 2, py + ph + 33,
+        { tam: 8.5, peso: "700", color: est === "curso" ? EXP_C.tenue : EXP_C.tinta, alinear: "center" });
+    }
     if (!(tot[k] > 0)) return;
     const yTop = aY(tot[k]);
     g.save();
@@ -227,28 +229,14 @@ function expGrafColumnas(g, x, y, w, h, o) {
       acum += v;
     });
     g.restore();
-    // Con la línea de inflación: si el punto cae justo arriba de la columna, el valor va arriba del punto.
-    const yL = o.linea && o.linea.v[k] != null ? aY(o.linea.v[k]) : null;
-    const yEt = yL !== null && yL < yTop + 4 && yL > yTop - 18 ? yL - 9 : yTop - 5;
-    if (conTotales) etiquetas.push([estrCorto(tot[k]).replace("$ ", ""), bx + bw / 2, yEt, est === "curso" ? EXP_C.tenue : EXP_C.tinta]);
+    if (conTotales) expTexto(g, estrCorto(tot[k]).replace("$ ", ""), bx + bw / 2, yTop - 5, { tam: 8.5, peso: "700", color: est === "curso" ? EXP_C.tenue : EXP_C.tinta, alinear: "center" });
   });
-  if (o.linea) {
-    const pts = o.linea.v.map((v, k) => (v != null && tot[k] > 0 ? [px + slot * k + slot / 2, aY(v)] : null));
-    g.strokeStyle = EXP_C.tinta; g.lineWidth = 2; g.lineJoin = "round"; g.setLineDash([5, 3]);
-    g.beginPath();
-    let abierto = false;
-    pts.forEach(p => { if (!p) { abierto = false; return; } if (abierto) g.lineTo(p[0], p[1]); else { g.moveTo(p[0], p[1]); abierto = true; } });
-    g.stroke(); g.setLineDash([]);
-    pts.forEach(p => { if (!p) return; g.beginPath(); g.arc(p[0], p[1], 4, 0, Math.PI * 2); g.fillStyle = EXP_C.tinta; g.fill(); g.strokeStyle = "#ffffff"; g.lineWidth = 2; g.stroke(); });
-  }
-  // Los totales de las columnas, al final: quedan encima de la línea.
-  etiquetas.forEach(t => expTexto(g, t[0], t[1], t[2], { tam: 8.5, peso: "700", color: t[3], alinear: "center", halo: true }));
 }
 
-// Opciones del gráfico de columnas por categoría (con la línea ajustada por inflación si se pidió).
+// Opciones del gráfico de columnas por categoría (con los quintales de soja debajo, si se pidieron).
 function expOpcColumnas(X) {
   return { etiquetas: X.meses.map(expMesCorto), estado: X.estado, series: X.cats.map(k => ({ nombre: k.nombre, color: k.color, v: k.v })),
-    linea: X.ipc ? { nombre: "Total a pesos de " + X.ipc.baseTxt, v: X.ipc.real.map((v, j) => (X.ipc.valor[j] ? v : null)) } : null };
+    pie: X.soja ? { titulo: "qq soja", v: X.soja.qq } : null };
 }
 
 // Dona con su total en el centro (2 px de separación entre tramos).
@@ -397,10 +385,10 @@ function expPdfHoja1(X) {
     hg.addColorStop(0, "rgba(255,255,255,0)"); hg.addColorStop(1, "rgba(184,137,58,.24)");
     expRR(g, M, y, hW, hH, 16); g.fillStyle = hg; g.fill();
     expTexto(g, "PAGADO EN EL PERÍODO", M + 24, y + 32, { peso: "700", tam: 9.5, color: EXP_C.oroClaro, espaciado: 1.6 });
-    expTexto(g, "$ " + fmtEntero(c.pesos), M + 24, y + 72, { peso: "800", tam: 31, color: "#ffffff", max: X.ipc ? hW - 190 : hW - 48 });
-    if (X.ipc) {
-      expTexto(g, "A PESOS DE " + X.ipc.baseTxt.toUpperCase(), M + hW - 24, y + 52, { peso: "700", tam: 8, color: EXP_C.oroClaro, alinear: "right", espaciado: 1.1 });
-      expTexto(g, estrCorto(X.ipc.realTotal), M + hW - 24, y + 72, { peso: "800", tam: 17, color: "#ffffff", alinear: "right" });
+    expTexto(g, "$ " + fmtEntero(c.pesos), M + 24, y + 72, { peso: "800", tam: 31, color: "#ffffff", max: X.soja ? hW - 190 : hW - 48 });
+    if (X.soja) {
+      expTexto(g, "EN SOJA", M + hW - 24, y + 52, { peso: "700", tam: 8, color: EXP_C.oroClaro, alinear: "right", espaciado: 1.1 });
+      expTexto(g, expQq(X.soja.qqTotal), M + hW - 24, y + 72, { peso: "800", tam: 17, color: "#ffffff", alinear: "right" });
     }
     expTexto(g, "Promedio mensual " + estrCorto(X.prom) + " · " + X.n + (X.n === 1 ? " mes transcurrido" : " meses transcurridos"), M + 24, y + 96, { peso: "600", tam: 10.5, color: "rgba(255,255,255,.8)" });
     const maxS = Math.max(1, ...c.sub), sx = M + 24, sw = hW - 48, sy = y + 110, sh = 26, sl = sw / X.meses.length;
@@ -422,9 +410,9 @@ function expPdfHoja1(X) {
       if (linea2) expTexto(g, linea2, kx + 16, y + hH - 18, { peso: "800", tam: 10, color: colorL2 || EXP_C.tenue, max: kw - 32 });
     };
     if (X.jC >= 0) {
-      const v = expVar(c.sub[X.jC], expAnt(X, X.jC)), vr = expVarReal(X, X.jC);
+      const v = expVar(c.sub[X.jC], expAnt(X, X.jC)), vq = expVarQq(X, X.jC), qqU = X.soja ? X.soja.qq[X.jC] : null;
       kpi(0, EXP_C.verde2, "ÚLTIMO MES CERRADO · " + mesCorto(X.meses[X.jC] + "-01").toUpperCase(), estrCorto(c.sub[X.jC]),
-        vr !== null ? "Sin inflación: " + expVar(1 + vr, 1).txt : X.ipc ? "Sin inflación: IPC no publicado" : expMes(X.meses[X.jC]),
+        qqU > 0 ? "En soja: " + expQq(qqU) + (vq !== null ? " · " + expVar(1 + vq, 1).txt : "") : X.soja ? "En soja: sin precio pizarra" : expMes(X.meses[X.jC]),
         v.txt + (v.p !== null ? " vs " + estrNombreMes(expMesAnt(X, X.jC)).toLowerCase() : ""),
         v.p === null ? EXP_C.tenue : v.p > 0.0005 ? EXP_C.rojo : v.p < -0.0005 ? EXP_C.pos : EXP_C.tenue);
     } else kpi(0, EXP_C.verde2, "ÚLTIMO MES CERRADO", "—", "El período todavía no tiene meses cerrados", "");
@@ -440,7 +428,7 @@ function expPdfHoja1(X) {
     const alto = EXP_PH - 60 - y, wI = Math.round((W - 2 * M - gap) * 0.63), wD = W - 2 * M - gap - wI, xD = M + wI + gap;
     expTarjeta(g, M, y, wI, alto);
     expTituloTarjeta(g, M + 20, y + 28, "EVOLUCIÓN MENSUAL POR CATEGORÍA", "Lo pagado cada mes (M: millones de pesos)" + (X.estado.indexOf("curso") >= 0 ? " · el mes en curso va en tono claro" : "") +
-      (X.ipc ? " · la línea: el total a pesos de " + X.ipc.baseTxt : ""));
+      (X.soja ? " · abajo, en quintales de soja" : ""));
     expGrafColumnas(g, M + 20, y + 58, wI - 40, alto - 72, expOpcColumnas(X));
     expTarjeta(g, xD, y, wD, alto);
     expTituloTarjeta(g, xD + 20, y + 28, "COMPOSICIÓN DEL PERÍODO", "Qué parte del total se lleva cada categoría");
@@ -631,14 +619,14 @@ function xHojaTablero(wb, X) {
     const s = ws.getCell(8, col); s.value = sub;
     s.font = XF({ size: 9, bold: !!colorSub, color: { argb: xArgb(colorSub || EXP_C.tenue) } }); s.alignment = { vertical: "top", indent: 1 };
   };
-  const I = X.ipc;
+  const S = X.soja;
   tarjeta(2, EXP_C.verde2, "Pagado en el período", Math.round(c.pesos), XNF.pesos,
-    I ? "A pesos de " + I.baseTxt + ": $ " + fmtEntero(I.realTotal) : X.n + (X.n === 1 ? " mes" : " meses") + " con datos de " + meses.length);
+    S ? "En soja: " + expQq(S.qqTotal) + (S.precioMedio ? " · pizarra media $ " + fmtEntero(S.precioMedio) + "/t" : "") : X.n + (X.n === 1 ? " mes" : " meses") + " con datos de " + meses.length);
   tarjeta(5, EXP_C.oro, "Promedio mensual", Math.round(X.prom), XNF.pesos, "Sobre " + X.n + (X.n === 1 ? " mes transcurrido" : " meses transcurridos"));
   if (X.jC >= 0) {
-    const v = expVar(c.sub[X.jC], expAnt(X, X.jC)), vr = expVarReal(X, X.jC);
+    const v = expVar(c.sub[X.jC], expAnt(X, X.jC)), vq = expVarQq(X, X.jC);
     tarjeta(8, EXP_C.verde, "Último mes cerrado · " + expMes(meses[X.jC]), Math.round(c.sub[X.jC]), XNF.pesos,
-      v.txt + (v.p !== null ? " vs " + estrNombreMes(expMesAnt(X, X.jC)).toLowerCase() : "") + (vr !== null ? " · sin inflación " + expVar(1 + vr, 1).txt : ""),
+      v.txt + (v.p !== null ? " vs " + estrNombreMes(expMesAnt(X, X.jC)).toLowerCase() : "") + (vq !== null ? " · en soja " + expVar(1 + vq, 1).txt : ""),
       v.p === null ? null : v.p > 0.0005 ? EXP_C.rojo : v.p < -0.0005 ? EXP_C.pos : null);
   } else tarjeta(8, EXP_C.verde, "Último mes cerrado", "—", null, "Todavía no hay meses cerrados");
   tarjeta(11, "#3f6fa8", "En dólares (TC ROFEX)", Math.round(c.usdRofex), XNF.usd,
@@ -699,69 +687,70 @@ function xHojaTablero(wb, X) {
   xRango(ws, r, 2, r, 13, x => { x.border = { top: { style: "thin", color: { argb: xArgb(EXP_C.verde2) } }, bottom: { style: "medium", color: { argb: xArgb(EXP_C.verde2) } } }; });
   ws.getCell(r, 11).alignment = { horizontal: "center" };
 
-  // Evolución mensual (tabla) y los 10 conceptos de mayor peso (gráfico). Con el ajuste por inflación la
-  // tabla suma 4 columnas (inflación del mes, IPC, total a pesos de la base y variación real) y el gráfico
-  // va debajo.
+  // Evolución mensual (tabla) y los 10 conceptos de mayor peso (gráfico). Con la soja la tabla suma 3
+  // columnas (precio pizarra promedio, quintales y su variación) y el gráfico va debajo.
   r += 3;
-  const finEvo = I ? ULT - 1 : 8;
+  const finEvo = S ? 11 : 8;
   xSeccion(ws, r, 2, finEvo, "Evolución mensual", "Var.: contra el mes anterior");
-  if (!I) xSeccion(ws, r, 9, ULT, "Los 10 conceptos de mayor peso");
+  if (!S) xSeccion(ws, r, 9, ULT, "Los 10 conceptos de mayor peso");
   r++;
   xEncabezado(ws, r, 2, ["Mes", "Total pagado", "Var. m/m", "TC ROFEX", "Total en US$", "Acumulado", "Estado"]
-    .concat(I ? ["Inflación del mes", "IPC INDEC", "A pesos de " + expMesCorto(I.base), "Var. real m/m"] : []), { alto: I ? 30 : 24 });
+    .concat(S ? ["Soja pizarra ($/t)", "Quintales de soja", "Var. qq m/m"] : []), { alto: S ? 30 : 24 });
   const rM0 = r + 1;
   const colorVar = p => xArgb(Math.abs(p) < 0.0005 ? EXP_C.tenue : p > 0 ? EXP_C.rojo : EXP_C.pos);
   meses.forEach((m, j) => {
     r++;
     const est = X.estado[j];
-    const vrN = I && j ? expVarReal(X, j) : null;
+    const vq = S && j ? expVarQq(X, j) : null;
     const fila = [expMes(m), Math.round(c.sub[j]),
       j ? { formula: "IF(C" + (r - 1) + ">0,IF(C" + r + ">0,C" + r + "/C" + (r - 1) + "-1,\"\"),\"\")", result: c.sub[j - 1] > 0 && c.sub[j] > 0 ? c.sub[j] / c.sub[j - 1] - 1 : "" } : null,
       X.e.tc[j] || null, { formula: "IF(E" + r + ">0,C" + r + "/E" + r + ",0)", result: c.rofex[j] },
       { formula: "SUM(C$" + rM0 + ":C" + r + ")", result: expSuma(c.sub.slice(0, j + 1)) },
       est === "cerrado" ? "Cerrado" : est === "curso" ? "En curso" : "Por venir"];
     const fmts = [null, XNF.pesos, XNF.var, XNF.tc, XNF.usd, XNF.pesos, null];
-    if (I) {
-      const vr = vrN === null ? "" : vrN;
-      fila.push(I.infl[j], I.valor[j],
-        // Sin IPC publicado ese mes: queda igual (ya está, aproximadamente, en pesos de la base).
-        I.valor[j] ? { formula: "C" + r + "*" + I.vBase + "/J" + r, result: Math.round(I.real[j] || 0) } : (I.real[j] != null ? { formula: "C" + r, result: Math.round(I.real[j]) } : null),
-        j && I.valor[j] && I.valor[j - 1] ? { formula: "IF(AND(K" + (r - 1) + ">0,K" + r + ">0),K" + r + "/K" + (r - 1) + "-1,\"\")", result: vr } : null);
-      fmts.push('0.0%;-0.0%;"–"', "#,##0.0", XNF.pesos, XNF.var);
+    if (S) {
+      // Un quintal = 100 kg: lo pagado / (precio por tonelada / 10).
+      fila.push(S.precio[j] ? Math.round(S.precio[j] * 100) / 100 : null,
+        S.precio[j] ? { formula: "IF(J" + r + ">0,C" + r + "/(J" + r + "/10),\"\")", result: S.qq[j] } : null,
+        j && S.precio[j] && S.precio[j - 1] ? { formula: "IF(AND(K" + (r - 1) + ">0,K" + r + ">0),K" + r + "/K" + (r - 1) + "-1,\"\")", result: vq === null ? "" : vq } : null);
+      fmts.push(XNF.pesos, '#,##0" qq";-#,##0" qq";"–"', XNF.var);
     }
     xFila(ws, r, 2, fila, fmts, { cebra: j % 2 === 1, font: est === "futuro" ? { color: { argb: xArgb(EXP_C.suave) } } : undefined });
     if (j && c.sub[j - 1] > 0 && c.sub[j] > 0) ws.getCell(r, 4).font = XF({ color: { argb: colorVar(c.sub[j] / c.sub[j - 1] - 1) } });
     ws.getCell(r, 8).alignment = { horizontal: "center" };
     if (est === "curso") ws.getCell(r, 8).font = XF({ bold: true, color: { argb: xArgb(EXP_C.oro) } });
-    if (I) {
+    if (S) {
       ws.getCell(r, 11).font = XF({ bold: true });
-      if (vrN !== null) ws.getCell(r, 12).font = XF({ bold: true, color: { argb: colorVar(vrN) } });
-      if (!I.valor[j] && est !== "futuro") ws.getCell(r, 10).value = "Sin publicar";
-      ws.getCell(r, 10).alignment = { horizontal: "right" };
+      if (vq !== null) ws.getCell(r, 12).font = XF({ bold: true, color: { argb: colorVar(vq) } });
+      if (!S.precio[j] && est !== "futuro") { ws.getCell(r, 10).value = "Sin dato"; ws.getCell(r, 10).alignment = { horizontal: "right" }; }
+      if (S.parcial.indexOf(m) >= 0) ws.getCell(r, 10).note = "Promedio parcial: el mes todavía no terminó.";
     }
   });
   r++;
   const filaT = ["Total del período", { formula: "SUM(C" + rM0 + ":C" + (r - 1) + ")", result: Math.round(c.pesos) }, null, null,
     { formula: "SUM(F" + rM0 + ":F" + (r - 1) + ")", result: c.usdRofex }, null, null];
   const fmtT = [null, XNF.pesos, null, null, XNF.usd, null, null];
-  if (I) {
-    filaT.push(I.acum, null, { formula: "SUM(K" + rM0 + ":K" + (r - 1) + ")", result: Math.round(I.realTotal) },
-      c.pesos > 0 ? { formula: "IF(C" + r + ">0,K" + r + "/C" + r + "-1,\"\")", result: I.realTotal / c.pesos - 1 } : null);
-    fmtT.push('0.0%;-0.0%;"–"', null, XNF.pesos, '"+"0.0%;-0.0%');
+  if (S) {
+    // Precio medio ponderado por lo pagado (solo los meses con precio): pagado / quintales × 10.
+    filaT.push({ formula: "IF(K" + r + ">0,SUMIF(J" + rM0 + ":J" + (r - 1) + ",\">0\",C" + rM0 + ":C" + (r - 1) + ")/K" + r + "*10,\"\")", result: S.precioMedio || "" },
+      { formula: "SUM(K" + rM0 + ":K" + (r - 1) + ")", result: S.qqTotal }, null);
+    fmtT.push(XNF.pesos, '#,##0" qq";-#,##0" qq";"–"', null);
   }
   xFila(ws, r, 2, filaT, fmtT, { fondo: xTinte(EXP_C.verde2, 0.85), font: { bold: true } });
   xRango(ws, r, 2, r, finEvo, x => { x.border = { top: { style: "thin", color: { argb: xArgb(EXP_C.verde2) } }, bottom: { style: "medium", color: { argb: xArgb(EXP_C.verde2) } } }; });
   const top = X.conceptos.filter(x => x.total > 0).sort((a, b) => b.total - a.total).slice(0, 10);
-  const altoTop = I ? 280 : Math.max(260, (meses.length + 2) * 20);
-  const gTop = expCanvas(I ? 660 : 470, altoTop, 2, (g, w, h) => {
+  const altoTop = S ? 280 : Math.max(260, (meses.length + 2) * 20);
+  const gTop = expCanvas(S ? 660 : 470, altoTop, 2, (g, w, h) => {
     const cs = X.cats.filter(k => top.some(x => x.tipo === k.tipo));
     const ley = expLeyenda(g, 8, 6, w - 16, cs.map(k => ({ nombre: k.nombre, color: k.color })));
-    expGrafBarrasH(g, 8, 6 + ley, w - 16, h - 12 - ley, top.map(x => ({ nombre: x.nombre, valor: x.total, color: x.color })), { total: c.pesos, filaMax: 24, nomW: I ? 190 : 150, valW: 104 });
+    expGrafBarrasH(g, 8, 6 + ley, w - 16, h - 12 - ley, top.map(x => ({ nombre: x.nombre, valor: x.total, color: x.color })), { total: c.pesos, filaMax: 24, nomW: S ? 190 : 150, valW: 104 });
   });
-  if (I) {
+  if (S) {
     r += 2;
-    xNota(ws, r, 2, ULT, "Ajuste por inflación: cada mes pasado a pesos de " + I.baseTxt + " (último IPC del INDEC publicado) con IPC de la base / IPC del mes. Inflación del período: " + (I.acum != null ? estrPct(I.acum) : "—") +
-      ". En el total, la última columna es cuánto más vale lo pagado a pesos de hoy." + (I.sinIpc.length ? " Los meses sin IPC publicado (" + I.sinIpc.map(expMesCorto).join(", ") + ") quedan sin ajustar." : ""), 28);
+    xNota(ws, r, 2, ULT, "Quintales de soja: lo pagado cada mes dividido el precio pizarra promedio de la soja de ese mes (Cámara Arbitral de Cereales de Rosario, $ por tonelada; 1 quintal = 100 kg = precio / 10). " +
+      "Sirve para ver el gasto medido en lo que vale la cosecha. En el total, el precio es el promedio ponderado por lo pagado." +
+      (S.parcial.length ? " " + S.parcial.map(expMesCorto).join(", ") + ": promedio parcial (el mes no terminó)." : "") +
+      (S.sinPrecio.length ? " Sin precio publicado: " + S.sinPrecio.map(expMesCorto).join(", ") + "." : ""), 28);
     r += 2;
     xSeccion(ws, r, 2, 8, "Los 10 conceptos de mayor peso");
     xImagen(wb, ws, gTop, 1.1, r + 0.3, 660, altoTop);
@@ -870,21 +859,21 @@ function xHojaMatriz(wb, X) {
     xFila(ws, r, 1, ["Consumos de tarjeta en US$ (aparte)", null, null].concat(c.subUsd.map(v => Math.round(v * 100) / 100)).concat([{ formula: "SUM(" + xCol(C_MES) + r + ":" + xCol(C_TOT - 1) + r + ")", result: c.usdTarjetas }, null, null]),
       [null, null, null].concat(meses.map(() => XNF.ent)).concat([XNF.ent, null, null]), { font: { italic: true, color: { argb: xArgb(EXP_C.tenue) } } });
   }
-  // Ajuste por inflación: el IPC de cada mes y el total mensual a pesos de la base (con fórmula).
-  const I = X.ipc;
-  if (I) {
+  // Quintales de soja: el precio pizarra promedio de cada mes y el total mensual en quintales (con fórmula).
+  const S = X.soja;
+  if (S) {
     r++;
-    const rIpc = r;
-    xFila(ws, r, 1, ["IPC INDEC (base: " + expMesCorto(I.base) + " = " + formatMonto(I.vBase) + ")", null, null].concat(I.valor.map(v => v || null)).concat([null, null, null]),
-      [null, null, null].concat(meses.map(() => "#,##0.0")).concat([null, null, null]), { font: { italic: true, color: { argb: xArgb(EXP_C.tenue) } } });
+    const rPre = r;
+    xFila(ws, r, 1, ["Soja pizarra promedio ($/t)", null, null].concat(S.precio.map(v => v || null)).concat([S.precioMedio || null, null, null]),
+      [null, null, null].concat(meses.map(() => XNF.ent)).concat([XNF.ent, null, null]), { font: { italic: true, color: { argb: xArgb(EXP_C.tenue) } } });
     r++;
-    const filaR = ["Total a pesos de " + I.baseTxt, null, null];
+    const filaQ = ["Total en quintales de soja", null, null];
     for (let j = 0; j < nM; j++) {
       const col = xCol(C_MES + j);
-      filaR.push(I.valor[j] ? { formula: col + rTot + "*" + I.vBase + "/" + col + rIpc, result: Math.round(I.real[j] || 0) } : (I.real[j] != null ? { formula: col + rTot, result: Math.round(I.real[j]) } : null));
+      filaQ.push(S.precio[j] ? { formula: "IF(" + col + rPre + ">0," + col + rTot + "/(" + col + rPre + "/10),0)", result: S.qq[j] } : null);
     }
-    filaR.push({ formula: "SUM(" + xCol(C_MES) + r + ":" + xCol(C_TOT - 1) + r + ")", result: Math.round(I.realTotal) }, { formula: xCol(C_TOT) + r + "/" + X.n, result: I.realTotal / X.n }, null);
-    xFila(ws, r, 1, filaR, [null, null, null].concat(meses.map(() => XNF.ent)).concat([XNF.ent, XNF.ent, null]), { fondo: xTinte(EXP_C.verde2, 0.85), font: { bold: true } });
+    filaQ.push({ formula: "SUM(" + xCol(C_MES) + r + ":" + xCol(C_TOT - 1) + r + ")", result: S.qqTotal }, { formula: xCol(C_TOT) + r + "/" + X.n, result: S.qqTotal / X.n }, null);
+    xFila(ws, r, 1, filaQ, [null, null, null].concat(meses.map(() => XNF.ent)).concat([XNF.ent, XNF.ent, null]), { fondo: xTinte(EXP_C.oro, 0.82), font: { bold: true } });
   }
   r += 2;
   xNota(ws, r, 1, ULT, "“–”: ningún pago ese mes. Las columnas grises son meses que todavía no llegaron" + (X.estado.indexOf("curso") >= 0 ? "; * mes en curso (parcial)" : "") + ". Promedio mensual: total dividido los " + X.n + " meses transcurridos. " +
@@ -1056,10 +1045,11 @@ async function estrExcel(opc) {
   return a.download;
 }
 
-// ----- Cuadro "Exportar la estructura": período y ajuste por inflación -----
+// ----- Cuadro "Exportar la estructura": período y quintales de soja -----
 // Lo abren los botones Excel y PDF de la barra. Recuerda la última elección mientras la página esté abierta.
 const EXP_MAX_MESES = 24;
-let expFormato = "excel", expUltimo = null, expIpcLista = null;
+let expFormato = "excel", expUltimo = null;
+const expSojaMeses = {};   // precio pizarra ya traído, por mes (el mes en curso se vuelve a pedir)
 function expRango(desde, hasta) {
   const l = [];
   for (let m = desde; m <= hasta && l.length <= 120; m = sumarMesesIso(m + "-01", 1).substring(0, 7)) l.push(m);
@@ -1087,7 +1077,7 @@ function expAbrir(formato) {
   const u = expUltimo || { preset: "estr" };
   sel.value = u.preset;
   if (u.preset === "otro") { $("exDesde").value = u.desde; $("exHasta").value = u.hasta; } else expAplicarPreset();
-  if (expUltimo) $("exInflacion").checked = expUltimo.ipc;
+  if (expUltimo) $("exSoja").checked = expUltimo.soja;
   setStatus($("exStatus"), "", "hint");
   expRevisar();
   abrirModal("modalEstrExportar");
@@ -1112,18 +1102,27 @@ $("exPeriodo").addEventListener("change", () => { expAplicarPreset(); expRevisar
 $("exDescargar").addEventListener("click", async () => {
   const meses = expRevisar();
   if (!meses) return;
-  const conIpc = $("exInflacion").checked;
-  expUltimo = { preset: $("exPeriodo").value, desde: $("exDesde").value, hasta: $("exHasta").value, ipc: conIpc };
+  const conSoja = $("exSoja").checked;
+  expUltimo = { preset: $("exPeriodo").value, desde: $("exDesde").value, hasta: $("exHasta").value, soja: conSoja };
   const btn = $("exDescargar");
   btn.disabled = true; btn.textContent = "Armando…";
   const opc = { meses: meses };
   try {
-    if (conIpc) {
+    if (conSoja) {
       try {
-        if (!expIpcLista) { const r = await runJson("obtenerIpc", {}); expIpcLista = r.ipc || []; }
-        opc.ipc = expIpcLista;
-        if (!opc.ipc.length) toast("No se pudo traer el IPC del INDEC: el archivo sale sin el ajuste por inflación.", "error");
-      } catch (err) { toast("No se pudo traer el IPC del INDEC (" + msgErr(err) + "): el archivo sale sin el ajuste por inflación.", "error"); }
+        const hoy = hoyIso().substring(0, 7);
+        // También el mes anterior al período, para la variación del primer mes.
+        const conPrevio = [sumarMesesIso(meses[0] + "-01", -1).substring(0, 7)].concat(meses);
+        const faltan = conPrevio.filter(m => m <= hoy && (!expSojaMeses[m] || m === hoy));
+        if (faltan.length) {
+          btn.textContent = "Buscando la soja…";
+          const r = await runJson("obtenerSojaPizarra", { meses: faltan });
+          (r.soja || []).forEach(x => { expSojaMeses[x.mes] = x; });
+        }
+        opc.soja = conPrevio.map(m => expSojaMeses[m]).filter(Boolean);
+        btn.textContent = "Armando…";
+        if (!opc.soja.length) toast("No se pudo traer el precio pizarra de la soja: el archivo sale sin los quintales.", "error");
+      } catch (err) { toast("No se pudo traer el precio pizarra de la soja (" + msgErr(err) + "): el archivo sale sin los quintales.", "error"); }
     }
     const nombre = expFormato === "pdf" ? await estrPdf(opc) : await estrExcel(opc);
     cerrarModal("modalEstrExportar");
