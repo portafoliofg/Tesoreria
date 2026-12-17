@@ -711,8 +711,8 @@ function xHojaTablero(wb, X) {
     if (S) {
       // Un quintal = 100 kg: lo pagado / (precio por tonelada / 10).
       fila.push(S.precio[j] ? Math.round(S.precio[j] * 100) / 100 : null,
-        S.precio[j] ? { formula: "IF(J" + r + ">0,C" + r + "/(J" + r + "/10),\"\")", result: S.qq[j] } : null,
-        j && S.precio[j] && S.precio[j - 1] ? { formula: "IF(AND(K" + (r - 1) + ">0,K" + r + ">0),K" + r + "/K" + (r - 1) + "-1,\"\")", result: vq === null ? "" : vq } : null);
+        S.precio[j] ? { formula: "IF(I" + r + ">0,C" + r + "/(I" + r + "/10),\"\")", result: S.qq[j] } : null,
+        j && S.precio[j] && S.precio[j - 1] ? { formula: "IF(AND(J" + (r - 1) + ">0,J" + r + ">0),J" + r + "/J" + (r - 1) + "-1,\"\")", result: vq === null ? "" : vq } : null);
       fmts.push(XNF.pesos, '#,##0" qq";-#,##0" qq";"–"', XNF.var);
     }
     xFila(ws, r, 2, fila, fmts, { cebra: j % 2 === 1, font: est === "futuro" ? { color: { argb: xArgb(EXP_C.suave) } } : undefined });
@@ -720,10 +720,10 @@ function xHojaTablero(wb, X) {
     ws.getCell(r, 8).alignment = { horizontal: "center" };
     if (est === "curso") ws.getCell(r, 8).font = XF({ bold: true, color: { argb: xArgb(EXP_C.oro) } });
     if (S) {
-      ws.getCell(r, 11).font = XF({ bold: true });
-      if (vq !== null) ws.getCell(r, 12).font = XF({ bold: true, color: { argb: colorVar(vq) } });
-      if (!S.precio[j] && est !== "futuro") { ws.getCell(r, 10).value = "Sin dato"; ws.getCell(r, 10).alignment = { horizontal: "right" }; }
-      if (S.parcial.indexOf(m) >= 0) ws.getCell(r, 10).note = "Promedio parcial: el mes todavía no terminó.";
+      ws.getCell(r, 10).font = XF({ bold: true });
+      if (vq !== null) ws.getCell(r, 11).font = XF({ bold: true, color: { argb: colorVar(vq) } });
+      if (!S.precio[j] && est !== "futuro") { ws.getCell(r, 9).value = "Sin dato"; ws.getCell(r, 9).alignment = { horizontal: "right" }; }
+      if (S.parcial.indexOf(m) >= 0) ws.getCell(r, 9).note = "Promedio parcial: el mes todavía no terminó.";
     }
   });
   r++;
@@ -732,8 +732,8 @@ function xHojaTablero(wb, X) {
   const fmtT = [null, XNF.pesos, null, null, XNF.usd, null, null];
   if (S) {
     // Precio medio ponderado por lo pagado (solo los meses con precio): pagado / quintales × 10.
-    filaT.push({ formula: "IF(K" + r + ">0,SUMIF(J" + rM0 + ":J" + (r - 1) + ",\">0\",C" + rM0 + ":C" + (r - 1) + ")/K" + r + "*10,\"\")", result: S.precioMedio || "" },
-      { formula: "SUM(K" + rM0 + ":K" + (r - 1) + ")", result: S.qqTotal }, null);
+    filaT.push({ formula: "IF(J" + r + ">0,SUMIF(I" + rM0 + ":I" + (r - 1) + ",\">0\",C" + rM0 + ":C" + (r - 1) + ")/J" + r + "*10,\"\")", result: S.precioMedio || "" },
+      { formula: "SUM(J" + rM0 + ":J" + (r - 1) + ")", result: S.qqTotal }, null);
     fmtT.push(XNF.pesos, '#,##0" qq";-#,##0" qq";"–"', null);
   }
   xFila(ws, r, 2, filaT, fmtT, { fondo: xTinte(EXP_C.verde2, 0.85), font: { bold: true } });
