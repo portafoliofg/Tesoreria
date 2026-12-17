@@ -2281,6 +2281,16 @@ function estrBarraVistas(e, d) {
   bImp.type = "button";
   bImp.title = "Imprimir la tabla anual o guardarla como PDF (hoja A4 apaisada)";
   bImp.addEventListener("click", () => imprimir(reporteEstructuraNodo()));
+  // Exportes con formato (Js13_EstructuraExportar): Excel completo con gráficos y PDF visual de dos hojas.
+  const bXls = el("button", "secondary small", "Excel");
+  bXls.type = "button";
+  bXls.title = "Descargar un Excel con tablero, gráficos, la matriz de 12 meses, rubros, previsión y cada pago";
+  bXls.addEventListener("click", () => estrExportar("excel", bXls));
+  const bPdf = el("button", "secondary small", "PDF");
+  bPdf.type = "button";
+  bPdf.title = "Descargar un PDF visual de dos hojas (A4 apaisada) con lo principal en gráficos";
+  bPdf.addEventListener("click", () => estrExportar("pdf", bPdf));
+  acc.append(bXls, bPdf);
   const bEd = el("button", "secondary small", "Editar conceptos");
   bEd.type = "button";
   bEd.addEventListener("click", () => {

@@ -1,0 +1,931 @@
+<script>
+// ======================= Estructura: exportar a Excel y a PDF =======================
+// Excel (ExcelJS, armado en el navegador):
+//  - Tablero: indicadores del período, gráficos (evolución por categoría, composición, los conceptos
+//    de mayor peso), resumen por categoría y evolución mensual con fórmulas.
+//  - Matriz 12 meses: concepto por concepto con subtotales SUBTOTAL() por categoría (los grupos se
+//    pliegan con los botones + y − de Excel), promedio, % del total, tipo de gasto y rubro; el TC
+//    ROFEX y el total en dólares con fórmula.
+//  - Rubros, Previsión (escenarios bajo, central, alto y manual de la vista Previsión) y Pagos (cada
+//    pago que suma, con filtros y un total que sigue al filtro).
+// PDF: dos hojas A4 apaisadas dibujadas en un canvas con la marca (como el PDF de la Posición), con lo
+// principal en gráficos y pocos números. Los dos salen del mismo cálculo que la vista (estrDatos).
+// Los gráficos del Excel son imágenes: ExcelJS no arma gráficos nativos.
+
+const EXP_C = { verde: "#1c4a2c", verde2: "#2f6b42", oro: "#b8893a", oroClaro: "#ead9b5", tinta: "#18221c", tenue: "#6e746b",
+  suave: "#a3a89f", linea: "#e6e0d5", grilla: "#eeebe4", base: "#cfc9bd", crema: "#f7f4ee", rojo: "#a8402c", pos: "#1d7a3e" };
+// Un color por categoría, en el orden de ESTR_TIPOS (validado: se distinguen también con daltonismo).
+const EXP_SERIE = ["#1e7346", "#c08a2e", "#3f6fa8", "#c4573a", "#7a5aa6"];
+const EXP_FUENTE = '"Manrope", "Inter", "Segoe UI", system-ui, sans-serif';
+const EXP_SERIF = '"Cinzel", "Cormorant Garamond", Georgia, serif';
+
+function expSuma(l) { return l.reduce((a, x) => a + (x || 0), 0); }
+function expColorCat(tipo) { const i = ESTR_TIPOS.indexOf(tipo); return EXP_SERIE[(i < 0 ? 0 : i) % EXP_SERIE.length]; }
+function expMes(m) { return estrNombreMes(m) + " " + m.substring(0, 4); }
+function expMesCorto(m) { return mesCorto(m + "-01") + " " + m.substring(2, 4); }
+
+// ----- Datos: lo mismo que muestra la vista -----
+function expDatos() {
+  const e = estr, d = estrDatos(e), c = d.c, meses = e.meses, hoy = d.hoy;
+  const n = d.transcurridos.length;
+  const prom = expSuma(d.transcurridos.map(j => c.sub[j])) / n;
+  let jC = -1;                       // último mes cerrado (anterior al mes en curso)
+  meses.forEach((m, j) => { if (m < hoy) jC = j; });
+  const estado = meses.map(m => m < hoy ? "cerrado" : m === hoy ? "curso" : "futuro");
+  const cats = d.cats.map(k => Object.assign({}, k, { nombre: ESTR_TITULO_TIPO[k.tipo] || k.tipo, color: expColorCat(k.tipo),
+    conPagos: k.idx.filter(i => c.filas[i].v.some(x => x > 0)).length }));
+  const conceptos = e.filas.map((f, i) => {
+    const v = c.filas[i].v, u = c.filas[i].u;
+    return { i: i, f: f, nombre: f.nombre, corto: estrNombreCorto(f), tipo: f.tipo, sub: f.sub || "", rubro: f.rubro || "",
+      v: v, u: u, total: expSuma(v), totalUsd: expSuma(u), clase: v.some(x => x > 0) ? estrTipoGasto(f, v) : "Sin pagos", color: expColorCat(f.tipo), pagos: c.filas[i].pagos };
+  });
+  const rubros = estrRubrosDatos(e, d).map(r => Object.assign({}, r, { nombre: estrRubroNombre(r.rubro) }));
+  const clases = ["Fijo", "Variable", "Eventual"].map(k => ({ nombre: k, valor: expSuma(conceptos.filter(x => x.clase === k).map(x => x.total)) }));
+  return { e: e, d: d, c: c, meses: meses, hoy: hoy, n: n, prom: prom, jC: jC, estado: estado, cats: cats, conceptos: conceptos,
+    rubros: rubros, clases: clases, prev: expPrevision(e),
+    per: expMes(meses[0]) + " a " + expMes(meses[meses.length - 1]),
+    empresa: (typeof config !== "undefined" && config && config.empresa) || "" };
+}
+
+// Los cuatro escenarios de la vista Previsión (mismo cálculo que estrPrevisionCard).
+function expPrevision(e) {
+  const hoy = hoyIso().substring(0, 7);
+  const hist = Array.from({ length: 12 }, (_, i) => sumarMesesIso(hoy + "-01", i - 12).substring(0, 7));
+  const prox = Array.from({ length: 6 }, (_, i) => sumarMesesIso(hoy + "-01", i).substring(0, 7));
+  const ch = estrCalcular(Object.assign({}, e, { meses: hist, tc: hist.map(() => 0) }));
+  const comp = typeof compromisosDatos !== "undefined" ? compromisosDatos : [];
+  const esc = {};
+  ["bajo", "central", "alto"].forEach(k => { esc[k] = estrPrevision(e.filas, ch, hist, prox, ESTR_PREV_ESC[k].d, comp); });
+  esc.manual = estrPrevManual(e, esc.central, prox);
+  return { hist: hist, prox: prox, histSub: ch.sub, esc: esc, ult6: expSuma(ch.sub.slice(-6)) };
+}
+
+// Variación entre dos meses: texto y si es más gasto (rojo) o menos (verde).
+function expVar(act, ant) {
+  if (!(ant > 0)) return { txt: act > 0 ? "Sin pagos el mes anterior" : "—", p: null };
+  const p = act / ant - 1;
+  return { txt: (Math.abs(p) < 0.0005 ? "= " : p > 0 ? "▲ " : "▼ ") + estrPct(Math.abs(p)), p: p };
+}
+
+// ======================= Dibujo (gráficos para el Excel y hojas del PDF) =======================
+function expTexto(g, txt, x, y, o) {
+  o = o || {};
+  txt = String(txt);
+  g.font = (o.peso || "500") + " " + (o.tam || 11) + "px " + (o.serif ? EXP_SERIF : EXP_FUENTE);
+  g.fillStyle = o.color || EXP_C.tinta;
+  g.textAlign = o.alinear || "left";
+  g.textBaseline = "alphabetic";
+  if (o.espaciado) { try { g.letterSpacing = o.espaciado + "px"; } catch (e) {} }
+  if (o.max && g.measureText(txt).width > o.max) {
+    while (txt.length > 1 && g.measureText(txt + "…").width > o.max) txt = txt.slice(0, -1);
+    txt = txt.trim() + "…";
+  }
+  g.fillText(txt, x, y);
+  const w = g.measureText(txt).width;
+  if (o.espaciado) { try { g.letterSpacing = "0px"; } catch (e) {} }
+  return w;
+}
+function expRR(g, x, y, w, h, r) {
+  r = Math.max(0, Math.min(r, w / 2, h / 2));
+  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+// Barra anclada a la base: redondeada solo en la punta (arriba o a la derecha).
+function expPunta(g, x, y, w, h, r, horizontal) {
+  r = Math.max(0, Math.min(r, horizontal ? h / 2 : w / 2, horizontal ? w : h));
+  g.beginPath();
+  if (horizontal) { g.moveTo(x, y); g.lineTo(x + w - r, y); g.arcTo(x + w, y, x + w, y + r, r); g.lineTo(x + w, y + h - r); g.arcTo(x + w, y + h, x + w - r, y + h, r); g.lineTo(x, y + h); }
+  else { g.moveTo(x, y + h); g.lineTo(x, y + r); g.arcTo(x, y, x + r, y, r); g.lineTo(x + w - r, y); g.arcTo(x + w, y, x + w, y + r, r); g.lineTo(x + w, y + h); }
+  g.closePath();
+}
+function expEscala(max) {
+  const bruto = Math.max(1, max) / 4, p = Math.pow(10, Math.floor(Math.log10(bruto))), m = bruto / p;
+  const paso = (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p;
+  return { paso: paso, tope: paso * Math.ceil(Math.max(1, max) / paso) };
+}
+function expCanvas(w, h, esc, dibujar) {
+  const cv = document.createElement("canvas");
+  cv.width = Math.round(w * esc); cv.height = Math.round(h * esc);
+  const g = cv.getContext("2d");
+  g.scale(esc, esc);
+  g.fillStyle = "#ffffff"; g.fillRect(0, 0, w, h);
+  dibujar(g, w, h);
+  return cv;
+}
+// Leyenda en una o más líneas; devuelve el alto usado.
+function expLeyenda(g, x, y, w, items) {
+  let lx = x, ly = y;
+  items.forEach(it => {
+    g.font = "600 10px " + EXP_FUENTE;
+    const ancho = 16 + g.measureText(it.nombre).width + 16;
+    if (lx > x && lx + ancho > x + w) { lx = x; ly += 18; }
+    if (it.linea) { g.fillStyle = it.color; g.fillRect(lx, ly + 6, 10, 2); g.fillRect(lx + 4, ly + 1, 2, 12); }
+    else { g.fillStyle = it.color; expRR(g, lx, ly + 2, 10, 10, 2); g.fill(); }
+    lx += 16 + expTexto(g, it.nombre, lx + 16, ly + 11, { tam: 10, peso: "600", color: EXP_C.tenue }) + 16;
+  });
+  return ly - y + 22;
+}
+// Eje Y con grilla suave; devuelve la función que pasa un valor a coordenada.
+function expEjeY(g, px, py, pw, ph, tope, paso) {
+  for (let t = 0; t <= tope + 1e-6; t += paso) {
+    const yy = Math.round(py + ph - ph * t / tope) + 0.5;
+    g.fillStyle = t === 0 ? EXP_C.base : EXP_C.grilla;
+    g.fillRect(px, yy - 0.5, pw, 1);
+    expTexto(g, t ? estrCorto(t).replace("$ ", "") : "0", px - 8, yy + 3.5, { tam: 9, color: EXP_C.tenue, alinear: "right" });
+  }
+  return v => py + ph - ph * v / tope;
+}
+
+// Columnas apiladas por categoría, mes a mes. o: { etiquetas, series:[{nombre,color,v}], estado }
+function expGrafColumnas(g, x, y, w, h, o) {
+  const altoLey = expLeyenda(g, x, y, w, o.series.map(s => ({ nombre: s.nombre, color: s.color })));
+  const n = o.etiquetas.length;
+  const tot = o.etiquetas.map((_, k) => expSuma(o.series.map(s => s.v[k])));
+  const esc = expEscala(Math.max(...tot, 1));
+  const px = x + 40, pw = w - 40, py = y + altoLey + 14, ph = y + h - 20 - py;
+  const aY = expEjeY(g, px, py, pw, ph, esc.tope, esc.paso);
+  const slot = pw / n, bw = Math.min(44, slot * 0.6);
+  o.etiquetas.forEach((et, k) => {
+    const bx = px + slot * k + (slot - bw) / 2, est = o.estado ? o.estado[k] : "cerrado";
+    expTexto(g, et, bx + bw / 2, py + ph + 15, { tam: 9, peso: est === "curso" ? "800" : "600", color: est === "futuro" ? EXP_C.suave : EXP_C.tenue, alinear: "center" });
+    if (!(tot[k] > 0)) return;
+    const yTop = aY(tot[k]);
+    g.save();
+    if (est === "curso") g.globalAlpha = 0.55;
+    expPunta(g, bx, yTop, bw, py + ph - yTop, 4); g.clip();
+    let acum = 0;
+    o.series.forEach(s => {
+      const v = s.v[k] || 0;
+      if (!(v > 0)) return;
+      const y1 = aY(acum + v), y0 = aY(acum);
+      g.fillStyle = s.color; g.fillRect(bx, y1, bw, y0 - y1);
+      if (acum > 0) { g.fillStyle = "#ffffff"; g.fillRect(bx, y0 - 1, bw, 2); }  // separación de 2 px entre tramos
+      acum += v;
+    });
+    g.restore();
+    expTexto(g, estrCorto(tot[k]).replace("$ ", ""), bx + bw / 2, yTop - 5, { tam: 8.5, peso: "700", color: est === "curso" ? EXP_C.tenue : EXP_C.tinta, alinear: "center" });
+  });
+}
+
+// Dona con su total en el centro (2 px de separación entre tramos).
+function expGrafDona(g, cx, cy, r, grosor, items, titulo) {
+  const tot = expSuma(items.map(i => i.valor));
+  if (!(tot > 0)) {
+    g.strokeStyle = EXP_C.grilla; g.lineWidth = grosor; g.beginPath(); g.arc(cx, cy, r - grosor / 2, 0, Math.PI * 2); g.stroke();
+    expTexto(g, "Sin pagos", cx, cy + 4, { tam: 12, peso: "700", color: EXP_C.tenue, alinear: "center" });
+    return;
+  }
+  let a = -Math.PI / 2;
+  items.forEach(it => {
+    if (!(it.valor > 0)) return;
+    const da = Math.PI * 2 * it.valor / tot;
+    g.beginPath(); g.arc(cx, cy, r, a, a + da); g.arc(cx, cy, r - grosor, a + da, a, true); g.closePath();
+    g.fillStyle = it.color; g.fill();
+    g.strokeStyle = "#ffffff"; g.lineWidth = 2; g.stroke();
+    a += da;
+  });
+  expTexto(g, titulo || "TOTAL", cx, cy - 8, { tam: 8.5, peso: "700", color: EXP_C.tenue, alinear: "center", espaciado: 1.2 });
+  expTexto(g, estrCorto(tot), cx, cy + 16, { tam: 19, peso: "800", color: EXP_C.verde, alinear: "center" });
+}
+// Lista con color, nombre, importe y porcentaje (acompaña a la dona).
+function expListaPct(g, x, y, w, items, fila, sinImporte) {
+  const tot = expSuma(items.map(i => i.valor));
+  fila = fila || 26;
+  items.forEach((it, k) => {
+    const yy = y + fila * k + fila / 2;
+    g.fillStyle = it.color; expRR(g, x, yy - 5, 10, 10, 2); g.fill();
+    const pct = tot > 0 ? estrPct(it.valor / tot) : "—";
+    expTexto(g, pct, x + w, yy + 4, { tam: 10.5, peso: "800", color: EXP_C.tinta, alinear: "right" });
+    if (!sinImporte) expTexto(g, estrCorto(it.valor), x + w - 58, yy + 4, { tam: 9.5, peso: "600", color: EXP_C.tenue, alinear: "right" });
+    expTexto(g, it.nombre, x + 18, yy + 4, { tam: 10.5, peso: "600", color: EXP_C.tinta, max: w - 18 - (sinImporte ? 56 : 130) });
+    if (k < items.length - 1) { g.fillStyle = EXP_C.grilla; g.fillRect(x, y + fila * (k + 1), w, 1); }
+  });
+}
+// Barras horizontales con el valor en la punta. items: [{nombre, valor, color, nota}]
+function expGrafBarrasH(g, x, y, w, h, items, o) {
+  o = o || {};
+  if (!items.length) { expTexto(g, "Sin pagos en el período", x, y + 20, { tam: 10.5, color: EXP_C.tenue }); return; }
+  const fila = Math.min(o.filaMax || 30, h / items.length), barH = Math.min(14, fila * 0.5);
+  const nomW = o.nomW || Math.round(w * 0.34), valW = o.valW || 112;
+  const max = Math.max(1, ...items.map(i => i.valor)), tot = o.total || 0;
+  items.forEach((it, k) => {
+    const yy = y + fila * k + fila / 2;
+    expTexto(g, it.nombre, x, yy + 4, { tam: 10, peso: "600", color: EXP_C.tinta, max: nomW - 10 });
+    const bx = x + nomW, bwMax = w - nomW - valW, bw = Math.max(3, bwMax * it.valor / max);
+    g.fillStyle = it.color; expPunta(g, bx, yy - barH / 2, bw, barH, 4, true); g.fill();
+    const tx = bx + bw + 8;
+    const w1 = expTexto(g, estrCorto(it.valor), tx, yy + 4, { tam: 9.5, peso: "800", color: EXP_C.tinta });
+    if (tot > 0) expTexto(g, estrPct(it.valor / tot), tx + w1 + 6, yy + 4, { tam: 9, peso: "600", color: EXP_C.tenue });
+  });
+}
+// Previsión: lo pagado en los últimos 12 meses y los 6 próximos (central) con el rango bajo–alto.
+function expGrafPrevision(g, x, y, w, h, P) {
+  const altoLey = expLeyenda(g, x, y, w, [{ nombre: "Pagado", color: EXP_C.verde2 }, { nombre: "Previsión (escenario central)", color: EXP_C.oro },
+    { nombre: "Rango entre escenario bajo y alto", color: EXP_C.tinta, linea: true }]);
+  const et = P.hist.concat(P.prox), nH = P.hist.length, n = et.length;
+  const c = P.esc.central.total, lo = P.esc.bajo.total, hi = P.esc.alto.total;
+  const esc = expEscala(Math.max(1, ...P.histSub, ...hi));
+  const px = x + 40, pw = w - 40, py = y + altoLey + 14, ph = y + h - 20 - py;
+  const aY = expEjeY(g, px, py, pw, ph, esc.tope, esc.paso);
+  const slot = pw / n, bw = Math.min(30, slot * 0.58);
+  // Fondo suave detrás de los meses previstos
+  g.fillStyle = "#faf6ee"; g.fillRect(px + slot * nH, py - 6, slot * (n - nH), ph + 6);
+  expTexto(g, "PREVISIÓN", px + slot * nH + 6, py + 6, { tam: 8, peso: "800", color: EXP_C.oro, espaciado: 1.2 });
+  et.forEach((m, k) => {
+    const bx = px + slot * k + (slot - bw) / 2, fut = k >= nH, v = fut ? c[k - nH] : P.histSub[k];
+    expTexto(g, expMesCorto(m), bx + bw / 2, py + ph + 15, { tam: 8.5, peso: "600", color: EXP_C.tenue, alinear: "center" });
+    if (v > 0) { g.fillStyle = fut ? EXP_C.oro : EXP_C.verde2; expPunta(g, bx, aY(v), bw, py + ph - aY(v), 4); g.fill(); }
+    if (fut) {
+      const ya = aY(hi[k - nH]), yb = aY(lo[k - nH]), cx = Math.round(bx + bw / 2) + 0.5;
+      g.strokeStyle = EXP_C.tinta; g.lineWidth = 1.2;
+      g.beginPath(); g.moveTo(cx, ya); g.lineTo(cx, yb); g.moveTo(cx - 5, ya); g.lineTo(cx + 5, ya); g.moveTo(cx - 5, yb); g.lineTo(cx + 5, yb); g.stroke();
+      if (v > 0) expTexto(g, estrCorto(v).replace("$ ", ""), bx + bw / 2, ya - 6, { tam: 8.5, peso: "700", color: EXP_C.tinta, alinear: "center" });
+    }
+  });
+}
+// Barra segmentada (Fijo / Variable / Eventual) con etiquetas directas debajo.
+function expBarraPartes(g, x, y, w, partes) {
+  const tot = expSuma(partes.map(p => p.valor));
+  expRR(g, x, y, w, 12, 6); g.fillStyle = EXP_C.grilla; g.fill();
+  if (!(tot > 0)) return;
+  g.save(); expRR(g, x, y, w, 12, 6); g.clip();
+  let bx = x;
+  partes.forEach(p => { const pw = w * p.valor / tot; if (pw > 0) { g.fillStyle = p.color; g.fillRect(bx, y, pw, 12); g.fillStyle = "#fff"; g.fillRect(bx + pw - 1, y, 2, 12); } bx += pw; });
+  g.restore();
+  let lx = x;
+  partes.forEach(p => {
+    if (!(p.valor > 0)) return;
+    g.fillStyle = p.color; expRR(g, lx, y + 22, 9, 9, 2); g.fill();
+    lx += 14 + expTexto(g, p.nombre + " " + estrPct(p.valor / tot, 0) + " · " + estrCorto(p.valor), lx + 14, y + 30, { tam: 9.5, peso: "600", color: EXP_C.tenue }) + 18;
+  });
+}
+
+// ======================= PDF =======================
+const EXP_PW = 1123, EXP_PH = 794, EXP_PM = 36;
+
+function expTarjeta(g, x, y, w, h, o) {
+  o = o || {};
+  g.save();
+  g.shadowColor = "rgba(24, 34, 28, .07)"; g.shadowBlur = 10; g.shadowOffsetY = 2;
+  expRR(g, x, y, w, h, o.r || 12); g.fillStyle = o.fondo || "#ffffff"; g.fill();
+  g.restore();
+  if (!o.sinBorde) { expRR(g, x + .5, y + .5, w - 1, h - 1, o.r || 12); g.strokeStyle = o.borde || EXP_C.linea; g.lineWidth = 1; g.stroke(); }
+}
+function expTituloTarjeta(g, x, y, titulo, sub) {
+  expTexto(g, titulo, x, y, { tam: 9.5, peso: "800", color: EXP_C.verde, espaciado: 1.4 });
+  if (sub) expTexto(g, sub, x, y + 15, { tam: 9, peso: "500", color: EXP_C.tenue });
+}
+// Encabezado y pie de cada hoja.
+function expMarco(g, X, pagina, total) {
+  const W = EXP_PW, H = EXP_PH, M = EXP_PM;
+  const grad = g.createLinearGradient(0, 0, W, 0);
+  grad.addColorStop(0, EXP_C.verde); grad.addColorStop(0.7, EXP_C.verde); grad.addColorStop(1, EXP_C.oro);
+  g.fillStyle = grad; g.fillRect(0, 0, W, 6);
+  const logo = typeof logoMarca !== "undefined" && logoMarca.complete && logoMarca.naturalWidth ? logoMarca : null;
+  let x = M;
+  if (logo) { const lh = 44, lw = lh * logo.naturalWidth / logo.naturalHeight; g.drawImage(logo, x, 22, lw, lh); x += lw + 12; }
+  expTexto(g, "ANDRÉS SAMMARTINO", x, 45, { peso: "600", tam: 15, serif: true, color: EXP_C.verde, espaciado: .6 });
+  expTexto(g, "Tesorería · Estructura de gastos", x, 63, { peso: "600", tam: 10.5, color: EXP_C.oro });
+  expTexto(g, "PERÍODO", W - M, 32, { peso: "700", tam: 8.5, color: EXP_C.tenue, alinear: "right", espaciado: 1.6 });
+  expTexto(g, X.per, W - M, 56, { peso: "800", tam: 19, color: EXP_C.verde, alinear: "right" });
+  expTexto(g, "Importes en pesos · pagos de movimientos, cheques y tarjetas", W - M, 72, { peso: "500", tam: 9, color: EXP_C.tenue, alinear: "right" });
+  g.fillStyle = EXP_C.linea; g.fillRect(M, 86, W - 2 * M, 1);
+  if (logo) {
+    const r = logo.naturalWidth / logo.naturalHeight, lw = 340, lh = lw / r;
+    g.save(); g.globalAlpha = 0.035; g.globalCompositeOperation = "multiply"; g.drawImage(logo, (W - lw) / 2, (H - lh) / 2 + 30, lw, lh); g.restore();
+  }
+  const yPie = H - 22;
+  g.fillStyle = EXP_C.linea; g.fillRect(M, yPie - 16, W - 2 * M, 1);
+  expTexto(g, "ANDRÉS SAMMARTINO", M, yPie, { peso: "600", tam: 8.5, serif: true, color: EXP_C.verde, espaciado: .4 });
+  const quien = typeof usuarioActual !== "undefined" && usuarioActual ? String(usuarioActual.nombre || usuarioActual.usuario || "").split(" ")[0] : "";
+  expTexto(g, "Generado el " + hoyTexto() + (quien ? " por " + quien : "") + " · Uso interno · Confidencial · Hoja " + pagina + " de " + total, W - M, yPie, { peso: "500", tam: 8.5, color: EXP_C.tenue, alinear: "right" });
+}
+
+function expPdfHoja1(X) {
+  return expCanvas(EXP_PW, EXP_PH, 3, g => {
+    const W = EXP_PW, M = EXP_PM, c = X.c;
+    expMarco(g, X, 1, 2);
+    // Total del período (tarjeta principal) con los meses en barritas
+    let y = 102;
+    const hW = 430, hH = 150;
+    expTarjeta(g, M, y, hW, hH, { fondo: EXP_C.verde, sinBorde: true, r: 16 });
+    const hg = g.createLinearGradient(M, y, M + hW, y + hH);
+    hg.addColorStop(0, "rgba(255,255,255,0)"); hg.addColorStop(1, "rgba(184,137,58,.24)");
+    expRR(g, M, y, hW, hH, 16); g.fillStyle = hg; g.fill();
+    expTexto(g, "PAGADO EN EL PERÍODO", M + 24, y + 32, { peso: "700", tam: 9.5, color: EXP_C.oroClaro, espaciado: 1.6 });
+    expTexto(g, "$ " + fmtEntero(c.pesos), M + 24, y + 72, { peso: "800", tam: 31, color: "#ffffff", max: hW - 48 });
+    expTexto(g, "Promedio mensual " + estrCorto(X.prom) + " · " + X.n + (X.n === 1 ? " mes" : " meses") + " con datos", M + 24, y + 96, { peso: "600", tam: 10.5, color: "rgba(255,255,255,.8)" });
+    const maxS = Math.max(1, ...c.sub), sx = M + 24, sw = hW - 48, sy = y + 110, sh = 26, sl = sw / X.meses.length;
+    X.meses.forEach((m, k) => {
+      const bh = c.sub[k] > 0 ? Math.max(2, sh * c.sub[k] / maxS) : 0;
+      g.fillStyle = X.estado[k] === "curso" ? "rgba(255,255,255,.3)" : X.estado[k] === "futuro" ? "rgba(255,255,255,.1)" : "rgba(255,255,255,.62)";
+      if (bh) { expPunta(g, sx + sl * k + sl * 0.18, sy + sh - bh, sl * 0.64, bh, 2); g.fill(); }
+      else { g.fillRect(sx + sl * k + sl * 0.18, sy + sh - 1, sl * 0.64, 1); }
+    });
+    // Tres indicadores
+    const gap = 14, kx0 = M + hW + gap, kw = (W - M - kx0 - 2 * gap) / 3;
+    const kpi = (i, acento, titulo, valor, linea1, linea2, colorL2, tamValor) => {
+      const kx = kx0 + i * (kw + gap);
+      expTarjeta(g, kx, y, kw, hH);
+      g.fillStyle = acento; expRR(g, kx + 14, y + 18, 4, 18, 2); g.fill();
+      expTexto(g, titulo, kx + 24, y + 31, { peso: "700", tam: 8.5, color: EXP_C.tenue, espaciado: .8, max: kw - 36 });
+      expTexto(g, valor, kx + 16, y + 74, { peso: "800", tam: tamValor || 22, color: EXP_C.tinta, max: kw - 32 });
+      if (linea1) expTexto(g, linea1, kx + 16, y + 98, { peso: "600", tam: 9.5, color: EXP_C.tenue, max: kw - 32 });
+      if (linea2) expTexto(g, linea2, kx + 16, y + hH - 18, { peso: "800", tam: 10, color: colorL2 || EXP_C.tenue, max: kw - 32 });
+    };
+    if (X.jC >= 0) {
+      const v = expVar(c.sub[X.jC], X.jC > 0 ? c.sub[X.jC - 1] : 0);
+      kpi(0, EXP_C.verde2, "ÚLTIMO MES CERRADO", estrCorto(c.sub[X.jC]), expMes(X.meses[X.jC]),
+        X.jC > 0 ? v.txt + (v.p !== null ? " vs " + estrNombreMes(X.meses[X.jC - 1]).toLowerCase() : "") : "Primer mes del período",
+        v.p === null ? EXP_C.tenue : v.p > 0.0005 ? EXP_C.rojo : v.p < -0.0005 ? EXP_C.pos : EXP_C.tenue);
+    } else kpi(0, EXP_C.verde2, "ÚLTIMO MES CERRADO", "—", "El período todavía no tiene meses cerrados", "");
+    kpi(1, EXP_C.oro, "EN DÓLARES (ROFEX)", "US$ " + fmtEntero(c.usdRofex), "Cada mes a su TC ROFEX",
+      "BNA: US$ " + fmtEntero(c.usdBna) + " (TC $ " + formatMonto(X.e.tcBna) + ")");
+    const catMax = X.cats.slice().sort((a, b) => b.total - a.total)[0];
+    kpi(2, catMax ? catMax.color : EXP_C.verde, "CATEGORÍA DE MAYOR PESO", catMax && catMax.total > 0 ? catMax.nombre : "—",
+      catMax && c.pesos > 0 ? estrPct(catMax.total / c.pesos) + " del total · " + estrCorto(catMax.total) : "",
+      X.d.pend.n ? X.d.pend.n + (X.d.pend.n === 1 ? " aviso en Pendientes" : " avisos en Pendientes") : "", EXP_C.rojo, 17);
+
+    // Evolución por categoría y composición
+    y += hH + 18;
+    const alto = EXP_PH - 60 - y, wI = Math.round((W - 2 * M - gap) * 0.63), wD = W - 2 * M - gap - wI, xD = M + wI + gap;
+    expTarjeta(g, M, y, wI, alto);
+    expTituloTarjeta(g, M + 20, y + 28, "EVOLUCIÓN MENSUAL POR CATEGORÍA", "Lo pagado cada mes (M: millones de pesos)" + (X.estado.indexOf("curso") >= 0 ? " · el mes en curso va en tono claro" : ""));
+    expGrafColumnas(g, M + 20, y + 58, wI - 40, alto - 72, { etiquetas: X.meses.map(expMesCorto), estado: X.estado,
+      series: X.cats.map(k => ({ nombre: k.nombre, color: k.color, v: k.v })) });
+    expTarjeta(g, xD, y, wD, alto);
+    expTituloTarjeta(g, xD + 20, y + 28, "COMPOSICIÓN DEL PERÍODO", "Qué parte del total se lleva cada categoría");
+    const items = X.cats.map(k => ({ nombre: k.nombre, color: k.color, valor: k.total }));
+    expGrafDona(g, xD + wD / 2, y + 58 + 104, 96, 26, items, "TOTAL");
+    expListaPct(g, xD + 22, y + 58 + 222, wD - 44, items.slice().sort((a, b) => b.valor - a.valor), Math.min(28, (alto - 58 - 236) / Math.max(1, items.length)));
+  });
+}
+
+function expPdfHoja2(X) {
+  return expCanvas(EXP_PW, EXP_PH, 3, g => {
+    const W = EXP_PW, M = EXP_PM, c = X.c, gap = 14;
+    expMarco(g, X, 2, 2);
+    let y = 102;
+    const hT = 300, wC = (W - 2 * M - gap) / 2, xD = M + wC + gap;
+    // Los conceptos de mayor peso
+    expTarjeta(g, M, y, wC, hT);
+    expTituloTarjeta(g, M + 20, y + 28, "LOS 10 CONCEPTOS DE MAYOR PESO", "Total del período y su parte del total · color según la categoría");
+    const top = X.conceptos.filter(x => x.total > 0).sort((a, b) => b.total - a.total).slice(0, 10);
+    const catsTop = X.cats.filter(k => top.some(x => x.tipo === k.tipo));
+    const ley = expLeyenda(g, M + 20, y + 54, wC - 40, catsTop.map(k => ({ nombre: k.nombre, color: k.color })));
+    expGrafBarrasH(g, M + 20, y + 54 + ley + 2, wC - 40, hT - 54 - ley - 14, top.map(x => ({ nombre: x.nombre, valor: x.total, color: x.color })), { total: c.pesos, filaMax: 24 });
+    // Por rubro y tipo de gasto
+    expTarjeta(g, xD, y, wC, hT);
+    expTituloTarjeta(g, xD + 20, y + 28, "POR RUBRO", "Total del período y su parte del total");
+    const rub = X.rubros.filter(r => r.total > 0).sort((a, b) => b.total - a.total);
+    const rubVis = rub.length > 6 ? rub.slice(0, 5).concat([{ nombre: "Otros rubros", total: expSuma(rub.slice(5).map(r => r.total)) }]) : rub;
+    expGrafBarrasH(g, xD + 20, y + 54, wC - 40, hT - 54 - 92, rubVis.map(r => ({ nombre: r.nombre, valor: r.total, color: r.rubro === "" ? EXP_C.suave : EXP_C.verde2 })), { total: c.pesos, filaMax: 28 });
+    g.fillStyle = EXP_C.grilla; g.fillRect(xD + 20, y + hT - 84, wC - 40, 1);
+    expTexto(g, "TIPO DE GASTO", xD + 20, y + hT - 62, { tam: 8.5, peso: "800", color: EXP_C.verde, espaciado: 1.2 });
+    expTexto(g, "Fijo: pagos parejos mes a mes · Variable: cambian más de 20% · Eventual: arreglos y trámites", xD + wC - 20, y + hT - 62, { tam: 8.5, peso: "500", color: EXP_C.tenue, alinear: "right", max: wC - 150 });
+    expBarraPartes(g, xD + 20, y + hT - 50, wC - 40, X.clases.map((k, i) => ({ nombre: k.nombre, valor: k.valor, color: [EXP_C.verde2, EXP_C.oro, EXP_C.suave][i] })));
+
+    // Previsión
+    y += hT + 16;
+    const hP = EXP_PH - 60 - y, P = X.prev, ce = P.esc.central;
+    expTarjeta(g, M, y, W - 2 * M, hP);
+    expTituloTarjeta(g, M + 20, y + 28, "PREVISIÓN DE LOS PRÓXIMOS 6 MESES", expMes(P.prox[0]) + " a " + expMes(P.prox[5]) + " · según la tendencia de cada concepto en los últimos 12 meses (vista Previsión)");
+    const wG = Math.round((W - 2 * M) * 0.68);
+    expGrafPrevision(g, M + 20, y + 58, wG - 30, hP - 72, P);
+    const rx = M + wG + 10, rw = W - M - 20 - rx;
+    g.fillStyle = EXP_C.linea; g.fillRect(rx - 14, y + 58, 1, hP - 78);
+    const t6 = expSuma(ce.total), lo = expSuma(P.esc.bajo.total), hi = expSuma(P.esc.alto.total);
+    expTexto(g, "TOTAL PREVISTO · 6 MESES", rx, y + 74, { tam: 8.5, peso: "700", color: EXP_C.tenue, espaciado: .8 });
+    expTexto(g, estrCorto(t6), rx, y + 106, { tam: 26, peso: "800", color: EXP_C.verde });
+    expTexto(g, "Entre " + estrCorto(lo) + " y " + estrCorto(hi) + " según el escenario", rx, y + 126, { tam: 9.5, peso: "600", color: EXP_C.tenue, max: rw });
+    const pr6 = t6 / 6, ul6 = P.ult6 / 6, vv = expVar(pr6, ul6);
+    expTexto(g, "PROMEDIO MENSUAL PREVISTO", rx, y + 162, { tam: 8.5, peso: "700", color: EXP_C.tenue, espaciado: .8 });
+    expTexto(g, estrCorto(pr6), rx, y + 186, { tam: 17, peso: "800", color: EXP_C.tinta });
+    if (vv.p !== null) expTexto(g, vv.txt + " contra el promedio de los últimos 6 meses (" + estrCorto(ul6) + ")", rx, y + 204, { tam: 9.5, peso: "700", color: vv.p > 0.0005 ? EXP_C.rojo : vv.p < -0.0005 ? EXP_C.pos : EXP_C.tenue, max: rw });
+    const planes = expSuma(ce.planes);
+    if (planes > 0) expTexto(g, "Incluye " + estrCorto(planes) + " de cuotas de planes de pago (Compromisos)", rx, y + 228, { tam: 9, peso: "600", color: EXP_C.tenue, max: rw });
+  });
+}
+
+async function estrPdf() {
+  await asegurarLibreria("jspdf");
+  try { await document.fonts.ready; } catch (e) {}
+  const X = expDatos();
+  const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", orientation: "landscape", compress: true });
+  doc.setProperties({ title: "Estructura de gastos · " + X.per, author: "Andrés Sammartino · Tesorería", creator: "Tesorería" });
+  [expPdfHoja1(X), expPdfHoja2(X)].forEach((cv, i) => {
+    if (i) doc.addPage("a4", "landscape");
+    doc.addImage(cv.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, 297, 210, undefined, "FAST");
+  });
+  const nombre = nombreSeguroArchivo("Estructura de gastos - " + X.per) + ".pdf";
+  doc.save(nombre);
+  return nombre;
+}
+
+// ======================= Excel =======================
+const XNF = {
+  pesos: '"$ "#,##0;[Red]-"$ "#,##0;"–"',
+  ent: '#,##0;[Red]-#,##0;"–"',
+  usd: '"US$ "#,##0;[Red]-"US$ "#,##0;"–"',
+  pct: '0.0%;-0.0%;"–"',
+  var: '"▲ "0.0%;"▼ "0.0%;"= "0.0%',
+  tc: '#,##0.00;-#,##0.00;"–"',
+  fecha: "dd/mm/yyyy"
+};
+function xArgb(hex) { return "FF" + hex.replace("#", "").toUpperCase(); }
+// Mezcla un color con blanco (t = cuánto blanco, de 0 a 1).
+function xTinte(hex, t) {
+  const h = hex.replace("#", ""), v = [0, 2, 4].map(i => parseInt(h.substring(i, i + 2), 16));
+  return "FF" + v.map(x => Math.round(x + (255 - x) * t).toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+function xFondo(argb) { return { type: "pattern", pattern: "solid", fgColor: { argb: argb } }; }
+function xCol(n) { let s = ""; while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; }
+function xRango(ws, r1, c1, r2, c2, fn) { for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) fn(ws.getCell(r, c), r, c); }
+const XF = (o) => Object.assign({ name: "Calibri", size: 10, color: { argb: xArgb(EXP_C.tinta) } }, o || {});
+const X_BORDE = { style: "thin", color: { argb: xArgb(EXP_C.linea) } };
+
+// Banda de título: filas 1 y 2 en verde con el título, fila 3 el subtítulo, fila 4 una línea dorada.
+function xBanda(ws, titulo, sub, hasta, desde) {
+  const c0 = desde || 1;
+  ws.mergeCells(1, c0, 2, hasta);
+  xRango(ws, 1, c0, 2, hasta, c => { c.fill = xFondo(xArgb(EXP_C.verde)); });
+  const t = ws.getCell(1, c0);
+  t.value = titulo;
+  t.font = XF({ size: 17, bold: true, color: { argb: "FFFFFFFF" } });
+  t.alignment = { vertical: "middle", indent: 1 };
+  ws.getRow(1).height = 21; ws.getRow(2).height = 21;
+  ws.mergeCells(3, c0, 3, hasta);
+  xRango(ws, 3, c0, 3, hasta, c => { c.fill = xFondo(xArgb(EXP_C.crema)); });
+  const s = ws.getCell(3, c0);
+  s.value = sub;
+  s.font = XF({ size: 9.5, italic: true, color: { argb: xArgb(EXP_C.tenue) } });
+  s.alignment = { vertical: "middle", indent: 1 };
+  ws.getRow(3).height = 20;
+  xRango(ws, 4, c0, 4, hasta, c => { c.fill = xFondo(xArgb(EXP_C.oro)); });
+  ws.getRow(4).height = 3;
+}
+function xSeccion(ws, r, c1, c2, texto, nota) {
+  const c = ws.getCell(r, c1);
+  c.value = texto;
+  c.font = XF({ size: 12, bold: true, color: { argb: xArgb(EXP_C.verde) } });
+  xRango(ws, r, c1, r, c2, x => { x.border = { bottom: { style: "medium", color: { argb: xArgb(EXP_C.oro) } } }; });
+  if (nota) { const n = ws.getCell(r, c2); n.value = nota; n.font = XF({ size: 9, italic: true, color: { argb: xArgb(EXP_C.tenue) } }); n.alignment = { horizontal: "right" }; }
+  ws.getRow(r).height = 20;
+}
+function xEncabezado(ws, r, c1, titulos, opc) {
+  opc = opc || {};
+  titulos.forEach((t, j) => {
+    const c = ws.getCell(r, c1 + j);
+    c.value = t;
+    c.font = XF({ bold: true, size: 9.5, color: { argb: "FFFFFFFF" } });
+    c.fill = xFondo(xArgb((opc.tenues && opc.tenues[j]) ? EXP_C.tenue : EXP_C.verde2));
+    c.alignment = { vertical: "middle", horizontal: j < (opc.textos || 1) ? "left" : "center", wrapText: true, indent: j < (opc.textos || 1) ? 1 : 0 };
+    c.border = { bottom: { style: "thin", color: { argb: xArgb(EXP_C.oro) } } };
+  });
+  ws.getRow(r).height = opc.alto || 24;
+}
+function xNota(ws, r, c1, c2, texto, alto) {
+  ws.mergeCells(r, c1, r, c2);
+  const c = ws.getCell(r, c1);
+  c.value = texto;
+  c.font = XF({ size: 9, italic: true, color: { argb: xArgb(EXP_C.tenue) } });
+  c.alignment = { wrapText: true, vertical: "top" };
+  ws.getRow(r).height = alto || 26;
+}
+// Fila de datos: estilo común (borde fino, cebra opcional) y formato por columna.
+function xFila(ws, r, c1, valores, formatos, opc) {
+  opc = opc || {};
+  valores.forEach((v, j) => {
+    const c = ws.getCell(r, c1 + j);
+    c.value = v === undefined || v === "" ? null : v;
+    if (formatos && formatos[j]) c.numFmt = formatos[j];
+    c.font = XF(opc.font || {});
+    c.border = { bottom: X_BORDE };
+    if (opc.fondo) c.fill = xFondo(opc.fondo);
+    else if (opc.cebra) c.fill = xFondo("FFFBFAF7");
+    c.alignment = { vertical: "middle", indent: j === 0 && !opc.sinSangria ? (opc.sangria || 1) : 0, horizontal: formatos && formatos[j] && formatos[j] !== "@" ? "right" : "left" };
+  });
+}
+function xImagen(wb, ws, cv, col, fila, w, h) {
+  const id = wb.addImage({ base64: cv.toDataURL("image/png"), extension: "png" });
+  ws.addImage(id, { tl: { col: col, row: fila }, ext: { width: w, height: h }, editAs: "oneCell" });
+}
+function xImprimir(ws, vertical) {
+  ws.pageSetup = { paperSize: 9, orientation: vertical ? "portrait" : "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0,
+    horizontalCentered: true, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.5, header: 0.25, footer: 0.25 } };
+  ws.headerFooter = { oddFooter: "&L&8Tesorería · Estructura de gastos&R&8Hoja &P de &N" };
+}
+
+// ----- Tablero -----
+function xHojaTablero(wb, X) {
+  const ws = wb.addWorksheet("Tablero", { views: [{ showGridLines: false, zoomScale: 100 }], properties: { tabColor: { argb: xArgb(EXP_C.verde) } } });
+  const c = X.c, meses = X.meses, ULT = 13; // columnas B a M
+  ws.getColumn(1).width = 2.5;
+  for (let j = 2; j <= ULT; j++) ws.getColumn(j).width = 13;
+  ws.getColumn(ULT + 1).width = 2.5;
+  xBanda(ws, "Estructura de gastos" + (X.empresa ? " · " + X.empresa : ""), X.per + " · importes en pesos · generado el " + hoyTexto(), ULT + 1);
+
+  // Indicadores (4 tarjetas de 3 columnas)
+  ws.getRow(5).height = 10;
+  ws.getRow(6).height = 18; ws.getRow(7).height = 30; ws.getRow(8).height = 18; ws.getRow(9).height = 6;
+  const tarjeta = (col, acento, titulo, valor, fmt, sub, colorSub) => {
+    [6, 7, 8].forEach(r => ws.mergeCells(r, col, r, col + 2));
+    xRango(ws, 6, col, 9, col + 2, (cel, r, cc) => {
+      cel.fill = xFondo(xArgb(EXP_C.crema));
+      cel.border = { left: cc === col ? { style: "thick", color: { argb: xArgb(acento) } } : undefined,
+        right: cc === col + 2 ? { style: "medium", color: { argb: "FFFFFFFF" } } : undefined };
+    });
+    const t = ws.getCell(6, col); t.value = titulo.toUpperCase();
+    t.font = XF({ size: 8.5, bold: true, color: { argb: xArgb(EXP_C.tenue) } }); t.alignment = { vertical: "bottom", indent: 1 };
+    const v = ws.getCell(7, col); v.value = valor; if (fmt) v.numFmt = fmt;
+    v.font = XF({ size: 20, bold: true, color: { argb: xArgb(EXP_C.verde) } }); v.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
+    const s = ws.getCell(8, col); s.value = sub;
+    s.font = XF({ size: 9, bold: !!colorSub, color: { argb: xArgb(colorSub || EXP_C.tenue) } }); s.alignment = { vertical: "top", indent: 1 };
+  };
+  tarjeta(2, EXP_C.verde2, "Pagado en el período", Math.round(c.pesos), XNF.pesos, X.n + (X.n === 1 ? " mes" : " meses") + " con datos de 12");
+  tarjeta(5, EXP_C.oro, "Promedio mensual", Math.round(X.prom), XNF.pesos, "Sobre los meses transcurridos");
+  if (X.jC >= 0) {
+    const v = expVar(c.sub[X.jC], X.jC > 0 ? c.sub[X.jC - 1] : 0);
+    tarjeta(8, EXP_C.verde, "Último mes cerrado · " + expMes(meses[X.jC]), Math.round(c.sub[X.jC]), XNF.pesos,
+      X.jC > 0 ? v.txt + (v.p !== null ? " vs " + estrNombreMes(meses[X.jC - 1]).toLowerCase() : "") : "Primer mes del período",
+      v.p === null ? null : v.p > 0.0005 ? EXP_C.rojo : v.p < -0.0005 ? EXP_C.pos : null);
+  } else tarjeta(8, EXP_C.verde, "Último mes cerrado", "—", null, "Todavía no hay meses cerrados");
+  tarjeta(11, "#3f6fa8", "En dólares (TC ROFEX)", Math.round(c.usdRofex), XNF.usd, "BNA: US$ " + fmtEntero(c.usdBna) + " · TC $ " + formatMonto(X.e.tcBna));
+
+  // Gráficos
+  let r = 11;
+  xSeccion(ws, r, 2, 8, "Evolución mensual por categoría");
+  xSeccion(ws, r, 9, ULT, "Composición del período");
+  const altoG = 330;
+  const gCol = expCanvas(660, altoG, 2, (g, w, h) => expGrafColumnas(g, 6, 10, w - 12, h - 16, { etiquetas: meses.map(expMesCorto), estado: X.estado,
+    series: X.cats.map(k => ({ nombre: k.nombre, color: k.color, v: k.v })) }));
+  xImagen(wb, ws, gCol, 1.1, r + 0.3, 660, altoG);
+  const items = X.cats.map(k => ({ nombre: k.nombre, color: k.color, valor: k.total }));
+  const gDona = expCanvas(470, altoG, 2, (g, w, h) => {
+    expGrafDona(g, 104, h / 2, 94, 26, items, "TOTAL");
+    expListaPct(g, 214, h / 2 - items.length * 15, w - 222, items.slice().sort((a, b) => b.valor - a.valor), 30, true);
+  });
+  xImagen(wb, ws, gDona, 8.15, r + 0.3, 470, altoG);
+  r += Math.ceil(altoG / 20) + 2;
+
+  // Resumen por categoría
+  xSeccion(ws, r, 2, ULT, "Resumen por categoría", "Variación: último mes cerrado contra el anterior");
+  r++;
+  const hayAnt = X.jC > 0;
+  xEncabezado(ws, r, 2, ["Categoría", "", "Total del período", "% del total", "Peso", "Promedio mensual",
+    X.jC >= 0 ? expMesCorto(meses[X.jC]) : "Último mes", hayAnt ? expMesCorto(meses[X.jC - 1]) : "Mes anterior", "Variación", "Conceptos con pagos", "Tipo de gasto principal", ""]);
+  ws.mergeCells(r, 2, r, 3); ws.mergeCells(r, 12, r, 13);
+  const r0 = r + 1, rTot = r0 + X.cats.length;
+  X.cats.forEach((k, i) => {
+    r++;
+    const ult = X.jC >= 0 ? k.v[X.jC] : 0, ant = hayAnt ? k.v[X.jC - 1] : 0;
+    const clases = {};
+    k.idx.forEach(ii => { const x = X.conceptos[ii]; clases[x.clase] = (clases[x.clase] || 0) + x.total; });
+    const principal = Object.keys(clases).sort((a, b) => clases[b] - clases[a])[0] || "";
+    xFila(ws, r, 2, [k.nombre, null, Math.round(k.total),
+      { formula: "IF($D$" + rTot + ">0,D" + r + "/$D$" + rTot + ",0)", result: c.pesos ? k.total / c.pesos : 0 },
+      { formula: 'REPT("█",ROUND(IF(MAX($E$' + r0 + ":$E$" + (rTot - 1) + ")>0,E" + r + "/MAX($E$" + r0 + ":$E$" + (rTot - 1) + "),0)*12,0))", result: "█".repeat(Math.round(Math.max(...X.cats.map(q => q.total)) > 0 ? k.total / Math.max(...X.cats.map(q => q.total)) * 12 : 0)) },
+      { formula: "D" + r + "/" + X.n, result: k.total / X.n }, Math.round(ult), Math.round(ant),
+      { formula: "IF(I" + r + ">0,H" + r + "/I" + r + "-1,\"\")", result: ant > 0 ? ult / ant - 1 : "" }, k.conPagos, principal, null],
+      [null, null, XNF.pesos, XNF.pct, null, XNF.pesos, XNF.pesos, XNF.pesos, XNF.var, "0", null, null], { cebra: i % 2 === 1 });
+    ws.mergeCells(r, 2, r, 3); ws.mergeCells(r, 12, r, 13);
+    ws.getCell(r, 2).border = { left: { style: "thick", color: { argb: xArgb(k.color) } }, bottom: X_BORDE };
+    ws.getCell(r, 2).font = XF({ bold: true });
+    ws.getCell(r, 6).font = XF({ size: 9, color: { argb: xArgb(k.color) } });
+    ws.getCell(r, 6).alignment = { vertical: "middle", horizontal: "left" };
+    ws.getCell(r, 11).alignment = { horizontal: "center", vertical: "middle" };
+    ws.getCell(r, 12).alignment = { horizontal: "center", vertical: "middle" };
+    const p = ant > 0 ? ult / ant - 1 : null;
+    ws.getCell(r, 10).font = XF({ bold: true, color: { argb: xArgb(p === null || Math.abs(p) < 0.0005 ? EXP_C.tenue : p > 0 ? EXP_C.rojo : EXP_C.pos) } });
+  });
+  r++;
+  const totUlt = X.jC >= 0 ? c.sub[X.jC] : 0, totAnt = hayAnt ? c.sub[X.jC - 1] : 0;
+  xFila(ws, r, 2, ["Total", null, { formula: "SUM(D" + r0 + ":D" + (r - 1) + ")", result: Math.round(c.pesos) }, { formula: "SUM(E" + r0 + ":E" + (r - 1) + ")", result: c.pesos ? 1 : 0 }, null,
+    { formula: "D" + r + "/" + X.n, result: X.prom }, { formula: "SUM(H" + r0 + ":H" + (r - 1) + ")", result: Math.round(totUlt) }, { formula: "SUM(I" + r0 + ":I" + (r - 1) + ")", result: Math.round(totAnt) },
+    { formula: "IF(I" + r + ">0,H" + r + "/I" + r + "-1,\"\")", result: totAnt > 0 ? totUlt / totAnt - 1 : "" }, { formula: "SUM(K" + r0 + ":K" + (r - 1) + ")", result: expSuma(X.cats.map(k => k.conPagos)) }, null, null],
+    [null, null, XNF.pesos, XNF.pct, null, XNF.pesos, XNF.pesos, XNF.pesos, XNF.var, "0", null, null], { fondo: xTinte(EXP_C.verde2, 0.85), font: { bold: true } });
+  ws.mergeCells(r, 2, r, 3); ws.mergeCells(r, 12, r, 13);
+  xRango(ws, r, 2, r, 13, x => { x.border = { top: { style: "thin", color: { argb: xArgb(EXP_C.verde2) } }, bottom: { style: "medium", color: { argb: xArgb(EXP_C.verde2) } } }; });
+  ws.getCell(r, 11).alignment = { horizontal: "center" };
+
+  // Evolución mensual (tabla) y los 10 conceptos de mayor peso (gráfico)
+  r += 3;
+  xSeccion(ws, r, 2, 8, "Evolución mensual", "Var.: contra el mes anterior");
+  xSeccion(ws, r, 9, ULT, "Los 10 conceptos de mayor peso");
+  r++;
+  xEncabezado(ws, r, 2, ["Mes", "Total pagado", "Var. m/m", "TC ROFEX", "Total en US$", "Acumulado", "Estado"]);
+  const rM0 = r + 1;
+  meses.forEach((m, j) => {
+    r++;
+    const est = X.estado[j];
+    xFila(ws, r, 2, [expMes(m), Math.round(c.sub[j]),
+      j ? { formula: "IF(C" + (r - 1) + ">0,IF(C" + r + ">0,C" + r + "/C" + (r - 1) + "-1,\"\"),\"\")", result: c.sub[j - 1] > 0 && c.sub[j] > 0 ? c.sub[j] / c.sub[j - 1] - 1 : "" } : null,
+      X.e.tc[j] || null, { formula: "IF(E" + r + ">0,C" + r + "/E" + r + ",0)", result: c.rofex[j] },
+      { formula: "SUM(C$" + rM0 + ":C" + r + ")", result: expSuma(c.sub.slice(0, j + 1)) },
+      est === "cerrado" ? "Cerrado" : est === "curso" ? "En curso" : "Por venir"],
+      [null, XNF.pesos, XNF.var, XNF.tc, XNF.usd, XNF.pesos, null], { cebra: j % 2 === 1, font: est === "futuro" ? { color: { argb: xArgb(EXP_C.suave) } } : undefined });
+    if (j && c.sub[j - 1] > 0 && c.sub[j] > 0) {
+      const p = c.sub[j] / c.sub[j - 1] - 1;
+      ws.getCell(r, 4).font = XF({ color: { argb: xArgb(Math.abs(p) < 0.0005 ? EXP_C.tenue : p > 0 ? EXP_C.rojo : EXP_C.pos) } });
+    }
+    ws.getCell(r, 8).alignment = { horizontal: "center" };
+    if (est === "curso") ws.getCell(r, 8).font = XF({ bold: true, color: { argb: xArgb(EXP_C.oro) } });
+  });
+  r++;
+  xFila(ws, r, 2, ["Total del período", { formula: "SUM(C" + rM0 + ":C" + (r - 1) + ")", result: Math.round(c.pesos) }, null, null,
+    { formula: "SUM(F" + rM0 + ":F" + (r - 1) + ")", result: c.usdRofex }, null, null],
+    [null, XNF.pesos, null, null, XNF.usd, null, null], { fondo: xTinte(EXP_C.verde2, 0.85), font: { bold: true } });
+  xRango(ws, r, 2, r, 8, x => { x.border = { top: { style: "thin", color: { argb: xArgb(EXP_C.verde2) } }, bottom: { style: "medium", color: { argb: xArgb(EXP_C.verde2) } } }; });
+  const top = X.conceptos.filter(x => x.total > 0).sort((a, b) => b.total - a.total).slice(0, 10);
+  const altoTop = (meses.length + 2) * 20;
+  const gTop = expCanvas(470, altoTop, 2, (g, w, h) => {
+    const cs = X.cats.filter(k => top.some(x => x.tipo === k.tipo));
+    const ley = expLeyenda(g, 8, 6, w - 16, cs.map(k => ({ nombre: k.nombre, color: k.color })));
+    expGrafBarrasH(g, 8, 6 + ley, w - 16, h - 12 - ley, top.map(x => ({ nombre: x.nombre, valor: x.total, color: x.color })), { total: c.pesos, filaMax: 24, nomW: 150, valW: 104 });
+  });
+  xImagen(wb, ws, gTop, 8.15, rM0 - 2, 470, altoTop);
+
+  // Avisos y notas
+  r += 2;
+  if (X.d.pend.n) {
+    xNota(ws, r, 2, ULT, "Atención: hay " + X.d.pend.n + " aviso(s) en Pendientes (pagos de alquileres u honorarios que no caen en ningún concepto, o movimientos parecidos a un concepto). No están sumados: revisalos en la vista Pendientes.", 28);
+    ws.getCell(r, 2).font = XF({ size: 9.5, bold: true, color: { argb: xArgb(EXP_C.rojo) } });
+    r++;
+  }
+  xNota(ws, r, 2, ULT, "Cómo se arma: se cuentan las transferencias y pagos que salen, los cheques emitidos por su fecha de débito, los consumos de tarjeta asignados (en el mes del vencimiento del resumen) y los gastos cargados a mano. Los pagos en dólares de las tarjetas van aparte (hoja Matriz). " +
+    "Tipo de gasto: Fijo si los pagos varían hasta 20% entre meses, Variable si varían más, Eventual para arreglos y trámites de vehículos. El detalle de cada pago está en la hoja Pagos.", 40);
+  xImprimir(ws, false);
+  ws.pageSetup.printArea = "A1:" + xCol(ULT + 1) + r;
+}
+
+// ----- Matriz 12 meses -----
+function xHojaMatriz(wb, X) {
+  const meses = X.meses, c = X.c, nM = meses.length;
+  const C_MES = 4, C_TOT = C_MES + nM, C_PROM = C_TOT + 1, C_PCT = C_TOT + 2, ULT = C_PCT;
+  const ws = wb.addWorksheet("Matriz 12 meses", { views: [{ state: "frozen", xSplit: 1, ySplit: 6, showGridLines: false }],
+    properties: { tabColor: { argb: xArgb(EXP_C.oro) }, outlineLevelRow: 2 } });
+  ws.properties.outlineProperties = { summaryBelow: false, summaryRight: false };
+  ws.getColumn(1).width = 34; ws.getColumn(2).width = 15; ws.getColumn(3).width = 10.5;
+  for (let j = 0; j < nM; j++) ws.getColumn(C_MES + j).width = 11.5;
+  ws.getColumn(C_TOT).width = 14; ws.getColumn(C_PROM).width = 13; ws.getColumn(C_PCT).width = 9;
+  xBanda(ws, "Matriz 12 meses · " + X.per, "Lo pagado cada mes por concepto, en pesos sin centavos. Los grupos se pliegan con los botones − y + de la izquierda; los subtotales usan SUBTOTAL y se pueden filtrar sin contar dos veces.", ULT);
+  ws.getRow(5).height = 8;
+  const r0 = 6;
+  xEncabezado(ws, r0, 1, ["Concepto", "Rubro", "Tipo de gasto"].concat(meses.map((m, j) => expMesCorto(m) + (X.estado[j] === "curso" ? " *" : ""))).concat(["Total", "Promedio mensual", "% del total"]),
+    { textos: 1, tenues: [false, false, false].concat(X.estado.map(s => s === "futuro")).concat([false, false, false]), alto: 30 });
+  let r = r0;
+  const filasPct = [];
+  const subtotal = (rr, desde, hasta, valores, etiqueta, estilo) => {
+    const fila = [etiqueta, null, null];
+    for (let j = 0; j < nM; j++) fila.push({ formula: "SUBTOTAL(9," + xCol(C_MES + j) + desde + ":" + xCol(C_MES + j) + hasta + ")", result: Math.round(valores[j]) });
+    const t = expSuma(valores);
+    fila.push({ formula: "SUBTOTAL(9," + xCol(C_TOT) + desde + ":" + xCol(C_TOT) + hasta + ")", result: Math.round(t) }, { formula: xCol(C_TOT) + rr + "/" + X.n, result: t / X.n }, null);
+    xFila(ws, rr, 1, fila, [null, null, null].concat(meses.map(() => XNF.ent)).concat([XNF.ent, XNF.ent, XNF.pct]), estilo);
+    filasPct.push([rr, t]);
+  };
+  X.cats.forEach(k => {
+    if (!k.idx.length) return;
+    r++;
+    const rCat = r;
+    const partes = estrPartes(X.e, k.tipo, k.idx);
+    // Primero las filas de abajo (para saber hasta dónde llega el grupo), después la de la categoría.
+    let rr = r;
+    partes.forEach(pt => {
+      let rSub = null;
+      if (pt.sub) { if (!pt.idx.length) return; rr++; rSub = rr; }
+      const desde = rr + 1;
+      pt.idx.forEach(i => {
+        rr++;
+        const x = X.conceptos[i];
+        const fila = [pt.sub ? x.corto : x.nombre, x.rubro || "Sin rubro", x.clase].concat(x.v.map(v => Math.round(v)))
+          .concat([{ formula: "SUM(" + xCol(C_MES) + rr + ":" + xCol(C_TOT - 1) + rr + ")", result: Math.round(x.total) }, { formula: xCol(C_TOT) + rr + "/" + X.n, result: x.total / X.n }, null]);
+        xFila(ws, rr, 1, fila, [null, null, null].concat(meses.map(() => XNF.ent)).concat([XNF.ent, XNF.ent, XNF.pct]), { sangria: pt.sub ? 4 : 2 });
+        ws.getRow(rr).outlineLevel = pt.sub ? 2 : 1;
+        ws.getCell(rr, 2).font = XF({ size: 9, color: { argb: xArgb(x.rubro ? EXP_C.tenue : EXP_C.rojo) } });
+        ws.getCell(rr, 3).font = XF({ size: 9, color: { argb: xArgb(EXP_C.tenue) } });
+        ws.getCell(rr, C_TOT).font = XF({ bold: true });
+        X.estado.forEach((s, j) => { if (s === "futuro") ws.getCell(rr, C_MES + j).fill = xFondo("FFF6F6F4"); });
+        filasPct.push([rr, x.total]);
+      });
+      if (rSub) {
+        const vals = meses.map((m, j) => expSuma(pt.idx.map(i => X.conceptos[i].v[j])));
+        subtotal(rSub, rSub + 1, rr, vals, pt.sub, { font: { bold: true, italic: true, color: { argb: xArgb(EXP_C.tenue) } }, fondo: xTinte(k.color, 0.93), sangria: 2 });
+        ws.getRow(rSub).outlineLevel = 1;
+      }
+    });
+    subtotal(rCat, rCat + 1, rr, k.v, k.nombre.toUpperCase(), { font: { bold: true, color: { argb: xArgb(EXP_C.tinta) } }, fondo: xTinte(k.color, 0.82) });
+    ws.getCell(rCat, 1).border = { left: { style: "thick", color: { argb: xArgb(k.color) } }, bottom: X_BORDE };
+    ws.getCell(rCat, 2).value = k.conPagos + " de " + k.idx.length + " con pagos";
+    ws.getCell(rCat, 2).font = XF({ size: 8.5, italic: true, color: { argb: xArgb(EXP_C.tenue) } });
+    r = rr;
+  });
+  // Totales
+  r++;
+  const rTot = r;
+  const filaT = ["Total mensual", null, null];
+  for (let j = 0; j < nM; j++) filaT.push({ formula: "SUBTOTAL(9," + xCol(C_MES + j) + (r0 + 1) + ":" + xCol(C_MES + j) + (r - 1) + ")", result: Math.round(c.sub[j]) });
+  filaT.push({ formula: "SUBTOTAL(9," + xCol(C_TOT) + (r0 + 1) + ":" + xCol(C_TOT) + (r - 1) + ")", result: Math.round(c.pesos) }, { formula: xCol(C_TOT) + r + "/" + X.n, result: X.prom }, { formula: "1", result: 1 });
+  xFila(ws, r, 1, filaT, [null, null, null].concat(meses.map(() => XNF.ent)).concat([XNF.ent, XNF.ent, XNF.pct]), { fondo: xArgb(EXP_C.verde), font: { bold: true, color: { argb: "FFFFFFFF" } } });
+  filasPct.forEach(p => {
+    const cel = ws.getCell(p[0], C_PCT);
+    cel.value = { formula: "IF($" + xCol(C_TOT) + "$" + rTot + ">0," + xCol(C_TOT) + p[0] + "/$" + xCol(C_TOT) + "$" + rTot + ",0)", result: c.pesos ? p[1] / c.pesos : 0 };
+  });
+  r++;
+  xFila(ws, r, 1, ["TC ROFEX", null, null].concat(X.e.tc.map(v => v || null)).concat([null, { formula: "AVERAGE(" + xCol(C_MES) + r + ":" + xCol(C_TOT - 1) + r + ")", result: expSuma(X.e.tc) / (X.e.tc.filter(Boolean).length || 1) }, null]),
+    [null, null, null].concat(meses.map(() => XNF.tc)).concat([null, XNF.tc, null]), { font: { italic: true, color: { argb: xArgb(EXP_C.tenue) } } });
+  const rTc = r;
+  r++;
+  const filaU = ["Total en US$ (TC ROFEX)", null, null];
+  for (let j = 0; j < nM; j++) filaU.push({ formula: "IF(" + xCol(C_MES + j) + rTc + ">0," + xCol(C_MES + j) + rTot + "/" + xCol(C_MES + j) + rTc + ",0)", result: Math.round(c.rofex[j]) });
+  filaU.push({ formula: "SUM(" + xCol(C_MES) + r + ":" + xCol(C_TOT - 1) + r + ")", result: Math.round(c.usdRofex) }, { formula: xCol(C_TOT) + r + "/" + X.n, result: c.usdRofex / X.n }, null);
+  xFila(ws, r, 1, filaU, [null, null, null].concat(meses.map(() => XNF.ent)).concat([XNF.ent, XNF.ent, null]), { fondo: xTinte(EXP_C.oro, 0.8), font: { bold: true } });
+  if (c.usdTarjetas > 0) {
+    r++;
+    xFila(ws, r, 1, ["Consumos de tarjeta en US$ (aparte)", null, null].concat(c.subUsd.map(v => Math.round(v * 100) / 100)).concat([{ formula: "SUM(" + xCol(C_MES) + r + ":" + xCol(C_TOT - 1) + r + ")", result: c.usdTarjetas }, null, null]),
+      [null, null, null].concat(meses.map(() => XNF.ent)).concat([XNF.ent, null, null]), { font: { italic: true, color: { argb: xArgb(EXP_C.tenue) } } });
+  }
+  r += 2;
+  xNota(ws, r, 1, ULT, "“–”: ningún pago ese mes. Las columnas grises son meses que todavía no llegaron" + (X.estado.indexOf("curso") >= 0 ? "; * mes en curso (parcial)" : "") + ". Promedio mensual: total dividido los " + X.n + " meses transcurridos. " +
+    "Total en dólares BNA: US$ " + fmtEntero(c.usdBna) + " al TC $ " + formatMonto(X.e.tcBna) + (X.e.tcBnaFecha ? " del " + isoADma(X.e.tcBnaFecha) : "") + ". Rubro en rojo: concepto sin rubro asignado.", 30);
+  ws.autoFilter = { from: { row: r0, column: 1 }, to: { row: rTot - 1, column: ULT } };
+  xImprimir(ws, false);
+  ws.pageSetup.printTitlesRow = r0 + ":" + r0;
+}
+
+// ----- Rubros -----
+function xHojaRubros(wb, X) {
+  const meses = X.meses, c = X.c, nM = meses.length;
+  const C_TOT = 2 + nM, ULT = C_TOT + 2;
+  const ws = wb.addWorksheet("Rubros", { views: [{ state: "frozen", xSplit: 1, ySplit: 6, showGridLines: false }], properties: { tabColor: { argb: "FF3F6FA8" } } });
+  ws.getColumn(1).width = 30;
+  for (let j = 0; j < nM; j++) ws.getColumn(2 + j).width = 11.5;
+  ws.getColumn(C_TOT).width = 14; ws.getColumn(C_TOT + 1).width = 9; ws.getColumn(C_TOT + 2).width = 11;
+  xBanda(ws, "Gastos por rubro · " + X.per, "Cada concepto pertenece a un rubro (se asigna en la vista Rubros). Pesos sin centavos.", ULT);
+  ws.getRow(5).height = 8;
+  xEncabezado(ws, 6, 1, ["Rubro"].concat(meses.map(expMesCorto)).concat(["Total", "% del total", "Conceptos con pagos"]), { alto: 30 });
+  let r = 6;
+  const lista = X.rubros.slice().sort((a, b) => (a.rubro === "") - (b.rubro === "") || b.total - a.total);
+  const r1 = r + 1, rTot = r1 + lista.length;
+  lista.forEach((x, i) => {
+    r++;
+    xFila(ws, r, 1, [x.nombre].concat(x.v.map(v => Math.round(v))).concat([{ formula: "SUM(B" + r + ":" + xCol(C_TOT - 1) + r + ")", result: Math.round(x.total) },
+      { formula: "IF($" + xCol(C_TOT) + "$" + rTot + ">0," + xCol(C_TOT) + r + "/$" + xCol(C_TOT) + "$" + rTot + ",0)", result: c.pesos ? x.total / c.pesos : 0 }, x.conPagos]),
+      [null].concat(meses.map(() => XNF.ent)).concat([XNF.ent, XNF.pct, "0"]), { cebra: i % 2 === 1, font: x.rubro === "" ? { italic: true, color: { argb: xArgb(EXP_C.rojo) } } : undefined });
+    ws.getCell(r, C_TOT).font = XF({ bold: true });
+    ws.getCell(r, C_TOT + 2).alignment = { horizontal: "center" };
+  });
+  r++;
+  const filaT = ["Total"];
+  for (let j = 0; j <= nM; j++) filaT.push({ formula: "SUM(" + xCol(2 + j) + r1 + ":" + xCol(2 + j) + (r - 1) + ")", result: Math.round(j < nM ? c.sub[j] : c.pesos) });
+  filaT.push({ formula: "SUM(" + xCol(C_TOT + 1) + r1 + ":" + xCol(C_TOT + 1) + (r - 1) + ")", result: c.pesos ? 1 : 0 }, { formula: "SUM(" + xCol(C_TOT + 2) + r1 + ":" + xCol(C_TOT + 2) + (r - 1) + ")", result: expSuma(lista.map(x => x.conPagos)) });
+  xFila(ws, r, 1, filaT, [null].concat(meses.map(() => XNF.ent)).concat([XNF.ent, XNF.pct, "0"]), { fondo: xArgb(EXP_C.verde), font: { bold: true, color: { argb: "FFFFFFFF" } } });
+  ws.getCell(r, C_TOT + 2).alignment = { horizontal: "center" };
+  r += 2;
+  xSeccion(ws, r, 1, 8, "Peso de cada rubro en el período");
+  const vis = lista.filter(x => x.total > 0).sort((a, b) => b.total - a.total);
+  const alto = Math.max(120, vis.length * 30 + 20);
+  const g = expCanvas(640, alto, 2, (gg, w, h) => expGrafBarrasH(gg, 8, 10, w - 16, h - 20, vis.map(x => ({ nombre: x.nombre, valor: x.total, color: x.rubro === "" ? EXP_C.suave : EXP_C.verde2 })), { total: c.pesos, filaMax: 30, nomW: 190 }));
+  xImagen(wb, ws, g, 0.1, r + 0.4, 640, alto);
+  if (lista.some(x => x.rubro === "")) { r += Math.ceil(alto / 20) + 2; xNota(ws, r, 1, 10, "“Sin rubro”: conceptos a los que todavía no se les asignó un rubro (vista Rubros de la Estructura)."); }
+  xImprimir(ws, false);
+}
+
+// ----- Previsión -----
+function xHojaPrevision(wb, X) {
+  const P = X.prev, prox = P.prox, nP = prox.length;
+  const C_MES = 4, C_TOT = C_MES + nP, ULT = C_TOT + 1;
+  const ws = wb.addWorksheet("Previsión", { views: [{ showGridLines: false }], properties: { tabColor: { argb: "FFC4573A" } } });
+  ws.getColumn(1).width = 32; ws.getColumn(2).width = 22; ws.getColumn(3).width = 38;
+  for (let j = 0; j < nP; j++) ws.getColumn(C_MES + j).width = 13;
+  ws.getColumn(C_TOT).width = 15; ws.getColumn(ULT).width = 15;
+  xBanda(ws, "Previsión de gastos · " + expMes(prox[0]) + " a " + expMes(prox[nP - 1]), "Calculada con lo pagado de " + expMes(P.hist[0]) + " a " + expMes(P.hist[P.hist.length - 1]) + ", igual que la vista Previsión de la Estructura.", ULT);
+  let r = 6;
+  xSeccion(ws, r, 1, ULT, "Escenarios");
+  r++;
+  xEncabezado(ws, r, 1, ["Escenario", "En qué se basa", ""].concat(prox.map(expMesCorto)).concat(["Total 6 meses", "vs. últimos 6 meses"]), { textos: 3 });
+  ws.mergeCells(r, 2, r, 3);
+  const tasa = estrPct(P.esc.central.tGen);
+  const desc = { bajo: "Cada concepto con su tasa mensual menos 0,75 punto", central: "Tendencia propia de cada concepto (mediana " + tasa + " mensual)",
+    alto: "Cada concepto con su tasa mensual más 1 punto", manual: P.esc.manual.cargados ? P.esc.manual.cargados + " valor(es) cargado(s) a mano; el resto, central" : "Sin valores cargados: igual al central" };
+  ["bajo", "central", "alto", "manual"].forEach((k, i) => {
+    r++;
+    const t = P.esc[k].total, tt = expSuma(t);
+    xFila(ws, r, 1, [ESTR_PREV_ESC[k].txt, desc[k], null].concat(t.map(v => Math.round(v))).concat([{ formula: "SUM(" + xCol(C_MES) + r + ":" + xCol(C_TOT - 1) + r + ")", result: Math.round(tt) },
+      P.ult6 > 0 ? { formula: xCol(C_TOT) + r + "/" + Math.round(P.ult6) + "-1", result: tt / Math.round(P.ult6) - 1 } : null]),
+      [null, null, null].concat(prox.map(() => XNF.pesos)).concat([XNF.pesos, XNF.var]), { cebra: i % 2 === 1, font: k === "central" ? { bold: true } : undefined });
+    ws.mergeCells(r, 2, r, 3);
+    ws.getCell(r, 2).font = XF({ size: 9, color: { argb: xArgb(EXP_C.tenue) } });
+    if (k === "central") xRango(ws, r, 1, r, ULT, x => { x.fill = xFondo(xTinte(EXP_C.oro, 0.85)); });
+  });
+  r++;
+  xNota(ws, r, 1, ULT, "“vs. últimos 6 meses”: total previsto contra lo pagado en los 6 meses anteriores ($ " + fmtEntero(P.ult6) + "). Cada escenario incluye las cuotas de planes de pago pendientes cargadas en Compromisos.", 26);
+  r += 2;
+  xSeccion(ws, r, 1, ULT, "Pagado y previsto");
+  const gP = expCanvas(1000, 300, 2, (g, w, h) => expGrafPrevision(g, 8, 10, w - 16, h - 16, P));
+  xImagen(wb, ws, gP, 0.1, r + 0.3, 1000, 300);
+  r += 17;
+  xSeccion(ws, r, 1, ULT, "Detalle del escenario central", "Por concepto");
+  r++;
+  xEncabezado(ws, r, 1, ["Concepto", "Categoría", "Cómo se calcula"].concat(prox.map(expMesCorto)).concat(["Total 6 meses", "Prom. últimos 3 meses"]), { textos: 3 });
+  const r1 = r + 1;
+  const filas = P.esc.central.filas.filter(x => expSuma(x.v) > 0)
+    .sort((a, b) => ESTR_TIPOS.indexOf(X.e.filas[a.fila].tipo) - ESTR_TIPOS.indexOf(X.e.filas[b.fila].tipo) || expSuma(b.v) - expSuma(a.v));
+  filas.forEach((x, i) => {
+    r++;
+    const f = X.e.filas[x.fila];
+    xFila(ws, r, 1, [f.nombre, ESTR_TITULO_TIPO[f.tipo] || f.tipo, x.regla].concat(x.v.map(v => Math.round(v))).concat([{ formula: "SUM(" + xCol(C_MES) + r + ":" + xCol(C_TOT - 1) + r + ")", result: Math.round(expSuma(x.v)) }, Math.round(x.prom3)]),
+      [null, null, null].concat(prox.map(() => XNF.ent)).concat([XNF.ent, XNF.ent]), { cebra: i % 2 === 1 });
+    ws.getCell(r, 1).border = { left: { style: "thick", color: { argb: xArgb(expColorCat(f.tipo)) } }, bottom: X_BORDE };
+    ws.getCell(r, 2).font = XF({ size: 9, color: { argb: xArgb(EXP_C.tenue) } });
+    ws.getCell(r, 3).font = XF({ size: 9, color: { argb: xArgb(EXP_C.tenue) } });
+    ws.getCell(r, C_TOT).font = XF({ bold: true });
+  });
+  const planes = P.esc.central.planes;
+  if (expSuma(planes) > 0) {
+    r++;
+    xFila(ws, r, 1, ["Cuotas de planes de pago", "Compromisos", "Vencimientos pendientes en pesos"].concat(planes.map(v => Math.round(v))).concat([{ formula: "SUM(" + xCol(C_MES) + r + ":" + xCol(C_TOT - 1) + r + ")", result: Math.round(expSuma(planes)) }, null]),
+      [null, null, null].concat(prox.map(() => XNF.ent)).concat([XNF.ent, null]), { font: { italic: true } });
+  }
+  r++;
+  const filaT = ["Total previsto", null, null];
+  for (let j = 0; j <= nP; j++) filaT.push({ formula: "SUM(" + xCol(C_MES + j) + r1 + ":" + xCol(C_MES + j) + (r - 1) + ")", result: Math.round(j < nP ? P.esc.central.total[j] : expSuma(P.esc.central.total)) });
+  filaT.push(null);
+  xFila(ws, r, 1, filaT, [null, null, null].concat(prox.map(() => XNF.ent)).concat([XNF.ent, null]), { fondo: xArgb(EXP_C.verde), font: { bold: true, color: { argb: "FFFFFFFF" } } });
+  xImprimir(ws, false);
+}
+
+// ----- Pagos -----
+function xHojaPagos(wb, X) {
+  const ws = wb.addWorksheet("Pagos", { views: [{ state: "frozen", ySplit: 6, showGridLines: false }], properties: { tabColor: { argb: xArgb(EXP_C.tenue) } } });
+  const cols = [["Fecha", 11], ["Mes", 13], ["Categoría", 20], ["Subcategoría", 12], ["Concepto", 26], ["Rubro", 15], ["Descripción", 40], ["Contraparte", 28], ["Medio", 16], ["Referencia", 30], ["Importe $", 15], ["Importe US$", 13]];
+  cols.forEach((x, j) => { ws.getColumn(j + 1).width = x[1]; });
+  xBanda(ws, "Pagos de la estructura · " + X.per, "Cada pago que suma en la Estructura, con el concepto al que fue. Usá los filtros del encabezado: el total de arriba sigue al filtro.", cols.length);
+  const medio = p => { const k = String(p.clave || "").split(":")[0]; return k === "mov" ? "Transferencia" : k === "cheque" ? "Cheque emitido" : k === "tj" ? "Tarjeta" : k === "man" ? "Gasto manual" : ""; };
+  const lista = [];
+  X.conceptos.forEach(x => x.pagos.forEach(p => lista.push({ p: p, x: x })));
+  lista.sort((a, b) => String(a.p.fecha || a.p.iso).localeCompare(String(b.p.fecha || b.p.iso)) || b.p.monto - a.p.monto);
+  const r1 = 7, rN = r1 + Math.max(lista.length, 1) - 1;
+  // Fila 5: total de lo filtrado (SUBTOTAL 109 no cuenta las filas ocultas por el filtro)
+  ws.mergeCells(5, 1, 5, 10);
+  const lt = ws.getCell(5, 1); lt.value = "Total de lo filtrado (" + lista.length + " pagos en total)";
+  lt.font = XF({ bold: true, color: { argb: xArgb(EXP_C.verde) } }); lt.alignment = { horizontal: "right", vertical: "middle" };
+  const totP = expSuma(lista.filter(q => !q.p.usd).map(q => q.p.monto)), totU = expSuma(lista.filter(q => q.p.usd).map(q => q.p.monto));
+  [[11, totP, XNF.pesos], [12, totU, '"US$ "#,##0.00;-"US$ "#,##0.00;"–"']].forEach(q => {
+    const cel = ws.getCell(5, q[0]);
+    cel.value = { formula: "SUBTOTAL(109," + xCol(q[0]) + r1 + ":" + xCol(q[0]) + rN + ")", result: q[1] };
+    cel.numFmt = q[2]; cel.font = XF({ bold: true, size: 11, color: { argb: xArgb(EXP_C.verde) } }); cel.fill = xFondo(xTinte(EXP_C.oro, 0.8));
+  });
+  ws.getRow(5).height = 22;
+  xEncabezado(ws, 6, 1, cols.map(x => x[0]), { textos: 10 });
+  let r = 6;
+  lista.forEach((q, i) => {
+    r++;
+    const p = q.p, x = q.x, f = p.fecha || p.iso;
+    xFila(ws, r, 1, [cpxFecha(f), expMes(p.mes), ESTR_TITULO_TIPO[x.tipo] || x.tipo, x.sub || null, x.nombre, x.rubro || "Sin rubro", p.concepto || null, p.quien || null, medio(p), p.ref || null,
+      p.usd ? null : Math.round(p.monto * 100) / 100, p.usd ? Math.round(p.monto * 100) / 100 : null],
+      [XNF.fecha, null, null, null, null, null, null, null, null, null, '#,##0.00;[Red]-#,##0.00', '#,##0.00;[Red]-#,##0.00'], { cebra: i % 2 === 1, sinSangria: true });
+    ws.getCell(r, 1).alignment = { horizontal: "center" };
+  });
+  if (!lista.length) { r++; ws.getCell(r, 1).value = "Sin pagos en el período."; }
+  ws.autoFilter = { from: { row: 6, column: 1 }, to: { row: Math.max(r, 7), column: cols.length } };
+  xImprimir(ws, false);
+  ws.pageSetup.printTitlesRow = "6:6";
+}
+
+async function estrExcel() {
+  if (!(await hayLibreria("exceljs"))) throw new Error("No se pudo cargar el generador de Excel. Revisá la conexión y probá de nuevo");
+  try { await document.fonts.ready; } catch (e) {}
+  const X = expDatos();
+  const wb = new ExcelJS.Workbook();
+  wb.creator = "Tesorería"; wb.created = new Date(); wb.title = "Estructura de gastos · " + X.per;
+  wb.calcProperties.fullCalcOnLoad = true;  // Excel recalcula todas las fórmulas al abrir
+  xHojaTablero(wb, X);
+  xHojaMatriz(wb, X);
+  xHojaRubros(wb, X);
+  xHojaPrevision(wb, X);
+  xHojaPagos(wb, X);
+  const buf = await wb.xlsx.writeBuffer();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  a.download = nombreSeguroArchivo("Estructura de gastos - " + X.per) + ".xlsx";
+  document.body.append(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  return a.download;
+}
+
+// Botón de la barra de la Estructura: deshabilitado mientras se arma el archivo.
+async function estrExportar(formato, btn) {
+  const txt = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = "Armando…"; }
+  try {
+    const nombre = formato === "pdf" ? await estrPdf() : await estrExcel();
+    toast((formato === "pdf" ? "PDF" : "Excel") + " descargado: " + nombre, "ok");
+  } catch (err) {
+    console.error(err);
+    toast("No se pudo armar el " + (formato === "pdf" ? "PDF" : "Excel") + ": " + msgErr(err), "error");
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = txt; }
+  }
+}
+</script>
