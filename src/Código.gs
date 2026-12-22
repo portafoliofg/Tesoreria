@@ -288,6 +288,8 @@ const ACCIONES = {
   guardarSaldos: guardarSaldos_,
   obtenerConciliacion: obtenerConciliacion_,
   importarPlanilla: (d, u) => { const r = importarPlanilla_(d, u); if (r && r.ok) pdVincularEnSilencio_(u); return r; },
+  // Hojas con el formato de la planilla de flujo de fondos (HojasEspejo.gs).
+  actualizarHojasEspejo: (d, u) => esAdmin_(u) ? hojasEspejoAccion_(d, u) : soloAdmin_(),
   obtenerCompromisos: obtenerCompromisos_,
   guardarCompromiso: guardarCompromiso_,
   eliminarCompromiso: eliminarCompromiso_,

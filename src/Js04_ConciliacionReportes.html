@@ -1567,6 +1567,24 @@ const ANCHOS_MOV = [9, 11, 12, 16, 16, 9, 7, 15, 40, 30, 15, 24, 14, 20, 12, 10,
 $("btnExportarMovimientos").addEventListener("click", () => {
   descargarExcel("Movimientos " + hoyIso(), [{ nombre: "Movimientos", filas: filasExcelMovimientos(movimientosFiltrados), anchos: ANCHOS_MOV }]);
 });
+$("repEspejo").addEventListener("click", async () => {
+  const btn = $("repEspejo"), st = $("repEspejoStatus");
+  btn.classList.add("is-loading");
+  btn.disabled = true;
+  setStatus(st, "Armando las hojas… puede tardar un minuto.", "hint");
+  try {
+    const res = await runJson("actualizarHojasEspejo", {});
+    setStatus(st, "Listo: " + res.hojas.map(h => h.nombre + " (" + h.filas + ")").join(", ") + "." +
+      (res.omitidas.length ? " No se tocaron porque ya había una hoja con ese nombre: " + res.omitidas.join(", ") + "." : "") +
+      " Se vuelven a armar solas cada hora.", "hint");
+  } catch (e) {
+    setStatus(st, msgErr(e), "hint msg-error");
+  } finally {
+    btn.classList.remove("is-loading");
+    btn.disabled = false;
+  }
+});
+
 $("repMovTodos").addEventListener("click", async () => {
   await asegurarTransferencias();
   descargarExcel("Movimientos completos " + hoyIso(), [{ nombre: "Movimientos", filas: filasExcelMovimientos(transferenciasDatos), anchos: ANCHOS_MOV }]);
