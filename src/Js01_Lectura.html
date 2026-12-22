@@ -621,15 +621,17 @@ function parseListadoEcheqs(lineas, tipoCheque) {
     const emisor = titularSinNumero(emisorToks.join(" "), primero);
     const emision = pagoPrimero ? (fechas[1] || fechas[0]) : fechas[0];
     const pago = pagoPrimero ? fechas[0] : (fechas[1] || fechas[0]);
-    // Si quien libró el cheque no es la empresa, es un cheque de terceros (y al revés).
-    let tipo = tipoCheque;
-    if (empresa && emisor) tipo = normalizar(emisor).indexOf(empresa) >= 0 ? "Emitido" : "De terceros";
-    const concepto = ["E-cheq", estado ? estado.charAt(0) + estado.substring(1).toLowerCase() : "", tipo === "Emitido" && emisor ? "Librado por " + emisor : ""].filter(Boolean).join(" · ");
+    // Sin títulos no se sabe si el nombre es quien libró o quien recibe: manda el tipo elegido al
+    // cargar. Solo si el nombre es la empresa, el cheque es emitido (lo libró ella). En un listado
+    // de emitidos el nombre es el destinatario (antes se tomaba como librador y pasaba a terceros).
+    const esEmpresa = !!(empresa && emisor && normalizar(emisor).indexOf(empresa) >= 0);
+    const tipo = esEmpresa ? "Emitido" : tipoCheque;
+    const concepto = ["E-cheq", estado ? estado.charAt(0) + estado.substring(1).toLowerCase() : "", esEmpresa ? "Librado por " + emisor : ""].filter(Boolean).join(" · ");
     filas.push({
       tipoCheque: tipo,
       parsed: [
         { Campo: "N° de Cheque", Valor: primero },
-        { Campo: "Titular", Valor: tipo === "De terceros" ? emisor : "" },
+        { Campo: "Titular", Valor: esEmpresa ? "" : emisor },
         { Campo: "CUIT", Valor: "" },
         { Campo: "Fecha de Emisión", Valor: emision },
         { Campo: "Fecha de Pago", Valor: pago },
