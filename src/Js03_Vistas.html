@@ -363,25 +363,113 @@ document.addEventListener("focusin", e => {
   if (t.getAttribute("list") === "listaDestinatarios") actualizarListaDestinatarios();
 });
 
-/** El último concepto usado con ese titular o destinatario (para proponerlo si el campo está vacío). */
-function ultimoConceptoDe(nombre) {
-  const k = normalizar(nombre).trim();
-  if (k.length < 3) return "";
-  let mejor = null;
-  chequesDatos.forEach(c => { if (c["Concepto"] && normalizar(c["Titular"]).trim() === k) { const iso = fechaAOrden(c["Fecha de Emisión"] || ""); if (!mejor || iso > mejor.iso) mejor = { iso: iso, t: c["Concepto"] }; } });
-  transferenciasDatos.forEach(f => { if (f["Concepto"] && normalizar(f["Destinatario"] || f["Contraparte"]).trim() === k) { const iso = fechaAOrden(fechaMov(f)); if (!mejor || iso > mejor.iso) mejor = { iso: iso, t: f["Concepto"] }; } });
-  return mejor ? mejor.t : "";
+// ----- Conceptos usados con la misma persona -----
+// Al cargar un pago (o un cobro) se ofrecen, debajo del Concepto, los últimos usados con ese
+// destinatario: por CUIT o por nombre. El sentido importa: lo que se le paga y lo que paga van aparte.
+const usosConceptoSesion = [];   // {quien, cuit, sentido, concepto} guardados en esta sesión
+function recordarUsoConcepto(quien, cuit, sentido, concepto) {
+  if (String(quien || "").trim() && String(concepto || "").trim().length >= 2) usosConceptoSesion.push({ quien: quien, cuit: cuit, sentido: sentido, concepto: String(concepto).trim() });
 }
+// Sin puntuación ni tipo de sociedad: "La Vieja Linda S.A.S." = "LA VIEJA LINDA SAS".
+function claveQuien(nombre) {
+  return normalizar(nombre || "").replace(/\./g, "").replace(/[^A-Z0-9Ñ ]+/g, " ").split(" ")
+    .filter(w => w && ["SA", "SAS", "SRL", "SH", "SCA", "SAU", "SAIC"].indexOf(w) < 0).join(" ");
+}
+let memoUsosConcepto = {};
+function usosDeConcepto() {
+  if (memoUsosConcepto.ch === chequesDatos && memoUsosConcepto.tr === transferenciasDatos && memoUsosConcepto.n === usosConceptoSesion.length) return memoUsosConcepto.lista;
+  const lista = [];
+  const sumar = (quien, cuit, sentido, concepto, orden) => {
+    const t = String(concepto || "").trim(), k = claveQuien(quien), c = soloDigitos(cuit || "");
+    if (t.length >= 2 && (k || c)) lista.push({ k: k, cuit: c.length === 11 ? c : "", sentido: sentido, t: t, orden: orden });
+  };
+  chequesDatos.forEach(c => sumar(c["Titular"], "", c["Tipo"] === "Emitido" ? "Egreso" : "Ingreso", c["Concepto"], fechaAOrden(c["Fecha de Emisión"] || "")));
+  transferenciasDatos.forEach(f => {
+    if (esPropia(f)) return;
+    const ing = f["Condición"] === "Ingreso";
+    // A igual fecha manda el último cargado (N° interno más alto).
+    sumar((ing ? f["Ordenante"] : f["Destinatario"]) || f["Contraparte"], f["CUIT Destino"], ing ? "Ingreso" : "Egreso", f["Concepto"],
+      fechaAOrden(fechaMov(f)) + "|" + String(numeroInterno(f)).padStart(9, "0"));
+  });
+  usosConceptoSesion.forEach((u, i) => sumar(u.quien, u.cuit, u.sentido, u.concepto, hoyIso() + "|S" + String(i).padStart(9, "0")));
+  memoUsosConcepto = { ch: chequesDatos, tr: transferenciasDatos, n: usosConceptoSesion.length, lista: lista };
+  return lista;
+}
+/** Conceptos usados con esa persona, del más reciente al más viejo. d: {quien, cuit, sentido}. exacto: sin nombres parecidos. */
+function conceptosUsadosCon(d, exacto) {
+  const k = claveQuien(d.quien), dig = soloDigitos(d.cuit || ""), cuit = dig.length === 11 ? dig : "";
+  if (k.length < 3 && !cuit) return [];
+  const contiene = (a, b) => {   // todas las palabras de b están en a ("FIDEICOMISO POLO 52" y "POLO 52")
+    const pa = a.split(" "), pb = b.split(" ");
+    return pb.length >= 2 && pb.every(w => pa.indexOf(w) >= 0);
+  };
+  const por = {};
+  usosDeConcepto().forEach(u => {
+    if (u.sentido !== d.sentido) return;
+    const igual = (cuit && u.cuit === cuit) || (k.length >= 3 && u.k === k);
+    if (!igual && (exacto || k.length < 3 || !u.k || (cuit && u.cuit) || !(contiene(u.k, k) || contiene(k, u.k)))) return;
+    const c = normalizar(u.t).trim(), x = por[c] || (por[c] = { t: u.t, orden: "", igual: false });
+    if (igual) x.igual = true;
+    if (u.orden >= x.orden) { x.orden = u.orden; x.t = u.t; }
+  });
+  return Object.keys(por).map(c => por[c]).sort((a, b) => (b.igual - a.igual) || b.orden.localeCompare(a.orden));
+}
+
+/** Los botones con los conceptos usados. datos(): {quien, cuit, sentido}; raiz: el formulario que se escucha. */
+function sugerenciasConcepto(input, datos, raiz) {
+  const box = el("div", "sug-conceptos full");
+  box.hidden = true;
+  const pintar = () => {
+    const actual = normalizar(input.value).trim();
+    const lista = input.disabled ? [] : conceptosUsadosCon(datos(), false).filter(x => normalizar(x.t).trim() !== actual).slice(0, 3);
+    box.replaceChildren();
+    box.hidden = !lista.length;
+    if (!lista.length) return;
+    box.append(el("span", "sug-tit", "Usados antes con este nombre:"));
+    lista.forEach(x => {
+      const b = el("button", "secondary small", x.t);
+      b.type = "button";
+      const f = isoADma(x.orden.split("|")[0]);
+      b.title = "Usar este concepto" + (f ? " (último uso: " + f + ")" : "");
+      b.addEventListener("click", () => { input.value = x.t; input.dispatchEvent(new Event("input", { bubbles: true })); });
+      box.append(b);
+    });
+  };
+  let espera = null;
+  const luego = () => { clearTimeout(espera); espera = setTimeout(pintar, 200); };
+  // Los movimientos y los cheques pueden no estar traídos (o haber cambiado al guardar).
+  const traer = () => {
+    if (transferenciasCargadas && chequesCargados) return;
+    Promise.all([asegurarTransferencias(), asegurarCheques()]).then(luego).catch(() => {});
+  };
+  ["input", "change", "click"].forEach(ev => raiz.addEventListener(ev, luego));
+  raiz.addEventListener("focusin", () => { traer(); luego(); });
+  return { box: box, pintar: pintar, traer: traer };
+}
+
+// Entrada manual: transferencia, cheque y efectivo.
+function datosConceptoManual(input) {
+  if (input.id === "manualEftConcepto") {
+    const ing = $("manualEftCondicion").value === "Ingreso";
+    return { quien: $(ing ? "manualEftOrigen" : "manualEftDestino").value, cuit: "", sentido: ing ? "Ingreso" : "Egreso" };
+  }
+  const v = (id, campo) => { const x = $(id).querySelector('[data-campo="' + campo + '"]'); return x ? x.value : ""; };
+  if ($("manualCamposCheque").contains(input)) return { quien: v("manualCamposCheque", "Titular"), cuit: "", sentido: $("manualTipo").value === "Cheque de terceros" ? "Ingreso" : "Egreso" };
+  const ing = v("manualCamposTransferencia", "Condición") === "Ingreso";
+  return { quien: v("manualCamposTransferencia", ing ? "Ordenante" : "Destinatario"), cuit: v("manualCamposTransferencia", "CUIT Destino"), sentido: ing ? "Ingreso" : "Egreso" };
+}
+document.querySelectorAll('#modalManual input[list="listaConceptos"]').forEach(input => {
+  const s = sugerenciasConcepto(input, () => datosConceptoManual(input), $("modalManual"));
+  input.closest(".row").after(s.box);
+});
 
 document.addEventListener("focusin", e => {
   if (e.target && e.target.getAttribute && e.target.getAttribute("list") === "listaConceptos") {
     actualizarListaConceptos();
     // Vacío: propone el último concepto del mismo titular o destinatario (queda seleccionado para reemplazarlo).
-    const form = e.target.closest(".manual-campos");
-    if (form && !e.target.value.trim()) {
-      const quien = form.querySelector('[data-campo="Titular"], [data-campo="Destinatario"]');
-      const prop = quien ? ultimoConceptoDe(quien.value) : "";
-      if (prop) { e.target.value = prop; e.target.dispatchEvent(new Event("input", { bubbles: true })); e.target.select(); }
+    if (e.target.closest("#modalManual") && !e.target.value.trim()) {
+      const prop = conceptosUsadosCon(datosConceptoManual(e.target), true)[0];
+      if (prop) { e.target.value = prop.t; e.target.dispatchEvent(new Event("input", { bubbles: true })); e.target.select(); }
     }
   }
 });

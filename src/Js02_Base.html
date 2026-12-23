@@ -1040,6 +1040,7 @@ function formChequeLeido(r) {
   if (!r.manualCheque) r.manualCheque = { "Concepto": "", "Banco Aceptante": "" };
   const aMano = [["Concepto", "Concepto", "Ej.: pago soja, anticipo, alquiler"]];
   if (r.tipoCheque !== "Emitido") aMano.push(["Banco Aceptante", "Banco aceptante", "Ej.: BBVA"]);
+  let sugerencias = null;
   aMano.forEach(c => {
     const input = el("input");
     input.type = "text";
@@ -1050,7 +1051,12 @@ function formChequeLeido(r) {
     else { input.setAttribute("list", "listaConceptos"); input.autocomplete = "off"; }
     input.addEventListener("input", () => { r.manualCheque[c[0]] = input.value.trim(); });
     grid.append(campoForm(c[1], input, c[0] === "Concepto" ? "cf-concepto" : null));
+    if (c[0] === "Concepto" && !r.sent) {
+      const s = sugerenciasConcepto(input, () => ({ quien: fila("Titular").Valor, cuit: "", sentido: r.tipoCheque === "Emitido" ? "Egreso" : "Ingreso" }), grid);
+      sugerencias = s;
+    }
   });
+  if (sugerencias) { grid.append(sugerencias.box); sugerencias.pintar(); sugerencias.traer(); }
   return grid;
 }
 
@@ -1219,6 +1225,8 @@ function formMovimiento(r) {
   // Orden por importancia: fecha, moneda y monto; destino; referencia y concepto.
   inMonto.classList.add("monto-grande");
   const seccion = titulo => el("div", "mov-seccion full", titulo);
+  const sug = sugerenciasConcepto(inConcepto, () => d["Entre Cuentas Propias"] === "Sí" ? { quien: "", cuit: "", sentido: "" }
+    : { quien: d["Condición"] === "Ingreso" ? d["Ordenante"] : d["Destinatario"], cuit: d["CUIT Destino"], sentido: d["Condición"] === "Ingreso" ? "Ingreso" : "Egreso" }, grid);
   grid.append(
     campoForm("Fecha", inFecha),
     campoForm("Moneda", selMon),
@@ -1233,10 +1241,12 @@ function formMovimiento(r) {
     campoForm("N° de referencia", inRef, "span2"),
     campoForm("N° interno", inInterno),
     campoForm("Concepto", inConcepto, "full"),
+    sug.box,
     propiaBox,
     otraLab
   );
   pintar();
+  if (!bloqueado) { sug.pintar(); sug.traer(); }
   wrap.append(grid);
   const aviso = el("p", "hint", "No se pudo deducir si es ingreso o egreso: quedó como Egreso. Cambialo con los botones si corresponde.");
   aviso.hidden = r.condicionSegura !== false || bloqueado;
@@ -1587,6 +1597,12 @@ $("btnGuardar").addEventListener("click", async () => {
     if (results.length) msg += " Quedan " + results.length + " pestaña(s) sin guardar para revisar.";
     setStatus(st, msg, "msg-ok");
     toast(msg, "ok");
+    pendientesTransferencias.filter(r => !r.duplicado && r.datos && r.datos["Entre Cuentas Propias"] !== "Sí").forEach(r => {
+      const ing = r.datos["Condición"] === "Ingreso";
+      recordarUsoConcepto(r.datos[ing ? "Ordenante" : "Destinatario"], r.datos["CUIT Destino"], ing ? "Ingreso" : "Egreso", r.datos["Concepto"]);
+    });
+    pendientesCheques.filter(r => !r.duplicado).forEach(r => recordarUsoConcepto(((r.parsed || []).find(p => p.Campo === "Titular") || {}).Valor, "",
+      r.tipoCheque === "Emitido" ? "Egreso" : "Ingreso", (r.manualCheque || {})["Concepto"]));
     recordarConceptos(pendientesTransferencias.map(r => (r.datos || {})["Concepto"]).concat(pendientesCheques.map(r => (r.manualCheque || {})["Concepto"])));
     recordarDestinatarios(pendientesTransferencias.filter(r => (r.datos || {})["Condición"] !== "Ingreso").map(r => (r.datos || {})["Destinatario"])
       .concat(pendientesCheques.filter(r => r.tipoCheque === "Emitido").map(r => ((r.parsed || []).find(p => p.Campo === "Titular") || {}).Valor)));
@@ -1789,6 +1805,7 @@ async function guardarEfectivoManual() {
     setStatus(st, "Guardado." + numero, "hint msg-ok");
     toast("Movimiento en efectivo cargado." + numero, "ok");
     recordarConceptos([concepto]);
+    recordarUsoConcepto(datos[condicion === "Ingreso" ? "Ordenante" : "Destinatario"], "", condicion === "Ingreso" ? "Ingreso" : "Egreso", concepto);
     limpiarEfectivoManual();
     transferenciasCargadas = false;
     if ($("vista-efectivo").classList.contains("active")) cargarVistaPlanilla("efectivo", true);
@@ -2087,6 +2104,8 @@ $("modalManualGuardar").addEventListener("click", async () => {
       setStatus(st, "Guardado." + numero, "hint msg-ok");
       toast("Comprobante cargado a mano." + numero, "ok");
       recordarConceptos([lookup["Concepto"]]);
+      if (esCheque) recordarUsoConcepto(lookup["Titular"], "", tipoCheque === "Emitido" ? "Egreso" : "Ingreso", lookup["Concepto"]);
+      else if (lookup["Entre Cuentas Propias"] !== "Sí") recordarUsoConcepto(lookup[lookup["Condición"] === "Ingreso" ? "Ordenante" : "Destinatario"], lookup["CUIT Destino"], lookup["Condición"] === "Ingreso" ? "Ingreso" : "Egreso", lookup["Concepto"]);
       if (esCheque ? tipoCheque === "Emitido" : lookup["Condición"] !== "Ingreso") recordarDestinatarios([esCheque ? lookup["Titular"] : lookup["Destinatario"]]);
       if (esCheque && lookup["Destino"]) recordarDestinatarios([lookup["Destino"]]);
       limpiarCamposManual();

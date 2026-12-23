@@ -842,6 +842,9 @@
   .est-plazo.pronto { color: var(--warn); font-weight: 600; }
   /* Revisión de un cheque leído: campos en grilla */
   .cheque-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px 16px; margin: 6px 0 4px; }
+  .sug-conceptos { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 0 6px; grid-column: 1 / -1; }
+  .sug-conceptos .sug-tit { font-size: 12px; color: var(--muted); }
+  .sug-conceptos button { max-width: 100%; white-space: normal; text-align: left; }
   .cheque-form label { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--muted); }
   .cheque-form .cf-importe input { font-family: var(--font-num); font-weight: 700; font-size: 16px; }
   .cheque-form .cf-estado { display: flex; flex-direction: column; align-items: flex-start; }
