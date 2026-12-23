@@ -1636,6 +1636,7 @@ function guardarCheques_(d, u) {
     const iImporte = HEADERS_CHEQUES.indexOf('Importe');
     const iIngreso = HEADERS_CHEQUES.indexOf('Fecha de Ingreso');
     const iEstadoCh = HEADERS_CHEQUES.indexOf('Estado');
+    const iDebitoCh = HEADERS_CHEQUES.indexOf('Fecha de Débito');
     const hoy = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy');
     // Cheques de terceros: sin banco ni cuenta propia (solo los emitidos los llevan).
     const rows = (d.rows || []).map(r => {
@@ -1644,6 +1645,8 @@ function guardarCheques_(d, u) {
       if (!f[iIngreso]) f[iIngreso] = hoy;
       if (f[iTipoCh] === 'De terceros') { f[COL_BANCO_CHEQUE] = ''; f[iTipo] = ''; f[iNumero] = ''; }
       if (f[iTipoCh] === 'Emitido') f[iEstadoCh] = estadoEmitidoAlGuardar_(f[iEstadoCh]);
+      // Pagado, depositado… sin fecha: la del día, igual que al cambiar el estado.
+      if (!f[iDebitoCh].trim() && ESTADOS_CON_DEBITO.indexOf(claveTexto(f[iEstadoCh])) >= 0) f[iDebitoCh] = hoy;
       return f;
     });
     // Repetidos de terceros: mismo N° de cheque y mismo CUIT del librador (o mismo importe si no hay CUIT).

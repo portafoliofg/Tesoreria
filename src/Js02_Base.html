@@ -965,6 +965,24 @@ function panelComprobante(r, idx) {
 // Solo N°, destinatario (o librador), estado, monto y fechas.
 const CAMPOS_CHEQUE_LEIDO = [["N° de Cheque", "N° de cheque"], ["Titular", null], ["Estado", "Estado"], ["Importe", "Monto"], ["Fecha de Emisión", "Fecha de emisión"], ["Fecha de Pago", "Fecha de pago"]];
 
+// Un cheque leído que se carga ya cerrado (pagado, depositado, endosado…) lleva cuándo pasó: si no
+// se eligió, la fecha y la hora de la carga. Sin esa fecha no saldría en la salida de cheques.
+function completarDebitoLeido(r) {
+  const fila = campo => {
+    let x = r.parsed.find(p => p.Campo === campo);
+    if (!x) { x = { Campo: campo, Valor: "" }; r.parsed.push(x); }
+    return x;
+  };
+  const estado = fila("Estado"), fecha = fila("Fecha de Débito"), hora = fila("Hora de Débito");
+  if (estadoAbiertoCheque(estado.Valor)) { fecha.Valor = ""; hora.Valor = ""; }
+  else if (!fecha.Valor) {
+    const ahora = new Date();
+    fecha.Valor = isoADma(hoyIso());
+    hora.Valor = dosDigitos(ahora.getHours()) + ":" + dosDigitos(ahora.getMinutes());
+  }
+  return { fecha: fecha, hora: hora };
+}
+
 function formChequeLeido(r) {
   const grid = el("div", "cheque-form");
   const fila = campo => {
@@ -978,8 +996,27 @@ function formChequeLeido(r) {
       const sel = selectEstado(r.tipoCheque, x.Valor);
       x.Valor = sel.value;
       sel.disabled = r.sent;
-      sel.addEventListener("change", () => { x.Valor = sel.value; });
       grid.append(campoForm(c[1], sel, "cf-estado"));
+      // Solo con un estado cerrado: la fecha y la hora en que pasó.
+      const inFecha = el("input"), inHora = el("input");
+      inFecha.type = "date";
+      inHora.type = "time";
+      inFecha.disabled = inHora.disabled = r.sent;
+      const etFecha = el("span");
+      const labFecha = el("label"), labHora = campoForm("Hora", inHora);
+      labFecha.append(etFecha, inFecha);
+      const pintarCuando = () => {
+        const deb = completarDebitoLeido(r);
+        labFecha.hidden = labHora.hidden = estadoAbiertoCheque(x.Valor);
+        etFecha.textContent = etiquetaFechaEstado(x.Valor);
+        inFecha.value = fechaAOrden(deb.fecha.Valor);
+        inHora.value = deb.hora.Valor;
+      };
+      inFecha.addEventListener("input", () => { fila("Fecha de Débito").Valor = inFecha.value ? isoADma(inFecha.value) : ""; });
+      inHora.addEventListener("input", () => { fila("Hora de Débito").Valor = inHora.value; });
+      sel.addEventListener("change", () => { x.Valor = sel.value; pintarCuando(); });
+      pintarCuando();
+      grid.append(labFecha, labHora);
       return;
     }
     const input = el("input");
@@ -1518,7 +1555,7 @@ $("btnGuardar").addEventListener("click", async () => {
       altas.cuentas += res.cuentas;
     }
     if (pendientesCheques.length) {
-      const res = await runAsync("guardarCheques", pendientesCheques.map(r => filaDesde(r, HEADERS_CHEQUES)));
+      const res = await runAsync("guardarCheques", pendientesCheques.map(r => { completarDebitoLeido(r); return filaDesde(r, HEADERS_CHEQUES); }));
       pendientesCheques.forEach(r => { r.sent = true; r.duplicado = (res.duplicadas || []).some(x => String(x).indexOf(r.filename + " (") === 0); });
       agregadas += res.agregadas;
       chequesActualizados += res.actualizados || 0;

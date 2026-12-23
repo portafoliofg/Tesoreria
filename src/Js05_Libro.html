@@ -612,6 +612,14 @@ const RAPIDAS_CHEQUES = [
 ];
 // Filtros rápidos de cada solapa (se suman a Todos / Emitidos / De terceros).
 const isoCheque = (c, campo) => fechaAOrden(c[campo] || "");
+// Día del débito para los listados de pagados y la salida de cheques. Los que se cargaron como
+// pagados sin esa fecha: el día en que se cargaron, o el de pago si es posterior.
+function isoDebitoCheque(c) {
+  const iso = isoCheque(c, "Fecha de Débito");
+  if (iso || normalizar(c["Estado"] || "").trim() !== "PAGADO") return iso;
+  const carga = isoCheque(c, "Fecha de Ingreso"), pago = isoCheque(c, "Fecha de Pago");
+  return carga > pago ? carga : pago;
+}
 function semanaActual() {
   const h = hoyIso(), p = h.split("-");
   const w = (new Date(+p[0], +p[1] - 1, +p[2]).getDay() + 6) % 7;
@@ -626,11 +634,11 @@ const RAPIDAS_CHEQUES_CURSO = RAPIDAS_CHEQUES.concat([
   { id: "vencidos", titulo: "Vencidos sin pagar", f: c => { const i = isoCheque(c, "Fecha de Pago"); return !!i && i < hoyIso(); } }
 ]);
 const RAPIDAS_CHEQUES_CERRADOS = RAPIDAS_CHEQUES.concat([
-  { id: "pagHoy", titulo: "Pagados hoy", f: c => isoCheque(c, "Fecha de Débito") === hoyIso() },
-  { id: "pagAyer", titulo: "Pagados ayer", f: c => isoCheque(c, "Fecha de Débito") === sumarDiasIso(hoyIso(), -1) },
-  { id: "pagSemana", titulo: "Esta semana", f: c => enRango(isoCheque(c, "Fecha de Débito"), semanaActual()) },
-  { id: "pagMes", titulo: "Este mes", f: c => enRango(isoCheque(c, "Fecha de Débito"), rangoMes(0)) },
-  { id: "pagMesAnt", titulo: "Mes anterior", f: c => enRango(isoCheque(c, "Fecha de Débito"), rangoMes(-1)) }
+  { id: "pagHoy", titulo: "Pagados hoy", f: c => isoDebitoCheque(c) === hoyIso() },
+  { id: "pagAyer", titulo: "Pagados ayer", f: c => isoDebitoCheque(c) === sumarDiasIso(hoyIso(), -1) },
+  { id: "pagSemana", titulo: "Esta semana", f: c => enRango(isoDebitoCheque(c), semanaActual()) },
+  { id: "pagMes", titulo: "Este mes", f: c => enRango(isoDebitoCheque(c), rangoMes(0)) },
+  { id: "pagMesAnt", titulo: "Mes anterior", f: c => enRango(isoDebitoCheque(c), rangoMes(-1)) }
 ]);
 // Situación (en Más filtros): antes eran solapas de vista rápida.
 const SITUACIONES_CHEQUE = {
@@ -872,7 +880,7 @@ function imagenCheques(lista, titulo, fechaIso) {
   const cerr = lista.length && lista.every(c => !chequeAbierto(c));
   const orden = lista.slice().sort((a, b) => (fechaAOrden(a["Fecha de Débito"] || a["Fecha de Pago"]) || "").localeCompare(fechaAOrden(b["Fecha de Débito"] || b["Fecha de Pago"]) || "") || soloDigitos(a["N° de Cheque"]).localeCompare(soloDigitos(b["N° de Cheque"])));
   const filas = orden.map(c => [c["N° de Cheque"], c["Tipo"] === "Emitido" ? (c["Banco"] || "Emitido") : "De terceros", c["Titular"] || "", c["Concepto"] || "",
-    c["Fecha de Pago"] || "", cerr ? (c["Fecha de Débito"] || "") : estadoCheque(c).texto, textoImporte(Math.abs(parseImporte(c["Importe"])), monedaCheque(c))]);
+    c["Fecha de Pago"] || "", cerr ? (c["Fecha de Débito"] || isoADma(isoDebitoCheque(c))) : estadoCheque(c).texto, textoImporte(Math.abs(parseImporte(c["Importe"])), monedaCheque(c))]);
   const tot = {};
   orden.forEach(c => { const m = monedaCheque(c); tot[m] = (tot[m] || 0) + Math.abs(parseImporte(c["Importe"])); });
   Object.keys(tot).forEach(m => filas.push({ clase: "total", celdas: ["Total " + (m === "USD" ? "U$D" : "$"), orden.length + " cheque(s)", "", "", "", "", textoImporte(tot[m], m)] }));
@@ -975,7 +983,7 @@ function hojaPosicion(p) {
 // imagen que "Cheques seleccionados"). Solo cuentan los que tienen Fecha de Débito ese día;
 // los emitidos que ya vencieron y siguen abiertos se avisan arriba para marcarlos.
 function chequesSalidaDia(fechaIso) {
-  return chequesDatos.filter(c => c["Tipo"] === "Emitido" && (debitoDeCheque(c) || {}).iso === fechaIso)
+  return chequesDatos.filter(c => c["Tipo"] === "Emitido" && ((debitoDeCheque(c) || {}).iso || (chequeAbierto(c) ? "" : isoDebitoCheque(c))) === fechaIso)
     .sort((a, b) => soloDigitos(a["N° de Cheque"]).localeCompare(soloDigitos(b["N° de Cheque"])));
 }
 function chequesSalidaPendientes(fechaIso) {
@@ -989,7 +997,7 @@ function imagenesParteDia() {
   salidas.forEach(c => { const m = monedaCheque(c); tot[m] = (tot[m] || 0) + Math.abs(parseImporte(c["Importe"])); });
   const filasTot = Object.keys(tot).map(m => ({ clase: "total", celdas: ["Total " + (m === "USD" ? "U$D" : "$"), salidas.length + " cheque(s)", "", "", textoImporte(tot[m], m)] }));
   const salida = () => imagenTabla({ titulo: "Salida de cheques", subtitulo: nombreDia(fechaIso), columnas: ["N° de cheque", "Banco", "Fecha de pago", "Débito", "Importe"], derecha: [4],
-    filas: salidas.length ? salidas.map(c => [c["N° de Cheque"], c["Banco"] || "", c["Fecha de Pago"] || "", c["Fecha de Débito"] || "", textoImporte(Math.abs(parseImporte(c["Importe"])), monedaCheque(c))]).concat(filasTot) : [["—", "No se debitaron cheques", "", "", ""]] });
+    filas: salidas.length ? salidas.map(c => [c["N° de Cheque"], c["Banco"] || "", c["Fecha de Pago"] || "", c["Fecha de Débito"] || isoADma(isoDebitoCheque(c)), textoImporte(Math.abs(parseImporte(c["Importe"])), monedaCheque(c))]).concat(filasTot) : [["—", "No se debitaron cheques", "", "", ""]] });
   const detalle = () => imagenCheques(salidas, "Detalle de salidas", fechaIso);
   return [
     { titulo: "1. Resumen del día", nombre: "Resumen del día " + f + ".png", armar: () => dibujarImagenPlanilla(planillaGrupos, fechaIso) },
