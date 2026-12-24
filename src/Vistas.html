@@ -277,8 +277,6 @@
         <button id="btnRefrescarCheques" class="secondary" type="button">Actualizar</button>
         <button id="btnSalidaCheques" class="secondary" type="button" title="Foto con la numeración de los cheques que salieron y la fecha del pago">Salida de cheques</button>
         <button id="btnEstadosLote" class="secondary nav-admin" type="button" title="Cambiar el estado de varios cheques pegando una lista (solo administradores)" hidden>Estados en lote</button>
-        <button id="btnBcraCartera" class="secondary" type="button" title="Revisar en el BCRA a los libradores de los cheques de terceros en cartera: rechazos sin pagar y situación de deuda">Libradores (BCRA)</button>
-        <button id="btnRechazados" class="secondary" type="button" title="Seguimiento de los cheques rechazados: gestión, responsable, próximo paso y novedades">Rechazados<span class="nav-cuenta" id="rchCuenta" hidden></span></button>
         <button class="btn-entrada-manual" data-tipo-default="Cheque emitido" type="button">Entrada manual</button>
       </div>
     </div>
@@ -1007,41 +1005,6 @@
     </div>
     <div id="kpisAnticipos" class="kpis"></div>
     <div id="anticiposBox"></div>
-  </section>
-
-  <!-- ===================== VISTA: REVISIÓN DEL DÍA (Revision.gs) ===================== -->
-  <!-- Lo que está mal o se quedó sin hacer: cheques vencidos sin estado, saldos viejos, duplicados, vencidos… -->
-  <section id="vista-revision" class="view">
-    <div class="page-head">
-      <div>
-        <h1>Revisión del día</h1>
-        <p class="sub">La app busca sola lo que está mal o quedó sin hacer. Cada mañana manda el resumen por WhatsApp a quien lo tiene configurado. «Ignorar» saca un renglón de la lista para todos.</p>
-      </div>
-      <div class="actions" style="margin-top:0">
-        <button id="rvConfigBtn" class="secondary" type="button" hidden>Configurar</button>
-        <button id="rvBcra" class="secondary" type="button" title="Consulta ya en el BCRA a los libradores de los cheques en cartera y depositados (puede tardar un minuto)">Consultar el BCRA ahora</button>
-        <button id="rvProbar" class="secondary" type="button" title="Te manda ya, a tu WhatsApp, el resumen que te llegaría mañana a la mañana">Probar el WhatsApp de mañana</button>
-        <button id="rvRefrescar" type="button">Revisar ahora</button>
-      </div>
-    </div>
-    <div id="rvEstado" class="hint"></div>
-    <div id="rvConfig" class="card rv-config" hidden>
-      <h3>Configuración (solo administradores)</h3>
-      <div class="rv-config-grid">
-        <label>Hora del resumen de la mañana<select id="rvHora"></select></label>
-        <label>Saldo de cuenta viejo después de (días)<input id="rvDiasSaldo" type="number" min="1" max="30"></label>
-        <label>Anticipo sin aplicar después de (días)<input id="rvDiasAnticipo" type="number" min="7" max="365"></label>
-        <label>Caja mínima en pesos (cuentas + FCI; 0 = sin mínimo)<input id="rvSaldoMinimo" type="text" inputmode="decimal" placeholder="0"></label>
-        <label class="rv-check"><input id="rvWhatsapp" type="checkbox"> Mandar el resumen por WhatsApp</label>
-      </div>
-      <div class="actions">
-        <button id="rvGuardarConfig" type="button">Guardar</button>
-        <button id="rvDeshacer" class="secondary" type="button">Volver a mostrar lo ignorado</button>
-        <span id="rvConfigStatus" class="hint"></span>
-      </div>
-    </div>
-    <div id="kpisRevision" class="kpis"></div>
-    <div id="revisionBox"></div>
   </section>
 
   <!-- ===================== VISTA: NOTAS DEL ADMINISTRADOR ===================== -->

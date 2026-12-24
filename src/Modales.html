@@ -267,30 +267,10 @@
   </div>
 </div>
 
-<!-- Estilos del BCRA, los rechazados y los anticipos (Riesgo.gs y Anticipos.gs). -->
+<!-- Estilos de los anticipos (Anticipos.gs). -->
 <style>
-  .bcra-res { display: flex; flex-direction: column; gap: 6px; }
-  .bcra-cab { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .bcra-nombre { font-weight: 600; color: var(--text); font-size: 13px; }
-  .bcra-motivos { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12.5px; }
-  .bcra-detalle summary { cursor: pointer; font-size: 12.5px; color: var(--primary); margin: 4px 0; }
-  .bcra-mal { color: var(--bad); font-weight: 600; }
-  .bcra-propio td { background: rgba(var(--bad-rgb), .06); }
-  .bcra-propio td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
-  .bcra-form { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
-  .bcra-form input { max-width: 190px; height: 32px; margin: 0; }
-  .bcra-tabla td { vertical-align: top; }
-  .bcra-tabla .bcra-res { gap: 2px; }
-  .bcra-tabla .bcra-motivos { font-size: 12px; }
-  .bcra-abrible { cursor: pointer; }
-  .bcra-riesgo td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
-  .bcra-atencion td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
-  .bcra-sub td { background: var(--surface-2); }
-  .rch-fila, .ant-fila { cursor: pointer; }
-  .rch-alerta td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
-  .rch-cerrado td { color: var(--muted); }
-  .rch-hist-tit { font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); margin: 14px 0 8px; }
-  #btnRechazados .nav-cuenta { margin-left: 6px; }
+  .ant-mal { color: var(--bad); font-weight: 600; }
+  .ant-fila { cursor: pointer; }
   .ant-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
   .ant-titulo { font-size: 20px; margin: 6px 0 4px; }
   .ant-acciones { margin-top: 0; flex-wrap: wrap; }
@@ -307,70 +287,6 @@
   .ant-pag-tabla .ant-rec { width: 130px; height: 30px; margin: 0; text-align: right; }
   .ant-pag-tabla td { vertical-align: middle; }
 </style>
-
-<!-- ===================== MODAL: LIBRADORES EN EL BCRA (Riesgo.gs) ===================== -->
-<div class="modal-overlay" id="modalBcra">
-  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="bcraTitulo">
-    <div class="modal__head">
-      <div><h3 id="bcraTitulo">Libradores en el BCRA</h3><div class="sub-dato" id="bcraSub">Cheques de terceros en cartera, según la Central de Deudores del BCRA</div></div>
-      <button class="modal__close" data-cerrar="modalBcra" type="button" aria-label="Cerrar">&times;</button>
-    </div>
-    <div class="modal__body"><div id="bcraBox"></div></div>
-    <div class="modal__foot">
-      <button class="secondary" id="bcraReconsultar" type="button" title="Volver a preguntarle al BCRA sin usar lo consultado en las últimas 6 horas">Volver a consultar</button>
-      <button class="secondary" data-cerrar="modalBcra" type="button">Cerrar</button>
-    </div>
-  </div>
-</div>
-
-<!-- ===================== MODAL: SEGUIMIENTO DE UN CHEQUE RECHAZADO (Riesgo.gs) ===================== -->
-<div class="modal-overlay" id="modalRechazo">
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rchTitulo">
-    <div class="modal__head">
-      <div><h3 id="rchTitulo">Seguimiento del rechazo</h3><div class="sub-dato" id="rchSub"></div></div>
-      <button class="modal__close" data-cerrar="modalRechazo" type="button" aria-label="Cerrar">&times;</button>
-    </div>
-    <div class="modal__body">
-      <div class="row">
-        <label>Gestión<select id="rchGestion"></select></label>
-        <label>Responsable<input type="text" id="rchResponsable" autocomplete="off" placeholder="Quién lo sigue"></label>
-        <label>Fecha del rechazo<input type="date" id="rchFechaRechazo"></label>
-      </div>
-      <div class="row">
-        <label>Próximo paso<input type="text" id="rchProximo" autocomplete="off" placeholder="Ej.: llamar al librador, pedir reemplazo, enviar carta documento"></label>
-        <label>Para el día<input type="date" id="rchFechaProximo"></label>
-      </div>
-      <div class="row">
-        <label>Multa / gastos del rechazo<input type="text" id="rchMulta" inputmode="decimal" placeholder="0,00"></label>
-        <label>Recuperado hasta ahora<input type="text" id="rchRecuperado" inputmode="decimal" placeholder="0,00"></label>
-      </div>
-      <div class="row">
-        <label style="flex:1">Novedad (queda en el historial)<textarea id="rchNota" placeholder="Qué pasó hoy: lo que dijo el librador, lo que se acordó…"></textarea></label>
-      </div>
-      <div id="rchHistorial"></div>
-      <p id="rchStatus" class="hint"></p>
-    </div>
-    <div class="modal__foot">
-      <button class="secondary" data-cerrar="modalRechazo" type="button">Cancelar</button>
-      <button id="rchGuardar" type="button">Guardar</button>
-    </div>
-  </div>
-</div>
-
-<!-- ===================== MODAL: CHEQUES RECHAZADOS EN GESTIÓN (Riesgo.gs) ===================== -->
-<div class="modal-overlay" id="modalRechazados">
-  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="rchsTitulo">
-    <div class="modal__head">
-      <div><h3 id="rchsTitulo">Cheques rechazados</h3><div class="sub-dato">Qué se hizo con cada rechazo, quién lo sigue y cuál es el próximo paso</div></div>
-      <button class="modal__close" data-cerrar="modalRechazados" type="button" aria-label="Cerrar">&times;</button>
-    </div>
-    <div class="modal__body"><div id="rchsBox"></div></div>
-    <div class="modal__foot">
-      <button class="secondary" id="rchsExcel" type="button">Excel</button>
-      <button class="secondary" data-cerrar="modalRechazados" type="button">Cerrar</button>
-    </div>
-  </div>
-</div>
 
 <!-- ===================== MODALES DE ANTICIPOS (Anticipos.gs) ===================== -->
 <div class="modal-overlay" id="modalAntCuenta">
@@ -1537,23 +1453,6 @@
 
 <div id="areaImpresion"></div>
 <div class="toasts" id="toasts" aria-live="polite"><div class="cola-drive" id="colaDrive" role="status" hidden></div></div>
-
-<!-- ===================== MODAL: RECHAZADOS SEGÚN EL BCRA (Revision.gs) ===================== -->
-<!-- Se abre solo al entrar si la lectura del BCRA encontró cheques rechazados que en la app tienen otro estado. -->
-<div class="modal-overlay" id="modalBcraRech">
-  <div class="modal ancho" role="dialog" aria-modal="true" aria-labelledby="bcrTitulo">
-    <div class="modal__head">
-      <div><h3 id="bcrTitulo">El BCRA informa cheques rechazados</h3><div class="sub-dato" id="bcrSub">En la app figuran con otro estado</div></div>
-      <button class="modal__close" data-cerrar="modalBcraRech" type="button" aria-label="Cerrar">&times;</button>
-    </div>
-    <div class="modal__body"><div id="bcrBox"></div></div>
-    <div class="modal__foot">
-      <span id="bcrStatus" class="hint"></span>
-      <button class="secondary" id="bcrMasTarde" type="button">Recordar mañana</button>
-      <button id="bcrTodos" type="button">Marcar los seguros como rechazados</button>
-    </div>
-  </div>
-</div>
 
 <!-- ===================== PANEL: APARIENCIA ===================== -->
 <div class="tema-panel" id="panelTema" role="dialog" aria-label="Apariencia">

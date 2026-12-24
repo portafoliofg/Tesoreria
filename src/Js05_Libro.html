@@ -1377,7 +1377,6 @@ async function pdfPosicion(p) {
 
 function renderCheques(filas) {
   ultimasFilasCheques = filas;
-  try { actualizarCuentaRechazados(); } catch (e) {}
   renderChipsFiltros("cheques", aplicarFiltrosCheques);
   const pendientes = filas.filter(c => chequeAbierto(c) && monedaCheque(c) === "Pesos");
   const emit = pendientes.filter(c => c["Tipo"] === "Emitido");
@@ -1698,8 +1697,6 @@ function renderDetalle(f, recargar) {
     ["Fecha de carga", f["Fecha de Carga"]], ["Conciliación", f["Conciliación"], "mono"]
   ]));
   secciones.forEach(s => { if (s) cuerpo.append(s); });
-  // Librador en el BCRA y seguimiento del rechazo (bloque "Riesgo de cheques", más abajo).
-  if (esCheque) { try { riesgoSeccionesCheque(f, cuerpo); } catch (e) { console.error(e); } }
 
   // Comprobante
   if (f["Comprobante"]) {
@@ -2362,7 +2359,6 @@ async function pintarInicioGuardado(vigente) {
 async function cargarInicio() {
   const vez = ++vecesInicio;
   if (!pdCargados) cargarPedidos(false).catch(() => {});
-  if (!revCargada) setTimeout(() => { if (usuarioActual && !revCargada) cargarRevision(false, true); }, 4000);
   let llegoServidor = false;
   const vigente = () => !llegoServidor && vez === vecesInicio && !!usuarioActual;
   const nombre = usuarioActual ? String(usuarioActual.nombre || usuarioActual.usuario).split(" ")[0] : "";
@@ -3069,7 +3065,7 @@ const SECCIONES = [
   ["inicio", "Inicio"], ["cargar", "Carga de comprobantes"], ["transferencias", "Movimientos"], ["cheques", "Cheques"],
   ["flujo", "Saldos y flujo de fondos"], ["cuentas", "Bancos y cuentas"], ["conciliacion", "Conciliación bancaria"],
   ["reportes", "Reportes"], ["alertas", "Alertas"], ["auditoria", "Auditoría"], ["usuarios", "Usuarios"],
-  ["anticipos", "Anticipos a proveedores"], ["revision", "Revisión del día"]
+  ["anticipos", "Anticipos a proveedores"]
 ];
 let paletaRes = [];
 let paletaIdx = 0;

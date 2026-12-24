@@ -39,16 +39,9 @@ ni su enlace en `docs/index.html`.
 - **Filtros por columna** como Excel en todas las tablas, **Posición al** (31/12) y **Parte del día**
   para WhatsApp (4 imágenes).
 - **Index.html dividido**: `src/Index.html` es el esqueleto y `armarIndex_()` (Código.gs) le suma Estilos, Vistas,
-  Modales y el JavaScript en `Js01_…` a `Js11_…` (un solo `<script>` al armar). Para probar en la PC:
+  Modales y el JavaScript en `Js01_…` a `Js13_…` (un solo `<script>` al armar). Para probar en la PC:
   `herramientas/armar-index.ps1`.
 
-- **Revisión del día** (Control → Revisión del día, `src/Revision.gs` y `Js12_Revision.html`): cheques vencidos sin
-  estado, saldos sin cargar, cuentas en negativo y caja mínima, posibles duplicados, compromisos y facturas vencidos,
-  anticipos sin aplicar, lo que vence el próximo día hábil y rechazos nuevos en el BCRA de libradores en cartera.
-  Cada mañana (activador de Alertas) consulta el BCRA y manda el resumen por WhatsApp; «Ignorar» por renglón.
-- **Rechazados según el BCRA**: cada mañana (o con «Consultar el BCRA ahora») la app cruza el detalle de cheques
-  rechazados del BCRA de cada librador con los cheques en cartera y los depositados de los últimos 120 días; si el BCRA
-  informa rechazado uno que en la app tiene otro estado, abre un cuadro al entrar para marcarlo Rechazado en un clic.
 Pendiente de estas: respuesta rápida de Amaroki "¿me conviene rescatar o negociar?".
 
 ## Más adelante
