@@ -151,7 +151,9 @@ async function pdfFileToCanvases(file, zoom = 3) {
   const canvases = [];
   for (let n = 1; n <= pdf.numPages; n++) {
     const page = await pdf.getPage(n);
-    const viewport = page.getViewport({ scale: zoom });
+    // Los PDF hechos con fotos traen páginas enormes: tope de 4000 px (una hoja A4 queda igual).
+    const base = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: Math.min(zoom, Math.max(1, 4000 / Math.max(base.width, base.height))) });
     const canvas = document.createElement("canvas");
     canvas.width = viewport.width; canvas.height = viewport.height;
     const ctx = canvas.getContext("2d");
@@ -183,6 +185,7 @@ async function ocrFromFile(file, workerElegido, opciones) {
     : [await imageFileToCanvas(file)];
   let text = "";
   for (const c of canvases) {
+    if (opciones && opciones.imagenes) opciones.imagenes.push(chfImagen(c));   // en color, para leer cheques en papel
     const { data } = await worker.recognize(preprocess(c));
     const tabla = opciones && (opciones.columnas || opciones.listadoEcheqs) ? textoConColumnas(data) : null;
     text += ((tabla && (opciones.columnas || tipoListadoEcheqs(tabla)) && tabla) || data.text) + "\n";

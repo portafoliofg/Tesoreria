@@ -1,0 +1,241 @@
+<script>
+// ======================= Cheques físicos (fotos y PDF escaneados) =======================
+// Una imagen puede traer varios cheques: se arma una pestaña por cada uno, con su recorte al lado
+// de los datos. Lo escrito a mano (importe y fechas) lo lee el servidor con Gemini; acá se controla
+// con lo que el propio cheque permite comprobar: el dígito verificador del número y el importe en letras.
+
+const CHF_LADO = 2400;
+const CHF_CAMPOS = { numero: "N° de Cheque", fecha_emision: "Fecha de Emisión", fecha_pago: "Fecha de Pago", importe: "Importe", importe_letras: "Importe", librador: "Titular", beneficiario: "Titular" };
+
+/** Copia en JPG de una página, antes de que el OCR la pase a grises. */
+function chfImagen(canvas) {
+  const k = Math.min(1, CHF_LADO / Math.max(canvas.width, canvas.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(canvas.width * k); c.height = Math.round(canvas.height * k);
+  const ctx = c.getContext("2d");
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(canvas, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.86);
+}
+
+/** ¿El texto leído es de un cheque en papel? (para reconocerlo aunque se haya elegido otro tipo) */
+function pareceChequeFisico(texto) {
+  const n = normalizar(texto);
+  return ["PAGO DIFERIDO", "NO PUEDE EXCEDER", "CANTIDAD DE PESOS", "PAGUESE A"].filter(k => n.indexOf(k) >= 0).length >= 2;
+}
+
+/** Dígito verificador del recuadro del cheque: de derecha a izquierda, por 3, 1, 7 y 9. */
+function digitoCheque(numero) {
+  const d = soloDigitos(numero), pesos = [3, 1, 7, 9];
+  let s = 0;
+  for (let i = 0; i < d.length; i++) s += parseInt(d.charAt(d.length - 1 - i), 10) * pesos[i % 4];
+  return String((10 - s % 10) % 10);
+}
+
+function cuitValido(cuit) {
+  const d = soloDigitos(cuit);
+  if (!pareceCuitSinGuiones(d)) return false;
+  const s = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2].reduce((a, p, i) => a + p * parseInt(d.charAt(i), 10), 0);
+  return (11 - s % 11) % 11 === parseInt(d.charAt(10), 10);
+}
+
+const NUMEROS_LETRAS = (() => {
+  const m = { UN: 1, UNO: 1, UNA: 1, DOS: 2, TRES: 3, CUATRO: 4, CINCO: 5, SEIS: 6, SIETE: 7, OCHO: 8, NUEVE: 9, DIEZ: 10, ONCE: 11, DOCE: 12, TRECE: 13,
+    CATORCE: 14, QUINCE: 15, DIECISEIS: 16, DIECISIETE: 17, DIECIOCHO: 18, DIECINUEVE: 19, VEINTE: 20, VEINTIUN: 21, VEINTIUNO: 21, VEINTIUNA: 21,
+    TREINTA: 30, CUARENTA: 40, CINCUENTA: 50, SESENTA: 60, SETENTA: 70, OCHENTA: 80, NOVENTA: 90, CIEN: 100, CIENTO: 100, QUINIENTOS: 500, SETECIENTOS: 700, NOVECIENTOS: 900 };
+  ["DOS", "TRES", "CUATRO", "CINCO", "SEIS", "SIETE", "OCHO", "NUEVE"].forEach((n, i) => { m["VEINTI" + n] = 22 + i; if (["DOS", "TRES", "CUATRO", "SEIS", "OCHO"].indexOf(n) >= 0) m[n + "CIENTOS"] = (i + 2) * 100; });
+  return m;
+})();
+
+/**
+ * "Un millón ciento noventa y cuatro mil setecientos cuarenta y uno c/ 97/100" → {valor, centavos: true}.
+ * null si alguna palabra no se entiende (a mano hay errores y abreviaturas): entonces no se compara.
+ */
+function importeEnLetras(texto) {
+  let t = normalizar(texto), cent = null;
+  const f = /(\d{1,2})\s*\/\s*100?\b/.exec(t);
+  if (f) { cent = parseInt(f[1], 10); t = t.substring(0, f.index); }
+  let total = 0, grupo = 0, hubo = false, base = null;
+  const lista = t.replace(/[^A-Z]+/g, " ").trim().split(" ").filter(Boolean);
+  for (const w of lista) {
+    if (["Y", "DE", "SON", "PESOS", "PESO", "C", "CTVOS", "CTVS", "CENTAVOS", "CENTAVO", "ARGENTINOS"].indexOf(w) >= 0) continue;
+    if (w === "CON") { if (base === null && hubo) { base = total + grupo; total = 0; grupo = 0; } continue; }
+    if (w === "MIL") { total += (grupo || 1) * 1000; grupo = 0; hubo = true; continue; }
+    if (w === "MILLON" || w === "MILLONES") { total = (total + (grupo || 1)) * 1000000; grupo = 0; hubo = true; continue; }
+    const v = NUMEROS_LETRAS[w];
+    if (!v) return null;
+    grupo += v; hubo = true;
+  }
+  if (!hubo) return null;
+  let entero = total + grupo;
+  if (base !== null) { if (entero > 99) return null; if (entero) cent = entero; entero = base; }
+  return { valor: entero + (cent || 0) / 100, centavos: cent !== null };
+}
+
+/** Banco del cheque: por el código del recuadro (seguro) y, si no, por el nombre. */
+function bancoDeCheque(codigo, nombre) {
+  const conocido = (codigo && BANCOS_CONOCIDOS.find(b => b.cbu === codigo)) || (nombre ? bancoConocidoDe(nombre) : null);
+  if (conocido) return resolverBanco(conocido);
+  return nombre ? { nombre: nombre, enCatalogo: catalogo.bancos.some(b => b["Banco"] === nombre) } : null;
+}
+
+let chfCola = Promise.resolve();
+/** De a una imagen por vez: el nivel gratuito de Gemini limita los pedidos por minuto. */
+function chfLeer(dataUrl) {
+  const p = chfCola.then(() => runJson("leerChequesFisicos", { imagen: dataUrl.split(",")[1] }));
+  chfCola = p.catch(() => {});
+  return p;
+}
+
+async function chfRecortar(dataUrl, caja) {
+  if (!caja || caja.length !== 4) return dataUrl;
+  const img = new Image();
+  img.src = dataUrl;
+  await img.decode();
+  const y0 = Math.max(0, Math.min(caja[0], caja[2]) - 15) / 1000, y1 = Math.min(1000, Math.max(caja[0], caja[2]) + 15) / 1000;
+  const x0 = Math.max(0, Math.min(caja[1], caja[3]) - 15) / 1000, x1 = Math.min(1000, Math.max(caja[1], caja[3]) + 15) / 1000;
+  if (x1 - x0 < 0.1 || y1 - y0 < 0.04) return dataUrl;
+  const c = document.createElement("canvas");
+  c.width = Math.round((x1 - x0) * img.naturalWidth); c.height = Math.round((y1 - y0) * img.naturalHeight);
+  c.getContext("2d").drawImage(img, x0 * img.naturalWidth, y0 * img.naturalHeight, c.width, c.height, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.86);
+}
+
+/** Sin Gemini: lo impreso que leyó el OCR. Un cheque por cada número confirmado por su verificador o repetido. */
+function chfDeTexto(texto) {
+  const lineas = String(texto || "").split("\n"), vistos = {};
+  lineas.forEach((l, i) => {
+    const re = /(^|[^\d])(\d{8})(?!\d)(?:\s+(\d)(?!\d))?/g;
+    let m;
+    while ((m = re.exec(l))) {
+      const v = vistos[m[2]] = vistos[m[2]] || { numero: m[2], n: 0, linea: i, dv: false };
+      v.n++;
+      if (m[3] && digitoCheque(m[2]) === m[3]) v.dv = true;
+    }
+  });
+  const nums = Object.keys(vistos).map(k => vistos[k]).filter(v => v.dv || v.n >= 2).sort((a, b) => a.linea - b.linea);
+  return nums.map((v, i) => {
+    const o = { numero: v.numero, digito: "", codigoBanco: "", banco: "", emision: "", pago: "", importe: "", letras: "", moneda: "Pesos", librador: "", cuit: "", beneficiario: "", dudosos: [], caja: [] };
+    for (let k = v.linea; k < (nums[i + 1] ? nums[i + 1].linea : lineas.length); k++) {
+      const cod = /\b(\d{3})-\d{3}-\d{4}\b/.exec(lineas[k]);
+      if (cod && !o.codigoBanco) o.codigoBanco = cod[1];
+      const cu = /(\d{2})-?(\d{8})-?(\d)(?!\d)\s*(.*)$/.exec(lineas[k]);
+      if (cu && !o.cuit && cuitValido(cu[1] + cu[2] + cu[3])) { o.cuit = cu[1] + cu[2] + cu[3]; o.librador = cu[4].replace(/[^A-ZÑÁÉÍÓÚÜ.& ]+.*$/, "").trim(); }
+    }
+    return o;
+  });
+}
+
+/** Lee los cheques de las imágenes de un archivo y devuelve sus pestañas (null si no encontró ninguno). */
+async function pestanasChequesFisicos(r, imagenes, avisar) {
+  let leidos = [], error = "";
+  for (let i = 0; i < imagenes.length; i++) {
+    if (avisar) avisar(i + 1, imagenes.length);
+    try {
+      const res = await chfLeer(imagenes[i]);
+      for (const c of res.cheques || []) leidos.push({ c: c, recorte: await chfRecortar(imagenes[i], c.caja) });
+    } catch (e) {
+      error = (error ? error + " " : "") + (imagenes.length > 1 ? "Página " + (i + 1) + ": " : "") + msgErr(e);
+    }
+  }
+  const soloImpreso = !leidos.length && !!error;
+  if (soloImpreso) leidos = chfDeTexto(r.text).map(c => ({ c: c, recorte: imagenes.length === 1 ? imagenes[0] : "" }));
+  if (!leidos.length) {
+    if (!error) return null;
+    r.motivoSinSoporte = "No se pudo leer lo escrito a mano (" + error + "). Revisá todos los datos con la imagen o cargalo con Entrada manual.";
+    r.recorte = imagenes[0];
+    return [r];
+  }
+  const emitido = r.tipoCheque === "Emitido";
+  return leidos.map((x, k) => {
+    const c = x.c, banco = bancoDeCheque(c.codigoBanco, c.banco);
+    const t = Object.assign({}, r, {
+      structured: true, generico: true, formatoCheque: "Físico", lista: null, fisico: c, recorte: x.recorte,
+      filename: r.filename + (leidos.length > 1 ? " · " + (k + 1) + " de " + leidos.length : ""),
+      bancoDetectado: banco ? Object.assign({ seguro: !!c.codigoBanco }, banco) : null,
+      parsed: [
+        { Campo: "N° de Cheque", Valor: c.numero },
+        { Campo: "Titular", Valor: emitido ? c.beneficiario : c.librador },
+        { Campo: "Fecha de Emisión", Valor: c.emision },
+        // Cheque común: se paga a la vista, desde que se emite.
+        { Campo: "Fecha de Pago", Valor: c.pago || (soloImpreso || (c.dudosos || []).indexOf("fecha_pago") >= 0 ? "" : c.emision) },
+        { Campo: "Importe", Valor: c.importe },
+        { Campo: "Moneda", Valor: c.moneda }
+      ].concat(emitido ? [] : [{ Campo: "Banco Emisor", Valor: banco ? banco.nombre : "" }])
+    });
+    t.leidoOriginal = {};
+    t.parsed.forEach(p => { t.leidoOriginal[p.Campo] = p.Valor; });
+    t.motivoSinSoporte = soloImpreso
+      ? "No se pudo leer lo escrito a mano (" + error + "). Solo se tomó lo impreso: completá el importe y las fechas mirando la imagen, y fijate que no falte ningún cheque del archivo."
+      : "Cheque en papel" + (leidos.length > 1 ? " " + (k + 1) + " de " + leidos.length + " encontrados en el archivo" : "") + ": compará los datos con la imagen antes de guardar." +
+        (error ? " Atención, una parte del archivo no se pudo leer y puede faltar algún cheque: " + error : "");
+    return t;
+  });
+}
+
+/** Lo que hay que mirar en un cheque en papel, según los datos como están ahora. [{campo, texto, usar}] */
+function avisosChequeFisico(r) {
+  const c = r && r.fisico;
+  if (!c || r.sent) return [];
+  const v = campo => String(valorCampo(r, campo) || "").trim(), out = [];
+  const num = soloDigitos(v("N° de Cheque"));
+  if (!num) out.push({ campo: "N° de Cheque", texto: "Falta el número de cheque." });
+  else if (c.digito && digitoCheque(num) !== c.digito) out.push({ campo: "N° de Cheque", texto: "El N° " + num + " no coincide con su dígito verificador (" + c.digito + "): revisá cada cifra." });
+  const imp = Math.abs(parseImporte(v("Importe")));
+  const letras = c.letras ? importeEnLetras(c.letras) : null;
+  if (!imp) out.push({ campo: "Importe", texto: "Falta el importe.", usar: letras && letras.valor ? formatMonto(letras.valor) : "" });
+  else if (letras) {
+    // En letras a veces no se escriben los centavos: ahí se compara la parte entera.
+    const igual = letras.centavos ? Math.abs(letras.valor - imp) < 0.01 : Math.floor(imp + 0.001) === letras.valor;
+    if (!igual) out.push({ campo: "Importe", texto: "El importe no coincide: en números " + v("Importe") + " y en letras «" + c.letras + "» (" + formatMonto(letras.valor) + ").", usar: formatMonto(letras.valor) });
+  } else if (v("Importe") === r.leidoOriginal["Importe"]) out.push({ campo: "Importe", texto: "No se pudo confirmar el importe con las letras" + (c.letras ? " («" + c.letras + "»)" : "") + ": revisalo con la imagen." });
+  const em = fechaAOrden(v("Fecha de Emisión")), pa = fechaAOrden(v("Fecha de Pago"));
+  if (!pa) out.push({ campo: "Fecha de Pago", texto: "Falta la fecha de pago." });
+  if (!em) out.push({ campo: "Fecha de Emisión", texto: "Falta la fecha de emisión." });
+  if (em && pa) {
+    const dias = Math.round((Date.parse(pa) - Date.parse(em)) / 86400000);
+    if (dias < 0) out.push({ campo: "Fecha de Pago", texto: "La fecha de pago es anterior a la de emisión." });
+    else if (dias > 360) out.push({ campo: "Fecha de Pago", texto: "Hay más de 360 días entre la emisión y el pago." });
+  }
+  (c.dudosos || []).forEach(d => {
+    const campo = CHF_CAMPOS[d];
+    if (!campo || (d === "librador") === (r.tipoCheque === "Emitido") && campo === "Titular") return;
+    if (v(campo) === r.leidoOriginal[campo] && !out.some(a => a.campo === campo)) out.push({ campo: campo, texto: "Se leyó con dudas: " + campo.toLowerCase() + "." });
+  });
+  return out;
+}
+
+/** La imagen del cheque y los avisos, arriba del formulario. */
+function vistaChequeFisico(r) {
+  const box = el("div", "chf-vista");
+  if (r.recorte) {
+    const img = el("img", "chf-img");
+    img.src = r.recorte;
+    img.alt = "Imagen del cheque";
+    img.title = "Tocá para ampliar o achicar";
+    img.addEventListener("click", () => img.classList.toggle("is-grande"));
+    box.append(img);
+  }
+  const avisos = avisosChequeFisico(r);
+  if (avisos.length) {
+    const ul = el("ul", "chf-avisos");
+    avisos.forEach(a => {
+      const li = el("li", null, a.texto);
+      if (a.usar) {
+        const b = el("button", "small secondary", "Usar " + a.usar);
+        b.type = "button";
+        b.addEventListener("click", () => {
+          const x = r.parsed.find(p => p.Campo === a.campo);
+          if (x) x.Valor = a.usar;
+          r.yaCargado = buscarChequeCargado(r);
+          render();
+        });
+        li.append(" ", b);
+      }
+      ul.append(li);
+    });
+    box.append(ul);
+  } else if (r.fisico && !r.sent) box.append(el("p", "ok-line", "El importe en números y en letras coincide" + (r.fisico.digito ? " y el número de cheque está verificado." : ".")));
+  return box;
+}
+</script>

@@ -310,6 +310,8 @@ const ACCIONES = {
   actualizarEstadosCheques: (d, u) => actualizarEstadosCheques_(d, u),
   obtenerConsumosTarjeta: (d, u) => obtenerConsumosTarjeta_(d, u),
   leerResumenTarjeta: (d, u) => leerResumenTarjeta_(d, u),
+  // Fotos y escaneos de cheques en papel (ChequesFisicos.gs). No guarda nada.
+  leerChequesFisicos: (d, u) => leerChequesFisicos_(d, u),
   guardarResumenTarjeta: (d, u) => guardarResumenTarjeta_(d, u),
   eliminarResumenTarjeta: (d, u) => eliminarResumenTarjeta_(d, u),
   asignarConsumoTarjeta: (d, u) => asignarConsumoTarjeta_(d, u),
@@ -1639,7 +1641,8 @@ function guardarCheques_(d, u) {
     });
     // Repetidos de terceros: mismo N° de cheque y mismo CUIT del librador (o mismo importe si no hay CUIT).
     const claveTercero = f => {
-      const num = String(f[COL_NUMERO_CHEQUE] || '').trim();
+      // Sin los ceros de adelante: el cheque en papel los trae y la planilla no siempre.
+      const num = sinCerosIzq_(soloDigitos(f[COL_NUMERO_CHEQUE])) || String(f[COL_NUMERO_CHEQUE] || '').trim();
       if (!num) return '';
       const cuit = soloDigitos(f[iCuit]);
       return num + '|' + (cuit || importeANumero(f[iImporte]));

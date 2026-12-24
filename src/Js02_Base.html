@@ -861,6 +861,7 @@ function render() {
     t.tabIndex = idx === tabActiva ? 0 : -1;
     t.append(el("span", "t-est " + estadoDe(r)), el("span", "t-num", String(idx + 1).padStart(2, "0")), el("span", "t-name", r.filename));
     if (!r.sent && bancoNoCoincide(r)) t.append(el("span", "t-alerta", "⚠"));
+    if (avisosChequeFisico(r).length) { const d = el("span", "t-alerta", "⚠"); d.title = "Hay datos para revisar"; t.append(d); }
     if (!r.sent && r.yaCargado) { const d = el("span", "t-alerta t-cargado", "≡"); d.title = "Ya cargado"; t.append(d); }
     if (!r.sent && r.omitirCheque) t.classList.add("t-omitido");
     const x = el("span", "t-cerrar", "×");
@@ -963,6 +964,7 @@ function panelComprobante(r, idx) {
   if (r.datos) {
     card.append(formMovimiento(r));
   } else if (r.destino === "cheques" && r.structured) {
+    if (r.fisico) card.append(vistaChequeFisico(r));
     card.append(formChequeLeido(r));
   } else {
     const table = el("table");
@@ -1028,7 +1030,10 @@ function formChequeLeido(r) {
     if (!x) { x = { Campo: campo, Valor: "" }; r.parsed.push(x); }
     return x;
   };
-  CAMPOS_CHEQUE_LEIDO.forEach(c => {
+  // Cheque en papel: se marcan los datos a revisar y, si es de terceros, se muestra su banco.
+  const dudosos = avisosChequeFisico(r).map(a => a.campo);
+  const campos = r.fisico && r.tipoCheque !== "Emitido" ? CAMPOS_CHEQUE_LEIDO.concat([["Banco Emisor", "Banco del cheque"]]) : CAMPOS_CHEQUE_LEIDO;
+  campos.forEach(c => {
     const x = fila(c[0]);
     if (c[0] === "Estado") {
       const sel = selectEstado(r.tipoCheque, x.Valor);
@@ -1062,13 +1067,16 @@ function formChequeLeido(r) {
     input.value = x.Valor || "";
     input.disabled = r.sent;
     if (c[0] === "Importe") input.inputMode = "decimal";
+    if (c[0] === "Banco Emisor") input.setAttribute("list", "listaBancosCheque");
+    if (dudosos.indexOf(c[0]) >= 0) input.classList.add("chf-dudoso");
     input.addEventListener("input", () => { x.Valor = input.value; });
     if (c[0] === "N° de Cheque" || c[0] === "Importe") input.addEventListener("change", () => {
       const antes = r.yaCargado ? r.yaCargado.nivel + (r.yaCargado.cheque || {})["N° de Cheque"] : "";
       r.yaCargado = buscarChequeCargado(r);
       const ahora = r.yaCargado ? r.yaCargado.nivel + (r.yaCargado.cheque || {})["N° de Cheque"] : "";
-      if (antes !== ahora) render();
+      if (antes !== ahora || r.fisico) render();
     });
+    else if (r.fisico && c[0].indexOf("Fecha") === 0) input.addEventListener("change", render);
     const titulo = c[1] || (r.tipoCheque === "Emitido" ? "Destinatario" : "Librador");
     if (c[0] === "Titular" && r.tipoCheque === "Emitido") { input.setAttribute("list", "listaDestinatarios"); input.autocomplete = "off"; }
     grid.append(campoForm(titulo, input, c[0] === "Importe" ? "cf-importe" : null));
@@ -1394,7 +1402,7 @@ $("btnProcesar").addEventListener("click", async () => {
         };
         setStatus($("status"), prefix + ": abriendo…");
       }
-      listos[i] = await procesarArchivoCarga(f, { banco: banco, tipo: tipo, cuentaElegida: cuentaElegida, prefix: prefix, worker: nro });
+      listos[i] = await procesarArchivoCarga(f, { banco: banco, tipo: tipo, cuentaElegida: cuentaElegida, prefix: prefix, worker: nro, solo: total === 1 });
       terminados++;
       avance();
       publicar();
@@ -1455,10 +1463,20 @@ async function procesarArchivoCarga(f, o) {
         // Con "Transferencia" (el tipo de siempre) también se reconoce la captura del listado de
         // e-cheqs: se carga como cheques sin tener que cambiar el tipo antes.
         const detectar = o.tipo === "Transferencia";
-        r.text = await ocrFromFile(f, await workerOcrNumero(o.worker || 0), { columnas: String(o.tipo || "").indexOf("Cheque") === 0, listadoEcheqs: detectar });
+        const imagenes = [];
+        r.text = await ocrFromFile(f, await workerOcrNumero(o.worker || 0), { columnas: String(o.tipo || "").indexOf("Cheque") === 0, listadoEcheqs: detectar, imagenes: imagenes });
         r.bancoDetectado = detectarBanco(r.text);
-        if (detectar) r.tipo = tipoListadoEcheqs(r.text) || r.tipo;
+        if (detectar) r.tipo = tipoListadoEcheqs(r.text) || (pareceChequeFisico(r.text) ? "Cheque de terceros" : r.tipo);
         Object.assign(r, clasificarYParsear(r.text, o.banco, r.tipo));
+        // Foto o escaneo de cheques en papel (no un e-cheq): una pestaña por cheque.
+        if (r.destino === "cheques" && imagenes.length && r.formatoCheque !== "E-cheq" && (pareceChequeFisico(r.text) || !lecturaCompleta(r))) {
+          if (esChequeTerceros(r)) r.banco = "";
+          asignarCuenta(r, o.cuentaElegida);
+          const fisicos = await pestanasChequesFisicos(r, imagenes, (n, de) => {
+            if (o.solo) setStatus($("status"), o.prefix + ": leyendo los cheques" + (de > 1 ? " (página " + n + " de " + de + ")" : "") + "…");
+          });
+          if (fisicos) return fisicos;
+        }
       }
       asignarCuenta(r, o.cuentaElegida);
     }
@@ -1577,6 +1595,13 @@ $("btnGuardar").addEventListener("click", async () => {
       conAlerta.length + " comprobante(s) parecen de otro banco (" + conAlerta.map(r => r.filename).join(", ") + "). ¿Querés guardarlos igual?",
       "Guardar igual");
     if (!seguir) return;
+  }
+
+  const paraMirar = pendientesCheques.filter(r => avisosChequeFisico(r).length);
+  if (paraMirar.length) {
+    const seguir = await confirmar("Cheques con datos para revisar",
+      paraMirar.map(r => "N° " + valorCampo(r, "N° de Cheque") + ": " + avisosChequeFisico(r).map(a => a.texto).join(" ")).join("\n") + "\n¿Querés guardarlos igual?", "Guardar igual");
+    if (!seguir) { tabActiva = results.indexOf(paraMirar[0]); render(); return; }
   }
 
   const btn = $("btnGuardar");
