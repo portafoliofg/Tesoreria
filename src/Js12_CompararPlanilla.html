@@ -1,0 +1,309 @@
+<script>
+// ======================= Comparar la planilla de flujo con la app =======================
+// Antes de importar se decide qué pasa con CADA fila del Excel. No guarda nada: devuelve un plan.
+//   falta      no está en la app: se agrega
+//   estado     está, y en la planilla ya se cerró (pagado, endosado, depositado…) y en la app sigue abierta
+//   vinculo    está cargada a mano o por comprobante (sin N° de la planilla): se la une, no se repite
+//   igual      está y no hay nada que hacer
+//   adelantada la app está más avanzada que la planilla: manda la app
+//   revisar    dudosa (posible repetida, N° reusado, estados que se contradicen): no se carga, se avisa
+// Lo conciliado nunca se toca. Al pasar un estado solo se completan datos vacíos en la app.
+
+const CMP_CONF = {
+  cheques: { estado: "Estado", cierre: "Fecha de Débito", completar: ["Destino", "Concepto", "Persona"],
+    conservar: ["Tipo", "Banco", "N° de Cuenta", "Tipo de Cuenta", "N° de Cheque", "Importe", "Moneda"] },
+  movimientos: { conservar: ["Banco", "N° de Cuenta", "Tipo de Cuenta", "N° de Referencia", "Fecha del Movimiento", "Monto", "Moneda", "Condición", "Entre Cuentas Propias"] },
+  compromisos: { estado: "Estado", completar: ["Monto", "Modo de Pago", "Cuenta"], conservar: ["Categoría", "Concepto", "Detalle", "Fecha de Vencimiento", "Moneda"] },
+  bolsa: { estado: "Condicion", cierre: "Fecha de debito", completar: ["Destino", "Concepto", "ALYC"], conservar: ["Moneda"] },
+  fci: { conservar: [] }
+};
+const CMP_ESTADOS_CERRADOS = ["PAGADO", "DEPOSITADO", "ACREDITADO", "ENDOSADO", "DESCONTADO", "E-PYME", "ANULADO", "CADUCADO", "RECHAZADO", "DEVOLUCION", "NEGOCIADO", "RESCATADO"];
+// El mismo estado, escrito distinto en la planilla y en la app.
+const CMP_ESTADO_IGUAL = { "EPYME": "E-PYME", "E PYME": "E-PYME", "DESCUENTO": "DESCONTADO" };
+const cmpEst = v => { const e = cmpTxt(v); return CMP_ESTADO_IGUAL[e] || e; };
+// Estados cerrados que después pueden cambiar: un cheque depositado que se acredita o vuelve rechazado.
+const CMP_AVANCES = { "DEPOSITADO": ["ACREDITADO", "RECHAZADO", "DEVOLUCION"], "ACREDITADO": ["RECHAZADO", "DEVOLUCION"], "ENDOSADO": ["RECHAZADO", "DEVOLUCION"] };
+const CMP_DIAS_CERCA = 5;
+const CMP_NOMBRES = { movimientos: "Movimientos", cheques: "Cheques", fci: "FCI", bolsa: "Bolsa", compromisos: "Compromisos" };
+
+const cmpId = f => String(f["ID Planilla"] || "").trim();
+const cmpTxt = v => normalizar(v || "").trim();
+const cmpMoneda = f => monedaDeTexto(f["Moneda"]);
+const cmpCent = v => Math.round(Math.abs(parseImporte(v)) * 100);
+const cmpFechaMov = f => fechaAOrden(f["Fecha del Movimiento"] || f["Fecha de Carga"] || "") || "";
+const cmpDias = (a, b) => a && b ? Math.abs(Date.parse(a) - Date.parse(b)) / 86400000 : Infinity;
+
+/** Trae de nuevo lo que hay en la app. Si algo no llega, corta: sin eso todo parecería nuevo. */
+async function cmpDatosDeLaApp() {
+  const leer = (nombre, pedido) => pedido.then(filas => {
+    if (!Array.isArray(filas)) throw new Error("respuesta incompleta");
+    return filas;
+  }).catch(err => { throw new Error("No se pudo leer de la app: " + nombre + " (" + msgErr(err) + "). Sin eso no se puede saber qué falta"); });
+  const r = await Promise.all([leer("Movimientos", traerFilas("obtenerTransferencias")), leer("Cheques", traerFilas("obtenerCheques")),
+    leer("Compromisos", runJson("obtenerCompromisos", {}).then(x => x.filas)), leer("FCI", traerFilas("obtenerFci")), leer("Bolsa", traerFilas("obtenerBolsa"))]);
+  return { movimientos: r[0], cheques: r[1], compromisos: r[2], fci: r[3], bolsa: r[4] };
+}
+
+/** Filas del Excel de una sección. armar(ids): la fila completa, con su cuenta ya resuelta. */
+function cmpFilas(p, sec) {
+  if (sec === "movimientos" || sec === "cheques") {
+    return p[sec].map(r => {
+      const armar = ids => Object.assign({}, r.fila, sec === "movimientos" ? { "Moneda": r.moneda } : {},
+        r.claveEtiqueta ? camposCuentaPlanilla(r.claveEtiqueta, ids) : { "Banco": "", "Tipo de Cuenta": "", "N° de Cuenta": "" });
+      return { f: armar({}), armar: armar };
+    });
+  }
+  return p[sec].map(f => ({ f: f, armar: () => f }));
+}
+
+/** ¿El registro de la app con ese mismo N° de planilla es en realidad otro? Devuelve qué cambia. */
+function cmpDistintos(sec, x, a) {
+  const d = [];
+  if (sec === "cheques" || sec === "movimientos") d.push(...diferenciasPlanilla(sec, x, a));
+  if (sec === "bolsa" && cmpCent(x["Monto"]) !== cmpCent(a["Monto"])) d.push("monto");
+  if (sec === "bolsa" && numChequeNorm(x["Numero de cheque"]) !== numChequeNorm(a["Numero de cheque"])) d.push("N° de cheque");
+  if (sec === "compromisos" && cmpCent(x["Monto"]) && cmpCent(a["Monto"]) && cmpCent(x["Monto"]) !== cmpCent(a["Monto"])) d.push("monto");
+  return d;
+}
+
+/** Datos que no coinciden y no se tocan: se informan. */
+function cmpOtrosDatos(sec, x, a) {
+  const campos = { cheques: ["Fecha de Pago", "Titular", "Destino", "Concepto"], movimientos: ["Destinatario", "Ordenante", "Concepto"],
+    bolsa: ["Fecha de pago", "ALYC", "Destino"], compromisos: ["Fecha de Vencimiento"], fci: [] }[sec];
+  return campos.filter(c => cmpTxt(x[c]) && cmpTxt(x[c]) !== cmpTxt(a[c])).map(c => c + ": planilla «" + x[c] + "», app «" + (a[c] || "vacío") + "»");
+}
+
+/** Compara el estado. → {res, motivo} ("igual" si no hay nada para hacer). */
+function cmpEstado(sec, x, a) {
+  const conf = CMP_CONF[sec];
+  if (!conf.estado) return { res: "igual" };
+  const ep = cmpEst(x[conf.estado]), ea = cmpEst(a[conf.estado]);
+  if (ep === ea) return { res: "igual" };
+  const abierto = e => ESTADOS_CHEQUE_ABIERTOS.indexOf(e) >= 0;
+  const de = "planilla «" + (x[conf.estado] || "sin estado") + "», app «" + (a[conf.estado] || "sin estado") + "»";
+  if (abierto(ep) && abierto(ea)) return { res: "igual" };
+  if (abierto(ep)) return { res: "adelantada", motivo: de };
+  if (CMP_ESTADOS_CERRADOS.indexOf(ep) < 0) return { res: "revisar", motivo: "Estado de la planilla que la app no conoce: " + de };
+  if (abierto(ea) || (CMP_AVANCES[ea] || []).indexOf(ep) >= 0) return { res: "estado", motivo: de };
+  return { res: "revisar", motivo: "Los dos están cerrados con distinto estado: " + de };
+}
+
+/** Lo que se manda para un registro que ya existe: sus propios datos, el N° de planilla y, si corresponde, el estado. */
+function cmpArmarExistente(sec, x, a, conEstado) {
+  const conf = CMP_CONF[sec];
+  const o = { "ID Planilla": cmpId(x), __existe: true };
+  conf.conservar.forEach(c => { o[c] = a[c] || ""; });
+  if (conEstado) {
+    o[conf.estado] = x[conf.estado];
+    if (conf.cierre && x[conf.cierre]) o[conf.cierre] = x[conf.cierre];
+    conf.completar.forEach(c => { if (!String(a[c] || "").trim() && x[c]) o[c] = x[c]; });
+  }
+  return o;
+}
+
+/** Compara una sección. Devuelve {filas: [{sec, x, armar, app, res, motivo, pasaEstado, otros}], soloApp: [...]} */
+function cmpSeccion(sec, filas, app) {
+  const porId = {};
+  app.forEach(a => { const id = cmpId(a); if (id) porId[id] = a; });
+  const tomadas = new Set();
+  const out = filas.map(r => ({ sec: sec, x: r.f, armar: r.armar, app: null, res: "", motivo: "", pasaEstado: false, otros: [] }));
+  const poner = (r, res, motivo, a) => { r.res = res; r.motivo = motivo || ""; if (a) { r.app = a; tomadas.add(a); } };
+  const existente = (r, a, vinculo) => {
+    if (String(a["Conciliación"] || "").trim()) { poner(r, "igual", "Conciliado: no se toca", a); return; }
+    const e = cmpEstado(sec, r.x, a);
+    r.pasaEstado = e.res === "estado";
+    r.otros = cmpOtrosDatos(sec, r.x, a);
+    poner(r, vinculo && e.res !== "revisar" ? "vinculo" : e.res, (vinculo ? "Ya estaba cargado en la app sin N° de la planilla. " : "") + (e.motivo || ""), a);
+  };
+
+  // 1) Mismo N° de la planilla.
+  const idsVistos = {};
+  out.forEach(r => {
+    const id = cmpId(r.x);
+    if (idsVistos[id]) { poner(r, "revisar", "El N° " + id + " está dos veces en la planilla"); return; }
+    idsVistos[id] = true;
+    const a = porId[id];
+    if (!a) return;
+    const d = cmpDistintos(sec, r.x, a);
+    if (d.length) poner(r, "revisar", "En la app el N° " + id + " tiene " + d.join(" y ") + " distinto: puede ser una corrección u otro registro", a);
+    else existente(r, a, false);
+  });
+
+  // Los que quedan se buscan por sus datos, entre lo de la app que nadie tomó. Cada registro se usa una vez.
+  // Los renglones de resúmenes bancarios son el lado del banco: no cuentan.
+  const indice = {};
+  const claveDe = f => sec === "cheques" ? f["Tipo"] + "|" + cmpCent(f["Importe"]) : sec === "movimientos" ? cmpMoneda(f) + "|" + Math.round(parseImporte(f["Monto"]) * 100) :
+    sec === "bolsa" ? String(cmpCent(f["Monto"])) : sec === "fci" ? cmpMoneda(f) + "|" + fechaAOrden(f["Fecha"]) + "|" + cmpTxt(f["Movimiento"]) :
+    cmpTxt(f["Categoría"]) + "|" + cmpTxt(f["Concepto"]) + "|" + cmpMoneda(f);
+  app.forEach(a => {
+    if (sec === "movimientos" && a["Origen"] === "Resumen") return;
+    const k = claveDe(a);
+    (indice[k] = indice[k] || []).push(a);
+  });
+  const libres = x => (indice[claveDe(x)] || []).filter(a => !tomadas.has(a));
+  const bancoOk = (x, a) => !x["Banco"] || !a["Banco"] || mismoBanco(x["Banco"], a["Banco"]);
+  const num = f => numChequeNorm(f["N° de Cheque"] || f["Numero de cheque"]).replace(/^0$/, "");
+  const mes = f => fechaAOrden(f["Fecha de Vencimiento"] || "").substring(0, 7);
+
+  // 2) Coincidencia segura.
+  const segura = (x, a) => {
+    if (sec === "cheques") return !!num(x) && num(x) === num(a) && (x["Tipo"] !== "Emitido" || bancoOk(x, a));
+    if (sec === "movimientos") {
+      if (!bancoOk(x, a) || (x["Instrumento"] === "Efectivo") !== (a["Instrumento"] === "Efectivo" || (!a["Instrumento"] && !a["Banco"]))) return false;
+      const rx = sinCeros(soloDigitos(x["N° de Referencia"])), ra = sinCeros(soloDigitos(a["N° de Referencia"]));
+      if (rx.length >= 4 && rx === ra) return true;
+      if (cmpFechaMov(x) !== cmpFechaMov(a)) return false;
+      const cx = sinCeros(soloDigitos(x["N° de Cuenta"])), ca = sinCeros(soloDigitos(a["N° de Cuenta"]));
+      return !cx || !ca || cx.slice(-4) === ca.slice(-4);
+    }
+    if (sec === "compromisos") return !!mes(x) && mes(x) === mes(a) && (x["Categoría"] !== "Plan de pago" || cmpTxt(x["Detalle"]) === cmpTxt(a["Detalle"])) &&
+      (!cmpCent(x["Monto"]) || !cmpCent(a["Monto"]) || cmpCent(x["Monto"]) === cmpCent(a["Monto"]));
+    return false;
+  };
+  out.filter(r => !r.res).forEach(r => {
+    const c = libres(r.x).filter(a => segura(r.x, a));
+    if (!c.length) return;
+    const sinId = c.find(a => !cmpId(a));
+    if (sinId) existente(r, sinId, true);
+    else poner(r, "revisar", "Ya está en la app con otro N° de la planilla (" + cmpId(c[0]) + "): parece que se renumeró", c[0]);
+  });
+
+  // 3) Parecidos: no se cargan solos.
+  const parecido = (x, a) => {
+    if (sec === "cheques") {
+      const cerca = cmpDias(fechaAOrden(x["Fecha de Pago"] || ""), fechaAOrden(a["Fecha de Pago"] || "")) <= CMP_DIAS_CERCA;
+      if (num(x) && num(x) === num(a)) return true;
+      const nx = num(x), na = num(a);
+      return cerca && bancoOk(x, a) && (!nx || !na || (nx.length >= 4 && na.length >= 4 && (nx.slice(-4) === na.slice(-4))));
+    }
+    if (sec === "movimientos") return bancoOk(x, a) && cmpDias(cmpFechaMov(x), cmpFechaMov(a)) <= CMP_DIAS_CERCA;
+    if (sec === "bolsa") return !!num(x) && num(x) === num(a);
+    if (sec === "fci") return mismoBanco(x["Banco"], a["Banco"]) && cmpTxt(x["Fondo"]) === cmpTxt(a["Fondo"]);
+    return mes(x) === mes(a) && (x["Categoría"] !== "Plan de pago" || cmpTxt(x["Detalle"]) === cmpTxt(a["Detalle"]));
+  };
+  out.filter(r => !r.res).forEach(r => {
+    const a = libres(r.x).find(b => parecido(r.x, b));
+    if (a) poner(r, "revisar", "Se parece a uno que ya está en la app: puede ser el mismo", a);
+  });
+  // Mismo cheque con otro importe: también se revisa.
+  if (sec === "cheques") {
+    const porNum = {};
+    app.forEach(a => { if (num(a) && !tomadas.has(a)) (porNum[a["Tipo"] + "|" + num(a)] = porNum[a["Tipo"] + "|" + num(a)] || []).push(a); });
+    out.filter(r => !r.res && num(r.x)).forEach(r => {
+      const a = (porNum[r.x["Tipo"] + "|" + num(r.x)] || []).find(b => !tomadas.has(b) && (r.x["Tipo"] === "Emitido" ? bancoOk(r.x, b) : cmpTxt(b["Titular"]) === cmpTxt(r.x["Titular"])));
+      if (a) poner(r, "revisar", "El mismo N° de cheque está en la app con otro importe", a);
+    });
+  }
+
+  // 4) Repetidos dentro de la misma planilla: entra el primero y el otro se avisa.
+  const huella = f => sec === "cheques" && num(f) ? [f["Tipo"], num(f), cmpCent(f["Importe"]), cmpTxt(f["Banco"] || f["Banco Emisor"])].join("|") :
+    sec === "movimientos" && soloDigitos(f["N° de Referencia"]).length >= 4 ? [soloDigitos(f["N° de Referencia"]), f["Monto"], cmpFechaMov(f), cmpTxt(f["Banco"])].join("|") : "";
+  const primero = {};
+  out.filter(r => r.res).concat(out.filter(r => !r.res)).forEach(r => {
+    const h = huella(r.x);
+    if (!r.res) {
+      if (h && primero[h]) poner(r, "revisar", "Está dos veces en la planilla (también " + cmpId(primero[h].x) + ")");
+      else poner(r, "falta");
+    }
+    if (h && !primero[h]) primero[h] = r;
+  });
+
+  return { filas: out, soloApp: app.filter(a => !tomadas.has(a) && !(sec === "movimientos" && a["Origen"] === "Resumen")) };
+}
+
+function compararPlanilla(p, app) {
+  const r = {};
+  Object.keys(CMP_NOMBRES).forEach(sec => { r[sec] = cmpSeccion(sec, cmpFilas(p, sec), app[sec]); });
+  return r;
+}
+
+/** La comparación de la planilla abierta (se hace una vez; forzar vuelve a leer la app). */
+function comparacionPlanilla(p, forzar) {
+  if (!p.cmp || forzar) {
+    p.cmp = cmpDatosDeLaApp().then(app => compararPlanilla(p, app));
+    p.cmp.catch(() => { p.cmp = null; });
+  }
+  return p.cmp;
+}
+
+/** Filas a mandar al servidor: las que faltan, las que se unen y, si se eligió, los estados. */
+function cmpParaEnviar(cmp, sec, ids, conEstados) {
+  return cmp[sec].filas.map(r => {
+    if (r.res === "falta") return r.armar(ids);
+    if (r.res === "vinculo") return cmpArmarExistente(sec, r.x, r.app, conEstados && r.pasaEstado);
+    if (r.res === "estado" && conEstados) return cmpArmarExistente(sec, r.x, r.app, true);
+    return null;
+  }).filter(Boolean);
+}
+
+function cmpContar(cmp, secs) {
+  const n = { falta: 0, estado: 0, vinculo: 0, igual: 0, adelantada: 0, revisar: 0 };
+  secs.forEach(s => cmp[s].filas.forEach(r => { n[r.res]++; if (r.res === "vinculo" && r.pasaEstado) n.estado++; }));
+  return n;
+}
+
+function cmpTextoResultado(r, conEstados) {
+  if (r.res === "falta") return { clase: "badge-guardado", txt: "Nueva: se agrega", nueva: true };
+  if (r.res === "estado") return { clase: "badge-pendiente", txt: (conEstados ? "Se pasa el estado: " : "Estado distinto, no se cambia: ") + r.motivo, app: r.app };
+  if (r.res === "vinculo") return { clase: "badge-guardado", txt: "Ya estaba cargada a mano o por comprobante: no se duplica" + (r.pasaEstado && conEstados ? " y se pasa el estado" : ""), app: r.app };
+  if (r.res === "adelantada") return { clase: "badge-texto", txt: "La app está más adelantada, no se toca: " + r.motivo, app: r.app };
+  if (r.res === "revisar") return { clase: "badge-pendiente", txt: "Para revisar, no se carga: " + r.motivo, app: r.app };
+  return { clase: "badge-texto", txt: r.motivo || "Ya está en la app: no se toca", app: r.app };
+}
+
+// ----- Excel con la comparación -----
+function cmpDatosFila(f) {
+  return [f["Fecha de Pago"] || f["Fecha del Movimiento"] || f["Fecha de Vencimiento"] || f["Fecha de pago"] || f["Fecha"] || "",
+    f["N° de Cheque"] || f["Numero de cheque"] || f["N° de Referencia"] || "", f["Banco"] || f["Banco Emisor"] || "",
+    [f["Ordenante"], f["Titular"], f["Destinatario"], f["Destino"], f["Fondo"], f["ALYC"]].filter((v, i, l) => v && l.indexOf(v) === i).join(" → "),
+    [f["Concepto"], f["Detalle"]].filter(Boolean).join(" · "), parseImporte(f["Importe"] || f["Monto"] || "0"), f["Moneda"] || "Pesos", f["Estado"] || f["Condicion"] || ""];
+}
+
+async function descargarComparacion() {
+  const p = planillaFlujo;
+  if (!p) return;
+  const btn = $("impComparar");
+  btn.disabled = true;
+  btn.classList.add("is-loading");
+  try {
+    const cmp = await comparacionPlanilla(p, true);
+    const secs = Object.keys(CMP_NOMBRES);
+    const tipo = (sec, f) => sec === "cheques" ? "Cheque " + String(f["Tipo"] || "").toLowerCase() : sec === "movimientos" ? (f["Instrumento"] || "Movimiento") : CMP_NOMBRES[sec];
+    const cab = ["Qué es", "N° planilla", "Fecha", "N°", "Banco", "Quién", "Concepto", "Importe", "Moneda", "Estado planilla"];
+    const cabApp = ["Motivo", "Estado app", "N° planilla en la app", "Fecha en la app", "N° en la app", "Quién en la app", "Importe en la app"];
+    const de = (res, conApp) => {
+      const l = [conApp ? cab.concat(cabApp) : cab];
+      secs.forEach(s => cmp[s].filas.filter(res).forEach(r => {
+        const fila = [tipo(s, r.x), cmpId(r.x)].concat(cmpDatosFila(r.x));
+        if (conApp) { const a = r.app ? cmpDatosFila(r.app) : []; fila.push(r.otrosTxt || r.motivo, a[7] || "", r.app ? cmpId(r.app) : "", a[0] || "", a[1] || "", a[3] || "", r.app ? a[5] : ""); }
+        l.push(fila);
+      }));
+      return l;
+    };
+    const anchos = [18, 14, 11, 14, 14, 34, 34, 16, 8, 14, 60, 14, 14, 12, 14, 34, 16];
+    const resumen = [["Planilla", p.archivo], ["Comparado el", hoyTexto()], [],
+      ["Sección", "Filas del Excel", "Faltan en la app", "Pasan de estado", "Ya cargadas sin N° (se unen)", "Sin cambios", "App más adelantada", "Para revisar", "Solo en la app"]];
+    secs.forEach(s => { const n = cmpContar(cmp, [s]); resumen.push([CMP_NOMBRES[s], cmp[s].filas.length, n.falta, n.estado, n.vinculo, n.igual, n.adelantada, n.revisar, cmp[s].soloApp.length]); });
+    const solo = [cab];
+    secs.forEach(s => cmp[s].soloApp.forEach(a => solo.push([tipo(s, a), cmpId(a)].concat(cmpDatosFila(a)))));
+    const otros = de(r => r.otros.length && (r.otrosTxt = r.otros.join(" · ")), true);
+    secs.forEach(s => cmp[s].filas.forEach(r => { delete r.otrosTxt; }));
+    await descargarExcel("Comparación planilla y app " + isoADma(hoyIso()).split("/").join("-"), [
+      { nombre: "Resumen", filas: resumen, anchos: [22, 16, 16, 16, 26, 14, 20, 14, 14] },
+      { nombre: "Faltan en la app", filas: de(r => r.res === "falta", false), anchos: anchos },
+      { nombre: "Pasan de estado", filas: de(r => r.pasaEstado, true), anchos: anchos },
+      { nombre: "Para revisar", filas: de(r => r.res === "revisar", true), anchos: anchos },
+      { nombre: "App más adelantada", filas: de(r => r.res === "adelantada" || (r.res === "vinculo" && !r.pasaEstado), true), anchos: anchos },
+      { nombre: "Otros datos distintos", filas: otros, anchos: anchos },
+      { nombre: "Solo en la app", filas: solo, anchos: anchos }
+    ]);
+  } catch (err) {
+    setStatus($("impStatus"), "No se pudo comparar: " + msgErr(err) + ".", "hint msg-error");
+  } finally {
+    btn.disabled = false;
+    btn.classList.remove("is-loading");
+  }
+}
+$("impComparar").addEventListener("click", descargarComparacion);
+$("impEstados").addEventListener("change", () => { if (planillaFlujo) { previaImportacionPlanilla(); buscarEnPlanilla(); } });
+</script>

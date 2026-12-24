@@ -2135,6 +2135,7 @@ function abrirImportarPlanilla(file) {
   $("impRevision").hidden = true;
   $("impResultado").hidden = true;
   $("impImportar").hidden = true;
+  $("impComparar").hidden = true;
   $("impImportar").disabled = false;
   $("impArchivo").value = "";
   $("impBuscar").value = "";
@@ -2181,6 +2182,7 @@ function renderRevisionPlanilla() {
   $("impEntrada").hidden = true;
   $("impRevision").hidden = false;
   $("impImportar").hidden = false;
+  $("impComparar").hidden = false;
   $("impNombre").textContent = p.archivo;
   const box = $("impSecciones");
   box.replaceChildren();
@@ -2208,7 +2210,7 @@ function renderRevisionPlanilla() {
     const fila = el("label", "imp-sec" + (s.n ? "" : " vacia"));
     const chk = el("input");
     chk.type = "checkbox";
-    chk.checked = s.n > 0;
+    chk.checked = s.n > 0 && s.id !== "saldos";   // los saldos pisan los de esa fecha: solo si se piden
     chk.disabled = !s.n;
     chk.dataset.sec = s.id;
     const txt = el("div", "imp-sec-txt");
@@ -2273,17 +2275,43 @@ function diferenciasPlanilla(seccion, x, a) {
   return difs;
 }
 
-/** Las que no están en la app, más las que tienen el mismo ID pero son otro registro. */
-function soloNuevasPlanilla(filas, enApp, seccion) {
-  return filas.filter(f => { const a = enApp[String(f["ID Planilla"] || "").trim()]; return !a || diferenciasPlanilla(seccion, f, a).length > 0; });
+/** Resultado de comparar cada fila del Excel con la app (Js12_CompararPlanilla.html), por sección. */
+async function previaComparacionPlanilla(p) {
+  const nodos = Array.from(document.querySelectorAll("#impSecciones [data-prev]"));
+  const btn = $("impImportar");
+  let cmp;
+  btn.disabled = true;
+  try { cmp = await comparacionPlanilla(p); }
+  catch (err) {
+    if (p !== planillaFlujo) return;
+    nodos.forEach(n => { n.textContent = "No se pudo comparar con la app."; });
+    setStatus($("impStatus"), msgErr(err) + ". No se importa nada hasta poder comparar: volvé a elegir el archivo.", "hint msg-error");
+    return;
+  }
+  if (p !== planillaFlujo || !$("impSoloNuevas").checked) return;
+  btn.disabled = false;
+  const conEstados = $("impEstados").checked;
+  nodos.forEach(nodo => {
+    const n = cmpContar(cmp, nodo.dataset.prev === "inversiones" ? ["fci", "bolsa"] : [nodo.dataset.prev]);
+    const partes = [el("b", n.falta ? "imp-nuevas" : null, formatEntero(n.falta)), " falta(n) en la app"];
+    const sumar = (v, txt, fuerte) => { if (v) partes.push(" · ", el("b", fuerte ? "imp-nuevas" : null, formatEntero(v)), txt); };
+    sumar(n.estado, conEstados ? " pasa(n) de estado" : " con el estado atrasado (no se cambia)", true);
+    sumar(n.vinculo, " ya cargada(s) a mano o por comprobante (no se duplican)");
+    sumar(n.igual, " sin cambios");
+    sumar(n.adelantada, " más adelantada(s) en la app (no se tocan)");
+    sumar(n.revisar, " para revisar (no se cargan)", true);
+    nodo.replaceChildren(...partes);
+  });
 }
 
 async function previaImportacionPlanilla() {
   const p = planillaFlujo;
+  const solo = $("impSoloNuevas").checked;
+  $("impEstadosFila").hidden = !solo;
+  if (solo) { await previaComparacionPlanilla(p); return; }
   const enApp = await idsPlanillaEnApp();
   if (p !== planillaFlujo) return;
   p.enApp = enApp;
-  const solo = $("impSoloNuevas").checked;
   const filas = {
     movimientos: p.movimientos.map(r => r.fila), cheques: p.cheques.map(r => r.fila), compromisos: p.compromisos, inversiones: p.fci.concat(p.bolsa)
   };
@@ -2319,14 +2347,14 @@ function textoBuscablePlanilla(x) {
 }
 
 /** Qué pasaría con la fila al importar, con la opción elegida. */
-function destinoFilaPlanilla(x, enApp, solo) {
+function destinoFilaPlanilla(x, enApp) {
   const id = String(x.f["ID Planilla"] || "").trim();
   const a = enApp[x.sec] ? enApp[x.sec][id] : null;
   if (a) {
     if (String(a["Conciliación"] || "").trim()) return { clase: "badge-texto", txt: "Ya está y está conciliado: no se toca", app: a };
     const difs = diferenciasPlanilla(x.sec, x.f, a);
     if (difs.length) return { clase: "badge-pendiente", txt: "En la app ese N° (" + id + ") es otro registro (" + difs.join(", ") + " distinto): se actualiza con el Excel", app: a };
-    return solo ? { clase: "badge-guardado", txt: "Ya está en la app: no se toca", app: a } : { clase: "badge-guardado", txt: "Ya está en la app: se actualiza si cambió algo", app: a };
+    return { clase: "badge-guardado", txt: "Ya está en la app: se actualiza si cambió algo", app: a };
   }
   // Cheque cargado antes a mano o por imagen, sin ID de la planilla: se completa ese.
   if (x.sec === "cheques") {
@@ -2344,17 +2372,29 @@ async function buscarEnPlanilla() {
   const box = $("impBuscarRes");
   const q = normalizar($("impBuscar").value || "").toLowerCase().trim();
   if (!p || q.length < 2) { box.replaceChildren(); return; }
-  if (!p.enApp) { box.replaceChildren(el("p", "hint", "Comparando con la app…")); p.enApp = await idsPlanillaEnApp(); }
+  const solo = $("impSoloNuevas").checked;
+  let destino;
+  if (solo) {
+    if (!p.cmp) box.replaceChildren(el("p", "hint", "Comparando con la app…"));
+    let cmp;
+    try { cmp = await comparacionPlanilla(p); } catch (err) { box.replaceChildren(el("p", "hint msg-error", msgErr(err))); return; }
+    const por = {};
+    Object.keys(cmp).forEach(s => cmp[s].filas.forEach(r => { por[cmpId(r.x)] = por[cmpId(r.x)] || r; }));
+    const conEstados = $("impEstados").checked;
+    destino = x => cmpTextoResultado(por[cmpId(x.f)], conEstados);
+  } else {
+    if (!p.enApp) { box.replaceChildren(el("p", "hint", "Comparando con la app…")); p.enApp = await idsPlanillaEnApp(); }
+    destino = x => destinoFilaPlanilla(x, p.enApp);
+  }
   const palabrasQ = q.split(" ").filter(Boolean);
   const todas = filasPlanillaParaBuscar(p).filter(x => { const t = textoBuscablePlanilla(x); return palabrasQ.every(w => t.indexOf(w) >= 0); });
   if (!todas.length) { box.replaceChildren(el("p", "hint", "No hay filas del Excel con “" + $("impBuscar").value.trim() + "”. Si está en tu planilla, fijate que tenga monto y N° (las filas sin monto no se importan).")); return; }
-  const solo = $("impSoloNuevas").checked;
   const table = el("table", "imp-buscar-tabla");
   const trh = el("tr");
   ["ID planilla", "Tipo", "Fecha", "Detalle", "Importe", "Al importar"].forEach(h => trh.append(el("th", null, h)));
   table.append(trh);
   todas.slice(0, 60).forEach(x => {
-    const f = x.f, d = destinoFilaPlanilla(x, p.enApp, solo);
+    const f = x.f, d = destino(x);
     const fecha = f["Fecha de Pago"] || f["Fecha del Movimiento"] || f["Fecha de Vencimiento"] || f["Fecha"] || f["Fecha de pago"] || "";
     const detalle = [f["N° de Cheque"] ? "N° " + f["N° de Cheque"] : "", f["Titular"] || f["Destinatario"] || f["Fondo"] || f["ALYC"] || "", f["Concepto"] || "", f["Estado"] || f["Condicion"] || ""].filter(Boolean).join(" · ");
     const tr = el("tr");
@@ -2369,7 +2409,7 @@ async function buscarEnPlanilla() {
       el("td", "num", f["Importe"] || f["Monto"] || ""), res);
     table.append(tr);
   });
-  const nuevas = todas.filter(x => destinoFilaPlanilla(x, p.enApp, solo).nueva).length;
+  const nuevas = todas.filter(x => destino(x).nueva).length;
   box.replaceChildren(el("p", "hint", todas.length + " fila(s) del Excel" + (todas.length > 60 ? " (se muestran 60)" : "") + " · " + nuevas + " nueva(s)."), envolverTabla(table));
 }
 
@@ -2457,15 +2497,24 @@ $("impImportar").addEventListener("click", async () => {
   barra.hidden = false;
   const pasos = ["cuentas", "saldos", "movimientos", "cheques", "inversiones", "compromisos"].filter(seccionElegida);
   const resumen = [];
-  // Solo las nuevas: se quitan las filas cuyo ID Planilla ya está en la app y no se depura nada.
+  // Solo lo que falta: se vuelve a comparar con la app en este momento y se manda únicamente lo que
+  // falta (y los estados, si se eligió). Lo dudoso queda afuera y no se depura nada.
   const solo = $("impSoloNuevas").checked;
-  let enApp = null;
+  let cmp = null;
   if (solo) {
-    setStatus(st, "Buscando cuáles ya están en la app…", "hint");
-    enApp = p.enApp || await idsPlanillaEnApp();
+    setStatus(st, "Comparando con lo que hay en la app…", "hint");
+    try { cmp = await comparacionPlanilla(p, true); }
+    catch (err) {
+      setStatus(st, msgErr(err) + ". No se guardó nada.", "hint msg-error");
+      btn.disabled = false;
+      btn.classList.remove("is-loading");
+      barra.hidden = true;
+      return;
+    }
   }
-  const filtrar = (filas, seccion) => solo ? soloNuevasPlanilla(filas, enApp[seccion], seccion) : filas;
-  const yaEstaban = (total, nuevas) => solo && total > nuevas ? " · " + formatEntero(total - nuevas) + " ya estaban (sin tocar)" : "";
+  const conEstados = $("impEstados").checked;
+  const filtrar = (filas, seccion) => solo ? cmpParaEnviar(cmp, seccion, idsReales, conEstados) : filas;
+  const yaEstaban = (total, nuevas) => solo && total > nuevas ? " · " + formatEntero(total - nuevas) + " sin tocar" : "";
   const avisar = (txt, frac) => { setStatus(st, txt, "hint"); barra.firstElementChild.style.width = Math.round(frac * 100) + "%"; };
   let idsReales = {};
   try {
@@ -2508,7 +2557,7 @@ $("impImportar").addEventListener("click", async () => {
     }
     // 5. FCI y Bolsa, a su pestaña.
     if (pasos.indexOf("inversiones") >= 0) {
-      const fciF = filtrar(p.fci, "inversiones"), bolsaF = filtrar(p.bolsa, "inversiones");
+      const fciF = filtrar(p.fci, "fci"), bolsaF = filtrar(p.bolsa, "bolsa");
       const vacio = { nuevos: 0, actualizados: 0, manualesRepetidos: 0 };
       const rf = fciF.length ? await enviarPorLotes("fci", fciF, 600, (i, n) => avisar("Guardando FCI: lote " + (i + 1) + " de " + n + "…", base + pesoPaso * 0.7 * i / n)) : vacio;
       const rb = bolsaF.length ? await enviarPorLotes("bolsa", bolsaF, 600, (i, n) => avisar("Guardando Bolsa: lote " + (i + 1) + " de " + n + "…", base + pesoPaso * (0.7 + 0.3 * i / n))) : vacio;
@@ -2523,6 +2572,10 @@ $("impImportar").addEventListener("click", async () => {
       const qc = solo ? 0 : await depurarImportacion("compromisos", p.compromisos, "Fecha de Vencimiento");
       resumen.push(["Compromisos", r.nuevos + " nuevo(s), " + r.actualizados + " actualizado(s)" + (qc ? ", " + qc + " reemplazado(s) por su versión corregida" : "") + yaEstaban(p.compromisos.length, filas.length)]);
     }
+    if (solo) {
+      const n = cmpContar(cmp, Object.keys(CMP_NOMBRES));
+      if (n.revisar) resumen.push(["Para revisar", n.revisar + " fila(s) dudosas que no se cargaron: están en el Excel de «Comparar con la app»"]);
+    }
     avisar("", 1);
     $("impRevision").hidden = true;
     $("impResultado").hidden = false;
@@ -2530,6 +2583,7 @@ $("impImportar").addEventListener("click", async () => {
     ul.replaceChildren();
     resumen.forEach(r => { const li = el("li"); li.append(el("b", null, r[0] + ": "), document.createTextNode(r[1])); ul.append(li); });
     btn.hidden = true;
+    $("impComparar").hidden = true;
     toast("Planilla importada.", "ok");
     transferenciasCargadas = false;
     chequesCargados = false;

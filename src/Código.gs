@@ -3385,7 +3385,7 @@ function upsertPlanilla_(nombreHoja, H, filas, opciones) {
   const porId = {};
   datos.forEach((f, i) => { const id = String(f[iId] || '').trim(); if (id) porId[id] = i; });
   const nuevas = [];
-  let nuevos = 0, actualizados = 0, conciliados = 0, sinCambios = 0;
+  let nuevos = 0, actualizados = 0, conciliados = 0, sinCambios = 0, noEncontrados = 0;
   filas.forEach(obj => {
     const id = String(obj['ID Planilla'] || '').trim();
     if (!id) return;
@@ -3394,6 +3394,9 @@ function upsertPlanilla_(nombreHoja, H, filas, opciones) {
       const alt = opciones.alternativa(obj, datos);
       if (alt >= 0 && !String(datos[alt][iId] || '').trim()) idx = alt;
     }
+    // La página lo mandó como cambio de un registro que ya existe (trae solo algunos datos): si
+    // mientras tanto se borró, no se da de alta a medias.
+    if (idx === undefined && obj.__existe) { noEncontrados++; return; }
     if (idx !== undefined && idx >= datos.length) return;
     if (idx !== undefined) {
       const f = datos[idx];
@@ -3422,7 +3425,7 @@ function upsertPlanilla_(nombreHoja, H, filas, opciones) {
     nuevos++;
   });
   if (nuevas.length) hoja.getRange(hoja.getLastRow() + 1, 1, nuevas.length, H.length).setNumberFormat('@').setValues(nuevas);
-  return { nuevos: nuevos, actualizados: actualizados, conciliados: conciliados, sinCambios: sinCambios };
+  return { nuevos: nuevos, actualizados: actualizados, conciliados: conciliados, sinCambios: sinCambios, noEncontrados: noEncontrados };
 }
 
 /**
@@ -3537,11 +3540,11 @@ function importarCheques_(filas, d, u) {
   const iId = H.indexOf('ID Planilla');
   const iTipo = H.indexOf('Tipo');
   const iImporte = H.indexOf('Importe');
-  // Un cheque que ya figura como pagado (por ejemplo, desde Salida de cheques) no
+  // Un cheque que ya figura cerrado (pagado desde Salida de cheques, endosado, depositado…) no
   // vuelve a pendiente si la planilla todavía no lo tiene actualizado.
   const pagados = {};
   leerFilas_(SHEET_CHEQUES, H).forEach(f => {
-    if (String(f['ID Planilla'] || '').trim() && claveTexto(f['Estado']) === 'pagado') pagados[String(f['ID Planilla']).trim()] = f;
+    if (String(f['ID Planilla'] || '').trim() && ESTADOS_ABIERTOS_SRV.indexOf(claveTexto(f['Estado'])) < 0) pagados[String(f['ID Planilla']).trim()] = f;
   });
   filas.forEach(o => {
     if (o['Tipo'] === 'De terceros') { o['Banco'] = ''; o['N° de Cuenta'] = ''; o['Tipo de Cuenta'] = ''; }
@@ -3577,7 +3580,7 @@ function importarCheques_(filas, d, u) {
         return datos.findIndex(f => !String(f[iId] || '').trim() && f[iTipo] === 'Emitido' && claveCheque_(f[COL_BANCO_CHEQUE], f[COL_NUMERO_CHEQUE]) === k);
       }
       const imp = Math.abs(importeANumero(o['Importe']));
-      return datos.findIndex(f => !String(f[iId] || '').trim() && f[iTipo] === 'De terceros' && String(f[COL_NUMERO_CHEQUE]).trim() === num &&
+      return datos.findIndex(f => !String(f[iId] || '').trim() && f[iTipo] === 'De terceros' && sinCerosIzq_(soloDigitos(f[COL_NUMERO_CHEQUE])) === sinCerosIzq_(soloDigitos(num)) &&
         Math.abs(Math.abs(importeANumero(f[iImporte])) - imp) < 0.01);
     }
   });

@@ -1212,8 +1212,9 @@
           <label class="imp-fecha">Fecha del resumen del día<input type="date" id="impFecha"></label></div>
         <div class="imp-tit">Qué se importa</div>
         <div id="impSecciones" class="imp-secciones"></div>
-        <label class="check imp-solo"><input type="checkbox" id="impSoloNuevas" checked> <span><b>Solo agregar las nuevas</b> — las filas que ya están en la app no se tocan (movimientos, cheques, FCI y Bolsa, compromisos)</span></label>
-        <p class="hint imp-solo-nota" id="impSoloNota">Si corregiste en el Excel una fila de FCI o de compromisos que ya estaba importada, con esta opción se agrega la versión corregida sin quitar la anterior. Para esos casos, destildala.</p>
+        <label class="check imp-solo"><input type="checkbox" id="impSoloNuevas" checked> <span><b>Solo cargar lo que falta</b> — compara cada fila con la app: agrega las que no están, no duplica las cargadas a mano o por comprobante y deja afuera las dudosas</span></label>
+        <label class="check imp-solo" id="impEstadosFila"><input type="checkbox" id="impEstados" checked> <span><b>Pasar los estados que la planilla tiene más adelantados</b> — por ejemplo, un cheque pendiente en la app y pagado en la planilla. Nunca vuelve atrás un estado ni toca lo conciliado</span></label>
+        <p class="hint imp-solo-nota" id="impSoloNota">Antes de importar, bajá el Excel de «Comparar con la app»: no guarda nada y muestra fila por fila qué falta, qué cambia y qué hay que revisar.</p>
         <div class="imp-buscar">
           <label>Buscar en el Excel y ver qué pasa al importar<input type="text" id="impBuscar" placeholder="N° de cheque, concepto, destinatario… (por ejemplo: Polo 52)" autocomplete="off"></label>
           <div id="impBuscarRes"></div>
@@ -1231,6 +1232,7 @@
     </div>
     <div class="modal__foot">
       <button class="secondary" data-cerrar="modalImportarPlanilla" type="button">Cerrar</button>
+      <button id="impComparar" class="secondary" type="button" hidden title="Baja un Excel con las diferencias. No guarda nada">Comparar con la app (Excel)</button>
       <button id="impImportar" type="button" hidden>Importar</button>
     </div>
   </div>
