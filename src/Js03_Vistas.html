@@ -995,14 +995,21 @@ function renderKpis(box, items) {
 }
 
 // ---------------- Avisos flotantes ----------------
-function toast(texto, tipo) {
+/** accion (opcional): {texto, fn} agrega un botón al aviso, que queda más tiempo a la vista. */
+function toast(texto, tipo, accion) {
   const t = el("div", "toast " + (tipo || ""));
   t.append(el("span", "t-dot"), el("span", null, texto));
+  if (accion) {
+    const b = el("button", "secondary small", accion.texto);
+    b.type = "button";
+    b.addEventListener("click", () => { t.remove(); accion.fn(); });
+    t.append(b);
+  }
   $("toasts").append(t);
   setTimeout(() => {
     t.classList.add("salir");
     setTimeout(() => t.remove(), 380);
-  }, 4200);
+  }, accion ? 9000 : 4200);
 }
 
 // ---------------- Utilidades de render ----------------

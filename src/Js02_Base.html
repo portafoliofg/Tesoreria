@@ -767,7 +767,42 @@ function irATab(i) {
   render();
 }
 
+/** Saca de la carga solo la pestaña r; las demás quedan como están. Se puede deshacer desde el aviso. */
+function quitarTab(r) {
+  const i = results.indexOf(r);
+  if (i < 0) return;
+  if ($("btnGuardar").disabled) { toast("Esperá a que termine de guardar para quitar una pestaña.", "error"); return; }
+  const abierta = results[tabActiva];
+  results.splice(i, 1);
+  // Si se quitó otra, sigue abierta la misma; si se quitó la abierta, pasa a la que le seguía.
+  tabActiva = abierta === r ? Math.min(i, results.length - 1) : results.indexOf(abierta);
+  setStatus($("saveStatus"), "");
+  revisarRepetidosCarga();
+  render();
+  toast("Se quitó «" + r.filename + "» de la carga.", "", { texto: "Deshacer", fn: () => {
+    if (!usuarioActual || results.indexOf(r) >= 0) return;
+    const pos = Math.min(i, results.length);
+    results.splice(pos, 0, r);
+    tabActiva = pos;
+    revisarRepetidosCarga();
+    render();
+  } });
+}
+
+/** Al quitar o reponer un cheque puede cambiar cuál figura como leído dos veces. */
+function revisarRepetidosCarga() {
+  if (!chequesCargados) return;
+  results.forEach(x => { if (x.destino === "cheques" && x.structured && !x.sent) x.yaCargado = buscarChequeCargado(x); });
+}
+
 $("tabsBar").addEventListener("keydown", e => {
+  if (e.key === "Delete" && results[tabActiva]) {
+    e.preventDefault();
+    quitarTab(results[tabActiva]);
+    const q = $("tabsBar").children[tabActiva];
+    if (q) q.focus();
+    return;
+  }
   if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
   e.preventDefault();
   irATab(tabActiva + (e.key === "ArrowRight" ? 1 : -1));
@@ -828,6 +863,10 @@ function render() {
     if (!r.sent && bancoNoCoincide(r)) t.append(el("span", "t-alerta", "⚠"));
     if (!r.sent && r.yaCargado) { const d = el("span", "t-alerta t-cargado", "≡"); d.title = "Ya cargado"; t.append(d); }
     if (!r.sent && r.omitirCheque) t.classList.add("t-omitido");
+    const x = el("span", "t-cerrar", "×");
+    x.title = "Quitar solo esta pestaña";
+    x.addEventListener("click", e => { e.stopPropagation(); quitarTab(r); });
+    t.append(x);
     t.addEventListener("click", () => { tabActiva = idx; render(); });
     bar.append(t);
   });
@@ -1069,7 +1108,13 @@ function navTabs(idx) {
   sig.type = "button";
   sig.disabled = results.length < 2;
   sig.addEventListener("click", () => irATab(idx + 1));
-  nav.append(ant, el("span", "t-pos", (idx + 1) + " de " + results.length), sig);
+  const quitar = el("button", "secondary small t-quitar", "Quitar esta pestaña");
+  quitar.type = "button";
+  quitar.title = "La saca de la carga sin guardarla; las demás quedan como están";
+  quitar.addEventListener("click", () => quitarTab(results[idx]));
+  const centro = el("span", "t-centro");
+  centro.append(el("span", "t-pos", (idx + 1) + " de " + results.length), quitar);
+  nav.append(ant, centro, sig);
   return nav;
 }
 
@@ -1312,7 +1357,7 @@ $("btnProcesar").addEventListener("click", async () => {
   btn.disabled = true;
   btn.classList.add("is-loading");
   setProgreso(0.01);
-  const inicio = results.length;
+  const nuevas = [];   // pestañas de esta lectura (se puede quitar alguna mientras se leen las demás)
   if (tipo === "Resumen de cuenta" || files.some(esArchivoPlanilla)) await asegurarTransferencias();
 
   // Varios archivos a la vez (cada uno con su lector de OCR). Las pestañas
@@ -1328,8 +1373,8 @@ $("btnProcesar").addEventListener("click", async () => {
   };
   const publicar = () => {
     while (publicados < total && listos[publicados]) {
-      listos[publicados].forEach(c => results.push(c));
-      if (publicados === 0) tabActiva = inicio;
+      if (publicados === 0) tabActiva = results.length;
+      listos[publicados].forEach(c => { results.push(c); nuevas.push(c); });
       publicados++;
     }
     render();
@@ -1360,12 +1405,12 @@ $("btnProcesar").addEventListener("click", async () => {
   await Promise.all(equipo);
   ocrProgress = () => {};
   // Cheques que ya están en la planilla: se avisa antes de guardar.
-  await marcarChequesCargados(results.slice(inicio));
+  await marcarChequesCargados(nuevas.filter(r => results.indexOf(r) >= 0));
   render();
   const segundos = Math.round((Date.now() - t0) / 100) / 10;
   setProgreso(1);
   setStatus($("status"), "Listo: " + files.length + " archivo(s) procesado(s) en " + String(segundos).split(".").join(",") + " s.", "msg-ok");
-  const malBanco = results.slice(inicio).filter(bancoNoCoincide).length;
+  const malBanco = nuevas.filter(r => results.indexOf(r) >= 0 && bancoNoCoincide(r)).length;
   if (malBanco) toast("Atención: " + malBanco + " comprobante(s) parecen de otro banco. Revisá las pestañas marcadas con ⚠.", "error");
   else toast("Se leyeron " + files.length + " archivo(s). Revisalos antes de guardar.", "ok");
   $("files").value = "";
