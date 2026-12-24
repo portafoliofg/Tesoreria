@@ -184,6 +184,15 @@ async function ocrFromFile(file, workerElegido, opciones) {
     ? await pdfFileToCanvases(file)
     : [await imageFileToCanvas(file)];
   let text = "";
+  // Cheques: si a simple vista es un cheque en papel, alcanza con las imágenes (lo lee el servidor).
+  if (opciones && opciones.vistazo) {
+    const visto = await chfVistazo(canvases[0], worker);
+    if (visto) {
+      canvases.forEach(c => opciones.imagenes.push(chfImagen(c)));
+      opciones.parcial = true;
+      return visto;
+    }
+  }
   for (const c of canvases) {
     if (opciones && opciones.imagenes) opciones.imagenes.push(chfImagen(c));   // en color, para leer cheques en papel
     const { data } = await worker.recognize(preprocess(c));

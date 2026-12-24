@@ -4,7 +4,9 @@
 // de los datos. Lo escrito a mano (importe y fechas) lo lee el servidor con Gemini; acá se controla
 // con lo que el propio cheque permite comprobar: el dígito verificador del número y el importe en letras.
 
-const CHF_LADO = 2400;
+const CHF_LADO = 2000;
+const CHF_TOPE = 45000;      // lo máximo que se espera a Gemini por imagen
+const CHF_A_LA_VEZ = 2;
 const CHF_CAMPOS = { numero: "N° de Cheque", fecha_emision: "Fecha de Emisión", fecha_pago: "Fecha de Pago", importe: "Importe", importe_letras: "Importe", librador: "Titular", beneficiario: "Titular" };
 
 /** Copia en JPG de una página, antes de que el OCR la pase a grises. */
@@ -15,7 +17,7 @@ function chfImagen(canvas) {
   const ctx = c.getContext("2d");
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(canvas, 0, 0, c.width, c.height);
-  return c.toDataURL("image/jpeg", 0.86);
+  return c.toDataURL("image/jpeg", 0.8);
 }
 
 /** ¿El texto leído es de un cheque en papel? (para reconocerlo aunque se haya elegido otro tipo) */
@@ -79,12 +81,33 @@ function bancoDeCheque(codigo, nombre) {
   return nombre ? { nombre: nombre, enCatalogo: catalogo.bancos.some(b => b["Banco"] === nombre) } : null;
 }
 
-let chfCola = Promise.resolve();
-/** De a una imagen por vez: el nivel gratuito de Gemini limita los pedidos por minuto. */
-function chfLeer(dataUrl) {
-  const p = chfCola.then(() => runJson("leerChequesFisicos", { imagen: dataUrl.split(",")[1] }));
-  chfCola = p.catch(() => {});
-  return p;
+let chfEnCurso = 0;
+const chfEspera = [];
+/** Pide la lectura de una imagen. De a dos por vez, y si no contesta en CHF_TOPE se sigue sin ella. */
+async function chfLeer(dataUrl) {
+  if (chfEnCurso >= CHF_A_LA_VEZ) await new Promise(ok => chfEspera.push(ok));
+  else chfEnCurso++;
+  let reloj;
+  try {
+    return await Promise.race([
+      runJson("leerChequesFisicos", { imagen: dataUrl.split(",")[1] }),
+      new Promise((ok, mal) => { reloj = setTimeout(() => mal(new Error("Gemini tardó más de " + CHF_TOPE / 1000 + " segundos")), CHF_TOPE); })
+    ]);
+  } finally {
+    clearTimeout(reloj);
+    const sig = chfEspera.shift();
+    if (sig) sig(); else chfEnCurso--;
+  }
+}
+
+/** Vistazo rápido a la parte de arriba de la primera página: ¿es un cheque en papel? Evita leer todo con el OCR. */
+async function chfVistazo(canvas, worker) {
+  const alto = Math.min(canvas.height, Math.round(canvas.width * 0.5)), k = Math.min(1, 1300 / canvas.width);
+  const c = document.createElement("canvas");
+  c.width = Math.round(canvas.width * k); c.height = Math.round(alto * k);
+  c.getContext("2d").drawImage(canvas, 0, 0, canvas.width, alto, 0, 0, c.width, c.height);
+  const { data } = await worker.recognize(preprocess(c));
+  return pareceChequeFisico(data.text) ? data.text : "";
 }
 
 async function chfRecortar(dataUrl, caja) {
@@ -127,21 +150,34 @@ function chfDeTexto(texto) {
 }
 
 /** Lee los cheques de las imágenes de un archivo y devuelve sus pestañas (null si no encontró ninguno). */
-async function pestanasChequesFisicos(r, imagenes, avisar) {
-  let leidos = [], error = "";
-  for (let i = 0; i < imagenes.length; i++) {
-    if (avisar) avisar(i + 1, imagenes.length);
-    try {
-      const res = await chfLeer(imagenes[i]);
-      for (const c of res.cheques || []) leidos.push({ c: c, recorte: await chfRecortar(imagenes[i], c.caja) });
-    } catch (e) {
-      error = (error ? error + " " : "") + (imagenes.length > 1 ? "Página " + (i + 1) + ": " : "") + msgErr(e);
-    }
-  }
+async function pestanasChequesFisicos(r, imagenes, avisar, textoCompleto) {
+  let leidos = [], error = "", listas = 0;
+  const t0 = Date.now(), como = [];
+  const contar = () => { if (avisar) avisar(Math.round((Date.now() - t0) / 1000), listas, imagenes.length); };
+  contar();
+  const reloj = setInterval(contar, 1000);
+  try {
+    const paginas = await Promise.all(imagenes.map(async img => {
+      try {
+        const res = await chfLeer(img), l = [];
+        for (const c of res.cheques || []) l.push({ c: c, recorte: await chfRecortar(img, c.caja) });
+        como.push((res.modelo || "Gemini") + " " + (res.segundos || 0) + " s");
+        return { l: l };
+      } catch (e) { return { l: [], error: msgErr(e) }; }
+      finally { listas++; }
+    }));
+    paginas.forEach((p, i) => {
+      leidos = leidos.concat(p.l);
+      if (p.error) error = (error ? error + " " : "") + (imagenes.length > 1 ? "Página " + (i + 1) + ": " : "") + p.error;
+    });
+  } finally { clearInterval(reloj); }
+  // Sin respuesta (o sin cheques): recién ahora se lee todo con el OCR de la página.
+  if (!leidos.length && textoCompleto) r.text = await textoCompleto();
+  else if (como.length) r.text = "Leído con " + como.join(", ") + " (total " + Math.round((Date.now() - t0) / 1000) + " s)\n\n" + r.text;
   const soloImpreso = !leidos.length && !!error;
+  if (!leidos.length && !error) return null;
   if (soloImpreso) leidos = chfDeTexto(r.text).map(c => ({ c: c, recorte: imagenes.length === 1 ? imagenes[0] : "" }));
   if (!leidos.length) {
-    if (!error) return null;
     r.motivoSinSoporte = "No se pudo leer lo escrito a mano (" + error + "). Revisá todos los datos con la imagen o cargalo con Entrada manual.";
     r.recorte = imagenes[0];
     return [r];

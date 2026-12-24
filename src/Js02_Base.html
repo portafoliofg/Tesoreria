@@ -1463,8 +1463,10 @@ async function procesarArchivoCarga(f, o) {
         // Con "Transferencia" (el tipo de siempre) también se reconoce la captura del listado de
         // e-cheqs: se carga como cheques sin tener que cambiar el tipo antes.
         const detectar = o.tipo === "Transferencia";
-        const imagenes = [];
-        r.text = await ocrFromFile(f, await workerOcrNumero(o.worker || 0), { columnas: String(o.tipo || "").indexOf("Cheque") === 0, listadoEcheqs: detectar, imagenes: imagenes });
+        const imagenes = [], lector = await workerOcrNumero(o.worker || 0);
+        const opOcr = { columnas: String(o.tipo || "").indexOf("Cheque") === 0, listadoEcheqs: detectar, imagenes: imagenes, vistazo: String(o.tipo || "").indexOf("Cheque") === 0 };
+        const leerTodo = () => ocrFromFile(f, lector, { columnas: opOcr.columnas });
+        r.text = await ocrFromFile(f, lector, opOcr);
         r.bancoDetectado = detectarBanco(r.text);
         if (detectar) r.tipo = tipoListadoEcheqs(r.text) || (pareceChequeFisico(r.text) ? "Cheque de terceros" : r.tipo);
         Object.assign(r, clasificarYParsear(r.text, o.banco, r.tipo));
@@ -1472,10 +1474,11 @@ async function procesarArchivoCarga(f, o) {
         if (r.destino === "cheques" && imagenes.length && r.formatoCheque !== "E-cheq" && (pareceChequeFisico(r.text) || !lecturaCompleta(r))) {
           if (esChequeTerceros(r)) r.banco = "";
           asignarCuenta(r, o.cuentaElegida);
-          const fisicos = await pestanasChequesFisicos(r, imagenes, (n, de) => {
-            if (o.solo) setStatus($("status"), o.prefix + ": leyendo los cheques" + (de > 1 ? " (página " + n + " de " + de + ")" : "") + "…");
-          });
+          const fisicos = await pestanasChequesFisicos(r, imagenes, (seg, listas, de) => {
+            if (o.solo) setStatus($("status"), o.prefix + ": leyendo los cheques" + (de > 1 ? " (" + listas + " de " + de + " páginas)" : "") + "… " + seg + " s");
+          }, opOcr.parcial ? leerTodo : null);
           if (fisicos) return fisicos;
+          if (opOcr.parcial) Object.assign(r, clasificarYParsear(r.text, o.banco, r.tipo));
         }
       }
       asignarCuenta(r, o.cuentaElegida);

@@ -7,6 +7,7 @@
  * falla, la página usa lo que pueda leer del texto impreso.
  */
 const CHF_MAX_BASE64 = 9000000;
+const CHF_SEG_OTRO = 20;   // pasado esto no se prueba con otro modelo: la página deja de esperar a los 45 s
 
 function leerChequesFisicos_(d, u) {
   const img = String(d.imagen || '');
@@ -31,14 +32,19 @@ function leerChequesFisicos_(d, u) {
     '- beneficiario: lo escrito en "PAGUESE A". Si está en blanco, vacío.\n' +
     '- No inventes: lo que no se lea va vacío (o 0 el importe). En dudosos poné los nombres de los campos que leíste con dudas.\n' +
     '- Si no hay ningún cheque, devolvé {"cheques": []}.';
-  const cuerpo = {
-    contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'image/jpeg', data: img } }, { text: pedido }] }],
-    generationConfig: { responseMimeType: 'application/json', temperature: 0 }
-  };
+  const contenido = [{ role: 'user', parts: [{ inlineData: { mimeType: 'image/jpeg', data: img } }, { text: pedido }] }];
   const modelos = asisModelos_(clave).slice(0, 3);
   let ultimo = 'Se agotó la cuota gratuita de Gemini por ahora.';
+  const inicio = Date.now();
   for (let i = 0; i < modelos.length; i++) {
-    const r = asisLlamarGemini_(clave, modelos[i], cuerpo);
+    if (i > 0 && Date.now() - inicio > CHF_SEG_OTRO * 1000) break;
+    // Que piense poco (como el asistente): sin esto puede tardar más de un minuto con una foto.
+    const config = { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 16000 };
+    const pensar = asisConfigPensar_(modelos[i]);
+    if (pensar) config.thinkingConfig = pensar;
+    const t0 = Date.now();
+    const r = asisLlamarGemini_(clave, modelos[i], { contents: contenido, generationConfig: config });
+    console.log('Cheques en papel · ' + modelos[i] + ' · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s · ' + (r.ok ? 'ok' : r.error));
     if (!r.ok) { ultimo = r.error; if (r.siguiente) continue; break; }
     const txt = (r.contenido.parts || []).filter(p => !p.thought).map(p => p.text || '').join('');
     let j = null;
@@ -47,7 +53,7 @@ function leerChequesFisicos_(d, u) {
       if (a >= 0 && b > a) { try { j = JSON.parse(txt.substring(a, b + 1)); } catch (e2) {} }
     }
     if (!j || !Array.isArray(j.cheques)) { ultimo = 'Gemini devolvió algo que no se pudo leer.'; continue; }
-    return { ok: true, cheques: j.cheques.slice(0, 40).map(chfLimpiar_) };
+    return { ok: true, modelo: modelos[i], segundos: Math.round((Date.now() - inicio) / 100) / 10, cheques: j.cheques.slice(0, 40).map(chfLimpiar_) };
   }
   return { ok: false, error: ultimo };
 }
