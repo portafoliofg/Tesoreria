@@ -819,6 +819,15 @@ function ultimoSaldo(cuenta, hastaIso) {
   return lista.length ? lista[lista.length - 1] : null;
 }
 
+// Banco que ya no está en Bancos y cuentas (se cerró y se eliminó): su último FCI informado queda en
+// el historial, pero no se muestra en Saldos ni suma en los totales de hoy.
+function bancoCerrado(banco) {
+  if (!catalogoCargado || !catalogo.bancos.length || !banco) return false;
+  const clave = b => normalizar(nombreBancoCanonico(b) || b).trim();
+  const k = clave(banco);
+  return !catalogo.bancos.concat(catalogo.cuentas).some(x => clave(x["Banco"]) === k);
+}
+
 // FCI vigente por banco y moneda: el último informado hasta la fecha.
 function esFilaFci(s) {
   return s["Tipo"] === "FCI" || String(s["Cuenta ID"] || "").indexOf("FCI|") === 0;
@@ -836,7 +845,8 @@ function fciVigentes(alIso) {
   // Un FCI informado hace más de 45 días respecto del último informado se muestra pero no suma (fondo ya rescatado).
   const ultimoIso = Object.keys(ult).reduce((m, k) => ult[k].iso > m ? ult[k].iso : m, "");
   const corte = ultimoIso ? sumarDiasIso(ultimoIso, -45) : "";
-  return Object.keys(ult).map(k => {
+  const deHoy = !alIso || alIso >= hoyIso();
+  return Object.keys(ult).filter(k => !(deHoy && bancoCerrado(ult[k].s["Banco"]))).map(k => {
     const s = ult[k].s;
     return { banco: s["Banco"], moneda: s["Moneda"] === "USD" ? "USD" : "Pesos", saldo: parseImporte(s["Saldo"]), fecha: s["Fecha"], viejo: ult[k].iso < corte };
   }).filter(f => f.saldo).sort((a, b) => (a.moneda + a.banco).localeCompare(b.moneda + b.banco));

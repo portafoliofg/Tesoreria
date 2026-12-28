@@ -880,12 +880,16 @@ async function eliminarBanco(nombre) {
     toast("Antes de eliminar " + nombre + ", eliminá sus cuentas.", "error");
     return;
   }
-  const ok = await confirmar("Eliminar " + nombre, "Se quita el banco del listado. Los comprobantes ya guardados no se tocan.");
+  const fci = fciVigentes(hoyIso()).filter(f => mismoBanco(f.banco, nombre) && f.saldo > 0)
+    .map(f => textoImporte(f.saldo, f.moneda) + " al " + f.fecha);
+  const ok = await confirmar("Eliminar " + nombre, "Se quita el banco del listado y de Saldos y FCI. Los comprobantes y los saldos ya guardados no se tocan." +
+    (fci.length ? " Ojo: tiene un FCI informado de " + fci.join(" y ") + ", que deja de sumar en los totales." : ""));
   if (!ok) return;
   try {
     await runJson("eliminarBanco", { banco: nombre });
     await cargarCatalogo();
     toast("Banco eliminado.", "ok");
+    if ($("vista-inicio").classList.contains("active")) cargarInicio();
   } catch (err) {
     toast(msgErr(err), "error");
   }

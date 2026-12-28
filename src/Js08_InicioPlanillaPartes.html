@@ -64,6 +64,10 @@ function filasPlanillaInicio(fechaIso) {
   Object.keys(ultFci).forEach(k => {
     const x = ultFci[k];
     if (x.iso < sumarDiasIso(ultimoIso, -45)) return;
+    // Un banco eliminado de Bancos y cuentas solo se ve en los días pasados en que se informó. El que
+    // sigue en el listado pero se quedó sin cuentas ni FCI tampoco ocupa un renglón.
+    if (bancoCerrado(x.s["Banco"]) && (fechaIso >= hoyIso() || x.iso !== fechaIso)) return;
+    if (!porBanco[k] && !parseImporte(x.s["Saldo"])) return;
     const moneda = x.s["Moneda"] === "USD" ? "USD" : "Pesos";
     const g = porBanco[k] || (porBanco[k] = { banco: x.s["Banco"], moneda: moneda, cuentas: [], fci: null });
     // Se guarda con el mismo nombre de banco que ya tenía, para no duplicar el FCI.
@@ -218,7 +222,7 @@ function renderRendFciInicio() {
   const hoy = hoyIso();
   // Bancos con FCI hoy: último saldo mayor a cero e informado en los últimos 30 días (uno viejo
   // que nunca se informó en cero ya no cuenta).
-  const fondos = calcularRendimientoFciSaldos().filter(f => f.ultimo && f.ultimo.saldo > 0 && f.ultimo.iso >= sumarDiasIso(hoy, -30));
+  const fondos = calcularRendimientoFciSaldos().filter(f => f.ultimo && f.ultimo.saldo > 0 && f.ultimo.iso >= sumarDiasIso(hoy, -30) && !bancoCerrado(f.banco));
   const pref = preferencias.rendFci || {};
   const card = el("div", "card rf-card");
   const head = el("div", "pl-head");
@@ -561,7 +565,19 @@ function renderPlanillaInicio() {
           planillaNav.saldos.push(fila.inpC);
           fila.inpC.addEventListener("paste", e => pegarColumnasPlanilla(e, filasPegar, idx, false));
           tdS.append(fila.inpC);
-        } else tdS.append(el("span", "dt-sub", "Sin cuentas"));
+        } else {
+          tdS.append(el("span", "dt-sub", "Sin cuentas"));
+          // Banco sin ninguna cuenta (ni en pesos ni en dólares): se puede quitar desde acá.
+          const enLista = catalogo.bancos.find(b => mismoBanco(b["Banco"], g.banco));
+          if (enLista && !cuentasDeBanco(enLista["Banco"]).length) {
+            const q = el("button", "link-btn", "Quitar");
+            q.type = "button";
+            q.title = "Eliminar " + enLista["Banco"] + " de Bancos y cuentas";
+            q.style.marginLeft = "8px";
+            q.addEventListener("click", () => eliminarBanco(enLista["Banco"]));
+            tdS.append(q);
+          }
+        }
         tr.append(tdC, tdS);
         if (i === 0) {
           // FCI y TOTAL: una celda por banco, como las combinadas de la planilla.
@@ -596,7 +612,8 @@ function renderPlanillaInicio() {
     const saldos = [], fci = [];
     grupos.forEach(g => {
       g.cuentas.forEach(x => { if (x.valor !== null) saldos.push({ cuentaId: x.c["ID"], saldo: textoSaldo(x.valor) }); });
-      if (g.fci.valor !== null && g.fci.valor !== 0) fci.push({ banco: g.fci.banco, moneda: g.moneda, saldo: textoSaldo(g.fci.valor) });
+      // Un 0 escrito a mano se guarda (el fondo se rescató entero); si no, volvería el saldo anterior.
+      if (g.fci.valor !== null && (g.fci.valor !== 0 || g.fci.cambio)) fci.push({ banco: g.fci.banco, moneda: g.moneda, saldo: textoSaldo(g.fci.valor) });
     });
     if (!saldos.length && !fci.length) { toast("No hay saldos para guardar.", "error"); return; }
     guardar.disabled = true;

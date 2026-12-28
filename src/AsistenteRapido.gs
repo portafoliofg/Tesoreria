@@ -179,7 +179,7 @@ function asisRapidaCheques_(t, hoy) {
 /** El último saldo informado de cada cuenta y de cada FCI. */
 function asisUltimosSaldos_() {
   const ult = {};
-  asisFilas_(SHEET_SALDOS, HEADERS_SALDOS).forEach(s => {
+  saldosVigentes_(asisFilas_(SHEET_SALDOS, HEADERS_SALDOS)).forEach(s => {
     const k = s['Cuenta ID'];
     const iso = dmaAIso_(s['Fecha']);
     if (!k || !iso || !String(s['Saldo'] || '').trim()) return;

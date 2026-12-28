@@ -14,7 +14,7 @@ function tableroF1_(d, u) {
 
   // Último saldo de cada cuenta y FCI, y el que tenía hasta ayer (para la diferencia).
   const porId = {};
-  leerFilas_(SHEET_SALDOS, HEADERS_SALDOS).forEach(s => {
+  saldosVigentes_().forEach(s => {
     const id = s['Cuenta ID'], iso = dmaAIso_(s['Fecha']);
     if (!id || !iso || iso > hoy) return;
     const x = porId[id] || (porId[id] = { ult: null, previo: null });

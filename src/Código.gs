@@ -3072,9 +3072,25 @@ function resumenCheques_(hoy, dias) {
 // usuarios con WhatsApp, solo si hay alguna. Se apaga con la propiedad AVISO_DESCUBIERTO = no.
 const PROP_DESCUBIERTO_ULTIMO = 'DESCUBIERTO_ULTIMO';
 
+/**
+ * Saldos de las cuentas y bancos que siguen en Bancos y cuentas, para saber cuánto hay hoy: lo último
+ * informado de una cuenta o de un banco eliminado queda en el historial, pero ya no cuenta.
+ */
+function saldosVigentes_(filas) {
+  const saldos = filas || leerFilas_(SHEET_SALDOS, HEADERS_SALDOS);
+  const cuentas = leerFilas_(SHEET_CUENTAS, HEADERS_CUENTAS).filter(c => c['ID']);
+  const listado = leerFilas_(SHEET_BANCOS, HEADERS_BANCOS).filter(b => b['Banco']);
+  if (!listado.length) return saldos;
+  const ids = {}, bancos = {}, canon = {};
+  const clave = b => canon[b] || (canon[b] = bancoCanon_(b));
+  cuentas.forEach(c => { ids[c['ID']] = true; });
+  listado.concat(cuentas).forEach(b => { bancos[clave(b['Banco'])] = true; });
+  return saldos.filter(s => s['Tipo'] === 'FCI' || String(s['Cuenta ID']).indexOf('FCI|') === 0 ? bancos[clave(s['Banco'])] : !s['Cuenta ID'] || ids[s['Cuenta ID']]);
+}
+
 function textoDescubiertos_() {
   const ultimos = {};
-  leerFilas_(SHEET_SALDOS, HEADERS_SALDOS).forEach(s => {
+  saldosVigentes_().forEach(s => {
     const k = s['Cuenta ID'];
     const iso = dmaAIso_(s['Fecha']);
     if (!k || !iso) return;
@@ -4503,8 +4519,8 @@ function datosReporte_(hoy) {
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const periodo = MESES[parseInt(finMes.substring(5, 7), 10) - 1] + ' ' + finMes.substring(0, 4);
 
-  // Saldos: el último informado de cada cuenta y de cada FCI.
-  const saldos = leerFilas_(SHEET_SALDOS, HEADERS_SALDOS);
+  // Saldos: el último informado de cada cuenta y de cada FCI (sin las cuentas y bancos eliminados).
+  const saldos = saldosVigentes_();
   const ult = {};
   saldos.forEach(s => {
     const k = s['Cuenta ID'];

@@ -789,7 +789,8 @@ function asisSaldos_(a) {
     return true;
   }).map(s => ({ iso: dmaAIso_(s['Fecha']), s: s }));
   const ult = {};
-  filas.forEach(x => {
+  const vigentes = new Set(saldosVigentes_(filas.map(x => x.s)));
+  filas.filter(x => vigentes.has(x.s)).forEach(x => {
     const k = x.s['Cuenta ID'] || x.s['Banco'] + '|' + x.s['N° de Cuenta'];
     if (!ult[k] || x.iso > ult[k].iso || (x.iso === ult[k].iso && ordenFechaCarga_(x.s['Fecha de Carga']) > ordenFechaCarga_(ult[k].s['Fecha de Carga']))) ult[k] = x;
   });
