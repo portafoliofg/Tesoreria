@@ -620,6 +620,9 @@ function isoDebitoCheque(c) {
   const carga = isoCheque(c, "Fecha de Ingreso"), pago = isoCheque(c, "Fecha de Pago");
   return carga > pago ? carga : pago;
 }
+function isoDebitoPagado(c) {
+  return normalizar(c["Estado"] || "").trim() === "PAGADO" ? isoDebitoCheque(c) : "";
+}
 function semanaActual() {
   const h = hoyIso(), p = h.split("-");
   const w = (new Date(+p[0], +p[1] - 1, +p[2]).getDay() + 6) % 7;
@@ -1008,10 +1011,15 @@ function imagenesParteDia() {
 }
 
 let parteWspLista = [];
+let parteWspError = "";
 async function abrirParteWsp() {
   // Siempre los cheques al día: otro usuario pudo cargar o importar cheques después de abrir la app.
+  // Si había una lectura en camino, puede ser anterior a lo último que se guardó: se espera y se lee de nuevo.
+  if (chequesPromesa) await chequesPromesa.catch(() => {});
   chequesCargados = false;
-  await asegurarCheques().catch(() => {});
+  parteWspError = "";
+  await asegurarCheques().catch(err => { parteWspError = msgErr(err); });
+  if (ponerPlanillaAlDia()) { renderPlanillaInicio(); renderRendDiaInicio(); }
   pintarParteWsp();
   abrirModal("modalParteWsp");
 }
@@ -1030,8 +1038,7 @@ function pintarParteWsp() {
     caja.append(cab, img);
     box.append(caja);
   });
-  const cambios = (planillaGrupos || []).some(g => g.fci.cambio || g.cuentas.some(x => x.cambio));
-  if (cambios) box.prepend(el("p", "hint msg-error", "La planilla tiene cambios sin guardar: las imágenes los incluyen, pero acordate de tocar Guardar saldos."));
+  if (planillaConCambios()) box.prepend(el("p", "hint msg-error", "La planilla tiene cambios sin guardar: las imágenes los incluyen, pero acordate de tocar Guardar saldos."));
   // Solo los de los últimos 10 días: los que pueden haberse debitado hoy (el clearing tarda unos
   // días). Los más viejos abiertos son de otra revisión y no se listan acá.
   const diaParte = planillaFecha || hoyIso();
@@ -1040,6 +1047,12 @@ function pintarParteWsp() {
     .sort((a, b) => soloDigitos(a["N° de Cheque"]).localeCompare(soloDigitos(b["N° de Cheque"])));
   if (pend.length) box.prepend(el("p", "hint msg-error", pend.length + " cheque(s) emitido(s) de los últimos 10 días con fecha de pago vencida siguen abiertos (" +
     pend.slice(0, 8).map(c => c["N° de Cheque"]).join(", ") + (pend.length > 8 ? "…" : "") + "). Si ya se debitaron, marcalos como Pagado con la fecha de débito para que salgan en las imágenes 3 y 4."));
+  // Pagados que se cargaron ese día pero figuran debitados otro: no salen en este parte.
+  const otroDia = chequesDatos.filter(c => c["Tipo"] === "Emitido" && !c["Conciliación"] && isoCheque(c, "Fecha de Ingreso") === diaParte && isoDebitoPagado(c) && isoDebitoPagado(c) !== diaParte);
+  if (otroDia.length) box.prepend(el("p", "hint", otroDia.length + " cheque(s) pagado(s) cargados ese día no salen porque su débito es de otra fecha (" +
+    otroDia.slice(0, 8).map(c => c["N° de Cheque"] + " del " + isoADma(isoDebitoPagado(c))).join(", ") + (otroDia.length > 8 ? "…" : "") + "). Si se debitaron el " + isoADma(diaParte) + ", pasalos desde Salida de cheques."));
+  if (diaParte !== hoyIso()) box.prepend(el("p", "hint msg-error", "Este parte es del " + nombreDia(diaParte).toLowerCase() + ", no de hoy: es la fecha puesta en la planilla de Saldos de Inicio."));
+  if (parteWspError) box.prepend(el("p", "hint msg-error", "No se pudieron traer los cheques al día: " + parteWspError + " Las imágenes 3 y 4 pueden estar incompletas: cerrá y volvé a abrir el parte."));
 }
 $("iniParteWsp").addEventListener("click", abrirParteWsp);
 $("parteWspTodo").addEventListener("click", async () => {

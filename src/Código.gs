@@ -419,7 +419,12 @@ function conLock_(fn, soloSiCambia) {
   USUARIOS_MEMO_ = null;
   try {
     const res = fn();
-    if (!soloSiCambia || res) marcarCambioDatos_();
+    if (!soloSiCambia || res) {
+      // Lo escrito queda en la hoja antes de avisar que cambió: si no, otra lectura al mismo tiempo
+      // podría guardar en la caché los datos viejos como si fueran los nuevos.
+      SpreadsheetApp.flush();
+      marcarCambioDatos_();
+    }
     return res;
   } finally {
     lock.releaseLock();
@@ -1627,6 +1632,7 @@ function guardarCheques_(d, u) {
     const iIngreso = HEADERS_CHEQUES.indexOf('Fecha de Ingreso');
     const iEstadoCh = HEADERS_CHEQUES.indexOf('Estado');
     const iDebitoCh = HEADERS_CHEQUES.indexOf('Fecha de Débito');
+    const iHoraCh = HEADERS_CHEQUES.indexOf('Hora de Débito');
     const hoy = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy');
     // Cheques de terceros: sin banco ni cuenta propia (solo los emitidos los llevan).
     const rows = (d.rows || []).map(r => {
@@ -1637,6 +1643,7 @@ function guardarCheques_(d, u) {
       if (f[iTipoCh] === 'Emitido') f[iEstadoCh] = estadoEmitidoAlGuardar_(f[iEstadoCh]);
       // Pagado, depositado… sin fecha: la del día, igual que al cambiar el estado.
       if (!f[iDebitoCh].trim() && ESTADOS_CON_DEBITO.indexOf(claveTexto(f[iEstadoCh])) >= 0) f[iDebitoCh] = hoy;
+      if (ESTADOS_ABIERTOS_SRV.indexOf(claveTexto(f[iEstadoCh])) < 0) f[iHoraCh] = horaDeCierre_(f[iDebitoCh], f[iHoraCh]);
       return f;
     });
     // Repetidos de terceros: mismo N° de cheque y mismo CUIT del librador (o mismo importe si no hay CUIT).
@@ -1727,6 +1734,13 @@ const ESTADOS_CHEQUE_EDITABLES = ['Pendiente', 'En cartera', 'Pagado', 'Deposita
 const ESTADOS_CON_DEBITO = ['pagado', 'depositado', 'acreditado', 'descontado', 'e-pyme'];
 // Los emitidos solo admiten estos (los de terceros, todos los de arriba).
 const ESTADOS_CHEQUE_EMITIDO = ['En cartera', 'Pendiente', 'Pagado', 'Anulado', 'Rechazado', 'Caducado', 'Devolución'];
+/** Hora del cierre de un cheque: la que vino o, si se cerró hoy y no se puso, la de este momento. */
+function horaDeCierre_(fecha, hora) {
+  const h = String(hora || '').trim();
+  if (h || !fecha) return h;
+  const ahora = new Date(), zona = Session.getScriptTimeZone();
+  return dmaAIso_(fecha) === dmaAIso_(Utilities.formatDate(ahora, zona, 'dd/MM/yyyy')) ? Utilities.formatDate(ahora, zona, 'HH:mm') : '';
+}
 function estadoValidoParaTipo_(estado, tipo) {
   return tipo !== 'Emitido' || ESTADOS_CHEQUE_EMITIDO.some(e => claveTexto(e) === claveTexto(estado));
 }
@@ -1781,6 +1795,7 @@ function actualizarEstadoCheque_(d, u) {
     let hora = fila[iHora] || '';
     if (fecha) { debito = fecha; hora = horaPedida; }
     else if (ESTADOS_CON_DEBITO.indexOf(claveTexto(estado)) >= 0 && !debito) debito = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy');
+    if (ESTADOS_ABIERTOS_SRV.indexOf(claveTexto(estado)) < 0) hora = horaDeCierre_(debito, hora);
     hoja.getRange(idx + 2, iEstado + 1).setNumberFormat('@').setValue(estado);
     hoja.getRange(idx + 2, iDeb + 1).setNumberFormat('@').setValue(debito);
     hoja.getRange(idx + 2, iHora + 1).setNumberFormat('@').setValue(hora);
@@ -1872,7 +1887,7 @@ function actualizarEstadosCheques_(d, u) {
       let deb = r.fecha || f[iDeb];
       if (!deb && ESTADOS_CON_DEBITO.indexOf(claveTexto(r.estado)) >= 0) deb = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'dd/MM/yyyy');
       f[iDeb] = deb;
-      f[iHora] = '';
+      f[iHora] = ESTADOS_ABIERTOS_SRV.indexOf(claveTexto(r.estado)) < 0 ? horaDeCierre_(deb, '') : '';
       if (r.destino) f[iDest] = r.destino;
       if (r.tasa) { f[iTasa] = String(r.tasa).replace('.', ','); f[iTipoTasa] = r.tipoTasa; }
       hoja.getRange(r.idx + 2, 1, 1, H.length).setNumberFormat('@').setValues([f]);
@@ -1931,10 +1946,12 @@ function registrarSalidaCheques_(d, u) {
     const iEstado = H.indexOf('Estado'), iDeb = H.indexOf('Fecha de Débito'), iImp = H.indexOf('Importe'), iId = H.indexOf('ID Planilla');
     const usadas = {};
     const cambiados = [], noEncontrados = [];
+    const hora = horaDeCierre_(fecha, '');
+    const iConc = H.indexOf('Conciliación');
     pedidos.forEach(c => {
       const num = sinCerosIzq_(soloDigitos(c.numero));
       const imp = Math.abs(importeANumero(c.importe));
-      const idx = filas.findIndex((f, i) => !usadas[i] &&
+      const idx = filas.findIndex((f, i) => !usadas[i] && !String(f[iConc] || '').trim() &&
         sinCerosIzq_(soloDigitos(f[COL_NUMERO_CHEQUE])) === num &&
         claveTexto(f[COL_BANCO_CHEQUE]) === claveTexto(c.banco) &&
         String(f[iId] || '').trim() === String(c.id || '').trim() &&
@@ -1945,7 +1962,7 @@ function registrarSalidaCheques_(d, u) {
       const antes = { 'Estado': f[iEstado], 'Fecha de Débito': f[iDeb] };
       hoja.getRange(idx + 2, iEstado + 1).setNumberFormat('@').setValue('Pagado');
       hoja.getRange(idx + 2, iDeb + 1).setNumberFormat('@').setValue(fecha);
-      hoja.getRange(idx + 2, H.indexOf('Hora de Débito') + 1).setNumberFormat('@').setValue('');
+      hoja.getRange(idx + 2, H.indexOf('Hora de Débito') + 1).setNumberFormat('@').setValue(hora);
       const archivoId = archivoIds[parseInt(c.archivo, 10)] || '';
       if (archivoId && !String(f[COL_COMPROBANTE_CHEQUE] || '').trim()) hoja.getRange(idx + 2, COL_COMPROBANTE_CHEQUE + 1).setNumberFormat('@').setValue(archivoId);
       cambiados.push({ 'Cheque': f[COL_NUMERO_CHEQUE], 'Tipo': f[H.indexOf('Tipo')], 'Importe': f[iImp], 'Antes': antes, 'Después': { 'Estado': 'Pagado', 'Fecha de Débito': fecha } });
@@ -1953,7 +1970,7 @@ function registrarSalidaCheques_(d, u) {
     if (!cambiados.length) return { ok: false, error: 'No se encontró ningún cheque. Actualizá la lista y volvé a intentar.' };
     registrar_(u, 'Salida de cheques', cambiados.length + ' cheque(s) pagado(s) el ' + fecha + (noEncontrados.length ? ' · ' + noEncontrados.length + ' sin encontrar' : '') + (archivoIds.length ? ' · ' + archivoIds.length + ' imagen(es)' : ''),
       cambiados.map(c => c['Cheque']).join(', '), '', textoCorto_(cambiados));
-    return { ok: true, pagados: cambiados.length, noEncontrados: noEncontrados, archivos: archivoIds };
+    return { ok: true, pagados: cambiados.length, hora: hora, noEncontrados: noEncontrados, archivos: archivoIds };
   });
 }
 

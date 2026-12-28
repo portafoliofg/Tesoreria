@@ -6,6 +6,18 @@
 // guardado o, si no, con el último informado (en gris). Al guardar se registran
 // todos los saldos y FCI con valor a la fecha elegida.
 let planillaFecha = "";
+// El día en que se puso esa fecha. Si la app quedó abierta de un día para el otro, la planilla (y el
+// parte del día) pasan a hoy, salvo que haya saldos escritos sin guardar.
+let planillaFechaPuesta = "";
+function planillaConCambios() {
+  return (planillaGrupos || []).some(g => g.fci.cambio || g.cuentas.some(x => x.cambio));
+}
+function ponerPlanillaAlDia() {
+  if (planillaFecha && (planillaFechaPuesta === hoyIso() || planillaConCambios())) return false;
+  const cambia = !!planillaFecha && planillaFecha !== hoyIso();
+  planillaFecha = planillaFechaPuesta = hoyIso();
+  return cambia;
+}
 
 // Orden de la planilla de Saldos: el mismo de la planilla de Excel de Sammartino. Bancos por
 // moneda (por parte del nombre) y, dentro de cada banco, las cuentas por número (solo dígitos).
@@ -450,7 +462,7 @@ function renderRendDiaInicio() {
 
 function renderPlanillaInicio() {
   const box = $("inicioPlanilla");
-  if (!planillaFecha) planillaFecha = hoyIso();
+  const pasoDeDia = ponerPlanillaAlDia();
   const grupos = filasPlanillaInicio(planillaFecha);
   // Lo escrito sin guardar sigue tal cual al redibujar (al volver a Inicio o cuando llegan datos
   // nuevos): mismo texto, sin formato. Se descarta al guardar o al cambiar la fecha.
@@ -468,6 +480,7 @@ function renderPlanillaInicio() {
   const activo = document.activeElement;
   const foco = activo && box.contains(activo) && activo.dataset && activo.dataset.clave
     ? { clave: activo.dataset.clave, a: activo.selectionStart, b: activo.selectionEnd } : null;
+  if (pasoDeDia) renderRendDiaInicio();
   planillaGrupos = grupos;
   planillaGruposFecha = planillaFecha;
   const card = el("div", "card pl-card");
@@ -480,7 +493,7 @@ function renderPlanillaInicio() {
   fecha.type = "date";
   fecha.value = planillaFecha;
   fecha.setAttribute("aria-label", "Fecha de los saldos");
-  fecha.addEventListener("change", () => { if (fecha.value) { planillaFecha = fecha.value; renderPlanillaInicio(); renderRendDiaInicio(); } });
+  fecha.addEventListener("change", () => { if (fecha.value) { planillaFecha = fecha.value; planillaFechaPuesta = hoyIso(); renderPlanillaInicio(); renderRendDiaInicio(); } });
   const guardar = el("button", null, "Guardar saldos");
   guardar.type = "button";
   const copiar = el("button", "secondary", "Copiar imagen");
@@ -1043,6 +1056,19 @@ function chequesParaSalida() {
   return porNumero;
 }
 
+// Los que ya figuran pagados con otra fecha de débito que la elegida (por ejemplo, la del día en
+// que se cargaron): la salida les puede corregir la fecha. Los conciliados no se tocan.
+function pagadosOtroDia(fechaIso) {
+  const porNumero = {};
+  chequesDatos.forEach(c => {
+    if (c["Tipo"] === "De terceros" || c["Conciliación"] || normalizar(c["Estado"] || "").trim() !== "PAGADO") return;
+    if (!fechaIso || isoCheque(c, "Fecha de Débito") === fechaIso) return;
+    const k = claveNumeroCheque(c["N° de Cheque"]);
+    if (k) (porNumero[k] = porNumero[k] || []).push(c);
+  });
+  return porNumero;
+}
+
 // De la foto solo cuentan los números de 5 cifras o más (los cortos suelen ser importes, fechas o códigos).
 const MIN_CIFRAS_SALIDA = 5;
 
@@ -1069,6 +1095,7 @@ function renderSalidaCheques() {
   const escritos = numerosDeTexto($("salidaNumeros").value);
   const deFoto = numerosDeFoto(salidaImagenes.map(im => im.texto).join("\n"));
   const porNumero = chequesParaSalida();
+  const pagados = pagadosOtroDia($("salidaFecha").value);
   // Los que ya estaban pagados o cerrados no se listan: solo se avisa cuántos son.
   const cerrados = {};
   chequesDatos.forEach(c => { if (c["Tipo"] !== "De terceros" && !chequeAbierto(c)) { const k = claveNumeroCheque(c["N° de Cheque"]); if (k) cerrados[k] = true; } });
@@ -1079,6 +1106,13 @@ function renderSalidaCheques() {
   const buscados = escritos.map(n => ({ n: n, escrito: true })).concat(deFoto.filter(n => escritos.indexOf(n) < 0).map(n => ({ n: n, escrito: false })));
   buscados.forEach(b => {
     const lista = porNumero[b.n] || [];
+    // Ya pagado con otra fecha: si se escribió el número (o no tenía fecha) va marcado; si solo se
+    // leyó en la foto se ofrece sin marcar, porque la foto puede traer cheques de otros días.
+    if (!lista.length && pagados[b.n]) {
+      const l = pagados[b.n];
+      l.forEach(c => salidaPropuestos.push({ c: c, yaPagado: true, marcar: l.length === 1 && (b.escrito || !isoCheque(c, "Fecha de Débito")), varios: l.length > 1 }));
+      return;
+    }
     if (!lista.length) {
       if (cerrados[b.n]) yaCerrados.push(b.n);
       else if (b.escrito) noEncontrados.push(b.n);
@@ -1090,18 +1124,17 @@ function renderSalidaCheques() {
   });
   salidaPropuestos.forEach((p, i) => {
     const c = p.c;
-    const lab = el("label", "viz-cob-op " + (p.yaPagado ? "off" : p.marcar ? "on" : ""));
+    const lab = el("label", "viz-cob-op " + (p.marcar ? "on" : ""));
     const chk = el("input");
     chk.type = "checkbox";
     chk.checked = p.marcar;
-    chk.disabled = p.yaPagado;
     chk.dataset.i = String(i);
     chk.addEventListener("change", () => { lab.classList.toggle("on", chk.checked); actualizarBotonSalida(); });
     const tx = el("div", "viz-cob-txt");
     const cuenta = c["Tipo"] === "De terceros" ? "De terceros" + (c["Banco Emisor"] ? " · " + c["Banco Emisor"] : "") : (c["Banco"] || "Sin banco") + (c["N° de Cuenta"] ? " · " + c["N° de Cuenta"] : "");
     tx.append(el("div", "viz-cob-tit", "Cheque N° " + c["N° de Cheque"] + " · " + (c["Titular"] || c["Destino"] || "Sin titular") + (c["Concepto"] ? " · " + c["Concepto"] : "")),
       el("div", "dt-sub", cuenta + " · vence " + (c["Fecha de Pago"] || "—") + " · estado: " + (c["Estado"] || (c["Tipo"] === "Emitido" ? "Emitido" : "Pendiente")) +
-        (p.yaPagado ? " · ya estaba pagado" + (c["Fecha de Débito"] ? " el " + c["Fecha de Débito"] : "") : p.varios ? " · hay otro cheque abierto con este número: marcá el que corresponde" : "")));
+        (p.yaPagado ? (c["Fecha de Débito"] ? " el " + c["Fecha de Débito"] : " sin fecha de débito") + " · si lo marcás, el débito pasa al " + isoADma($("salidaFecha").value) + (p.varios ? " · hay más de uno con este número" : "") : p.varios ? " · hay otro cheque abierto con este número: marcá el que corresponde" : "")));
     lab.append(chk, tx, el("span", "viz-cob-monto", textoImporte(importeCheque(c), monedaCheque(c))));
     box.append(lab);
   });
@@ -1115,7 +1148,10 @@ function renderSalidaCheques() {
   if (salidaImagenes.some(im => im.estado === "leyendo")) return actualizarBotonSalida();
   if (!buscados.length) setStatus($("salidaStatus"), "Pegá las imágenes (Ctrl+V o Win+V) o escribí los números.", "hint");
   else if (!salidaPropuestos.length) setStatus($("salidaStatus"), "Ningún número coincide con un cheque emitido pendiente. Revisá la foto o escribí los números.", "hint msg-error");
-  else setStatus($("salidaStatus"), salidaPropuestos.length + " cheque(s) encontrado(s). Revisá los marcados antes de guardar.", "hint");
+  else {
+    const otroDia = salidaPropuestos.filter(p => p.yaPagado).length;
+    setStatus($("salidaStatus"), salidaPropuestos.length + " cheque(s) encontrado(s)" + (otroDia ? ", " + otroDia + " ya pagado(s) con otra fecha" : "") + ". Revisá los marcados antes de guardar.", "hint");
+  }
   actualizarBotonSalida();
 }
 
@@ -1126,6 +1162,7 @@ function actualizarBotonSalida() {
 }
 
 $("btnSalidaCheques").addEventListener("click", abrirSalidaCheques);
+$("salidaFecha").addEventListener("change", renderSalidaCheques);
 $("salidaNumeros").addEventListener("input", () => {
   clearTimeout(renderSalidaCheques._t);
   renderSalidaCheques._t = setTimeout(renderSalidaCheques, 300);
@@ -1244,6 +1281,7 @@ $("salidaGuardar").addEventListener("click", async () => {
       if (res.noEncontrados.indexOf(String(c["N° de Cheque"])) >= 0) return;
       c["Estado"] = "Pagado";
       c["Fecha de Débito"] = fecha;
+      c["Hora de Débito"] = res.hora || "";
       const id = (res.archivos || [])[cheques[i].archivo];
       if (id && !c["Comprobante"]) c["Comprobante"] = id;
     });
@@ -1987,10 +2025,11 @@ function datosParteDiario(fecha) {
   d.totIng = d.ingresos.reduce((a, x) => a + x.importe, 0);
   d.totEgr = d.egresos.reduce((a, x) => a + x.importe, 0);
   d.propias = transferenciasDatos.filter(f => fechaAOrden(fechaMov(f)) === fecha && esPropia(f)).length;
-  // Cheques con fecha de pago en el día.
+  // Cheques del día: los cerrados, por el día en que se debitaron o cobraron; los demás, por su fecha de pago.
+  const diaCheque = c => (debitoDeCheque(c) || {}).iso || (!chequeAbierto(c) && isoDebitoPagado(c)) || fechaAOrden(c["Fecha de Pago"]);
   // Si el parte es de hoy, los cheques todavía abiertos van en "Pendiente de hoy" (no se repiten acá).
   d.esHoy = fecha === hoyIso();
-  d.cheques = chequesDatos.filter(c => fechaAOrden(c["Fecha de Pago"]) === fecha && monedaCheque(c) !== "USD" && !(d.esHoy && chequeAbierto(c))).map(c => ({
+  d.cheques = chequesDatos.filter(c => diaCheque(c) === fecha && monedaCheque(c) !== "USD" && !(d.esHoy && chequeAbierto(c))).map(c => ({
     texto: (c["Tipo"] === "Emitido" ? "Emitido" : "De terceros") + " N° " + c["N° de Cheque"] + (c["Titular"] ? " · " + c["Titular"] : ""),
     estado: estadoCheque(c).texto, importe: importeCheque(c)
   })).sort((a, b) => a.importe - b.importe);
@@ -2078,7 +2117,7 @@ function hojaParteDiario(d) {
   if (notas.length) rep.append(el("p", "rep-nota", notas.join(" · ") + "."));
 
   if (d.cheques.length) {
-    titulo(d.esHoy ? "Cheques del día ya debitados o cobrados" : "Cheques con fecha de pago en el día");
+    titulo(d.esHoy ? "Cheques del día ya debitados o cobrados" : "Cheques del día");
     rep.append(tablaReporte(["Cheque", "Estado", "Importe"], d.cheques.map(c => [c.texto, c.estado, formatImporte(c.importe)]), [2]));
   }
 
