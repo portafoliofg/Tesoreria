@@ -213,6 +213,9 @@
     .acceso-form.con-google .acceso-boton { color: var(--verde); background: transparent; border: 1px solid rgba(28, 74, 44, 0.32); box-shadow: none; }
     .acceso-form.con-google .acceso-boton:hover:not(:disabled) { filter: none; background: rgba(28, 74, 44, 0.05); }
 
+    .aviso-app { position: fixed; z-index: 1000; left: 50%; bottom: 24px; transform: translateX(-50%); box-sizing: border-box; width: min(440px, calc(100% - 32px)); padding: 18px 20px; background: #fff; color: #1c4a2c; border: 1px solid rgba(28, 74, 44, 0.32); border-radius: 12px; box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.5); font: 400 14px/1.45 var(--texto); }
+    .aviso-app[hidden] { display: none; }
+    .aviso-app p { margin: 0 0 10px; }
     @media (max-height: 640px) { .sel-logo { height: clamp(110px, 24vh, 160px); } }
     @media (max-width: 600px) { .sel-logo { height: clamp(120px, 22vh, 180px); } }
     @media (prefers-reduced-motion: reduce) {
@@ -310,6 +313,11 @@
         </div>
       </div>
     </section>
+  </div>
+  <div id="avisoApp" class="aviso-app" role="alert" hidden>
+    <p><strong>Google no pudo abrir Tesorería en este navegador.</strong></p>
+    <p>Suele pasar cuando hay varias cuentas de Google abiertas. Abrí bgpsammar.com en una ventana de incógnito, o cerrá las otras cuentas de Google y reintentá.</p>
+    <button type="button" class="acceso-boton" id="avisoAppReintentar">Reintentar</button>
   </div>
   <script src="sesion.js?v=11"></script>
   <script>
@@ -712,6 +720,29 @@
         setTimeout(enviarSesion, 1500);
         if (eligio) cerrar();
       });
+
+      // ----- La app no abre por las cuentas de Google del navegador -----
+      // Con varias cuentas de Google abiertas, Google a veces contesta "No se pudo abrir el archivo en
+      // este momento" en lugar de la app, aunque sea pública. La app de verdad siempre tiene otro
+      // iframe adentro y esa página de error no: si no aparece, se vuelve a pedir la app sin las
+      // cookies de Google (iframe "credentialless": Chrome y Edge). Si el navegador no lo permite o
+      // tampoco abre así, se explica qué hacer. En ese modo las preferencias de pantalla no quedan guardadas.
+      var relojApertura = 0;
+      function revisarApertura() {
+        clearTimeout(relojApertura);
+        relojApertura = setTimeout(function () {
+          var abrio = true;
+          try { abrio = app.contentWindow.frames.length > 0; } catch (e) {}
+          var aviso = document.getElementById("avisoApp");
+          if (abrio) { aviso.hidden = true; return; }
+          if ("credentialless" in app && !app.credentialless) {
+            app.credentialless = true;
+            app.setAttribute("src", app.getAttribute("src"));
+          } else aviso.hidden = false;
+        }, 3000);
+      }
+      app.addEventListener("load", revisarApertura);
+      document.getElementById("avisoAppReintentar").addEventListener("click", function () { location.reload(); });
 
       // Volver con "atrás" después de salir (en Propiedades, por ejemplo): la página
       // vuelve de la memoria del navegador tal como estaba; se recarga para pedir el ingreso.
